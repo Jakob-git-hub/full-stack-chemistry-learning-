@@ -124,14 +124,25 @@ async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -
         )
 
 
-async def require_spider_api_key(x_spider_api_key: Optional[str] = Header(None)) -> None:
-    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY."""
+async def require_spider_api_key(
+    x_spider_api_key: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+) -> None:
+    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY.
+
+    Accepts the key either as the ``x-spider-api-key`` header or as a
+    ``Bearer`` token in the ``Authorization`` header, so the Zyte spider
+    pipeline and any other caller can use the same credential.
+    """
     if not SPIDER_API_KEY:
         logger.warning(
             "SPIDER_API_KEY is not configured; ingestion endpoint accessed without auth"
         )
         return
-    if not x_spider_api_key or not _constant_time_compare(x_spider_api_key, SPIDER_API_KEY):
+    provided = x_spider_api_key
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[len("bearer "):].strip()
+    if not provided or not _constant_time_compare(provided, SPIDER_API_KEY):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Spider API key required",
@@ -731,7 +742,9 @@ async def list_drafts(_: None = Depends(require_admin_api_key)):
 
 
 @app.get("/lessons/{lesson_id}")
-async def get_lesson(lesson_id: str):
+async def get_lesson(
+    lesson_id: str, _: None = Depends(require_admin_api_key)
+):
     """Gibt eine einzelne Lektion mit allen Details zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
         raise HTTPException(
@@ -787,6 +800,12 @@ async def publish_lesson(
             "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
             exc,
         )
+
+
+@app.get("/admin/verify")
+async def admin_verify(_: None = Depends(require_admin_api_key)):
+    """Prüft, ob der übermittelte Admin-API-Key gültig ist."""
+    return {"valid": True}
 
 
 @app.get("/health")

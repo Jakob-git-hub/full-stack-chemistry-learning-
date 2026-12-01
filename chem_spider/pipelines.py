@@ -53,6 +53,7 @@ class ChemSpiderPipeline:
         try:
             headers = {"Content-Type": "application/json"}
             if self.backend_api_key:
+                headers["X-Spider-Api-Key"] = self.backend_api_key
                 headers["Authorization"] = f"Bearer {self.backend_api_key}"
 
             payload = {
