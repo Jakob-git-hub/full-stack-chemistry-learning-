@@ -380,7 +380,7 @@ def test_get_lesson_success(appwrite_db):
     }
     appwrite_db.get_document.return_value = doc
 
-    response = client.get("/lessons/lesson-1")
+    response = client.get("/lessons/lesson-1", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["$id"] == "lesson-1"
 
@@ -393,13 +393,13 @@ def test_get_lesson_success(appwrite_db):
 
 def test_get_lesson_not_found(appwrite_db):
     appwrite_db.get_document.side_effect = Exception("not found")
-    response = client.get("/lessons/does-not-exist")
+    response = client.get("/lessons/does-not-exist", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
 def test_get_lesson_appwrite_not_configured(monkeypatch):
     monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
-    response = client.get("/lessons/lesson-1")
+    response = client.get("/lessons/lesson-1", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
@@ -852,6 +852,12 @@ def test_list_lessons_requires_admin_api_key():
 def test_list_drafts_requires_admin_api_key():
     """GET /lessons/drafts returns 401 when ADMIN_API_KEY header missing."""
     response = client.get("/lessons/drafts")
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_get_lesson_requires_admin_api_key():
+    """GET /lessons/{id} returns 401 when ADMIN_API_KEY header missing."""
+    response = client.get("/lessons/lesson-1")
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 

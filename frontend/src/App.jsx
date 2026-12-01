@@ -1,13 +1,12 @@
-import { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
-import MoleculeBuilder from "./components/MoleculeBuilder";
-import LessonInProgress from "./components/LessonInProgress";
-import LessonResult from "./components/LessonResult";
 import UserMenu from "./components/UserMenu";
 import LoadingScreen from "./components/LoadingScreen";
+import { fetchPublishedLessons } from "./services/appwrite";
 
-// Lazy-loaded (nur bei entsprechender View benötigt)
+const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
+const LessonResult = lazy(() => import("./components/LessonResult"));
 const Profile = lazy(() => import("./components/Profile"));
 const Badges = lazy(() => import("./components/Badges"));
 const Settings = lazy(() => import("./components/Settings"));
@@ -15,7 +14,6 @@ const LessonHistory = lazy(() => import("./components/LessonHistory"));
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
 const AdminLogin = lazy(() => import("./components/AdminLogin"));
 const AuthForm = lazy(() => import("./components/AuthForm"));
-import { fetchPublishedLessons } from "./services/appwrite";
 
 // ---------------------------------------------------------------------------
 // Gespeichertes Farbthema sofort anwenden (vor dem ersten Rendern,
@@ -153,6 +151,7 @@ function InnerAppContent() {
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const adminKeyRef = useRef({ ctrl: false, shift: false, a: false });
 
@@ -370,37 +369,44 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   // Header Render
   // -------------------------------------------------------------------------
-  const renderHeader = () => (
+  const renderHeader = () => {
+    const navigationItems = [
+      { id: "badges", label: "🏆 Erfolge", onClick: goToBadges },
+      { id: "settings", label: "⚙️ Einstellungen", onClick: goToSettings },
+      { id: "history", label: "📜 Verlauf", onClick: goToHistory },
+    ];
+
+    return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 sm:gap-3">
           {view !== "skilltree" && (
             <button
+              type="button"
               onClick={goToSkillTree}
-              className="w-10 h-10 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600"
+              className="w-10 h-10 shrink-0 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600"
               title="Zurück zum Lernpfad"
+              aria-label="Zurück zum Lernpfad"
             >
               ←
             </button>
           )}
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-xl">
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-xl">
             C
           </div>
           <div>
-            <h1 className="font-bold text-xl text-gray-800">ChemVibe</h1>
-            <p className="text-sm text-gray-500">Organische Chemie – Lernpfad</p>
+            <h1 className="font-bold text-lg sm:text-xl text-gray-800">ChemVibe</h1>
+            <p className="hidden sm:block text-sm text-gray-500">Organische Chemie – Lernpfad</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="hidden md:flex items-center gap-2">
-            {[
-              { id: "badges", label: "🏆 Erfolge", onClick: goToBadges },
-              { id: "settings", label: "⚙️ Einstellungen", onClick: goToSettings },
-              { id: "history", label: "📜 Verlauf", onClick: goToHistory },
-            ].map((item) => (
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <nav aria-label="Hauptnavigation" className="hidden md:flex items-center gap-2">
+            {navigationItems.map((item) => (
               <button
+                type="button"
                 key={item.id}
                 onClick={item.onClick}
+                aria-current={view === item.id ? "page" : undefined}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                   view === item.id
                     ? "bg-indigo-600 text-white shadow-sm"
@@ -410,12 +416,58 @@ function InnerAppContent() {
                 {item.label}
               </button>
             ))}
+          </nav>
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-navigation"
+              aria-label={mobileNavOpen ? "Menü schließen" : "Menü öffnen"}
+              onClick={() => setMobileNavOpen((open) => !open)}
+              className="px-3 py-2 rounded-lg text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200"
+            >
+              Menü
+            </button>
+            {mobileNavOpen && (
+              <nav
+                id="mobile-navigation"
+                aria-label="Mobile-Navigation"
+                className="absolute right-0 mt-2 w-52 rounded-2xl border border-gray-200 bg-white p-2 shadow-xl"
+              >
+                {navigationItems.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => {
+                      item.onClick();
+                      setMobileNavOpen(false);
+                    }}
+                    aria-current={view === item.id ? "page" : undefined}
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    goToProfile();
+                    setMobileNavOpen(false);
+                  }}
+                  aria-current={view === "profile" ? "page" : undefined}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                >
+                  👤 Profil
+                </button>
+              </nav>
+            )}
           </div>
           <UserMenu onProfile={goToProfile} />
           {!user && (
             <button
+              type="button"
               onClick={() => setView("auth")}
-              className="px-4 py-2 rounded-lg font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
+              className="px-3 sm:px-4 py-2 rounded-lg font-semibold bg-indigo-600 text-white hover:bg-indigo-700 text-sm sm:text-base"
             >
               Anmelden
             </button>
@@ -423,16 +475,17 @@ function InnerAppContent() {
         </div>
       </div>
     </header>
-  );
+    );
+  };
 
   // -------------------------------------------------------------------------
   // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
   // -------------------------------------------------------------------------
   const renderSkillTree = () => (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
 
-      <main className="max-w-6xl mx-auto px-6 py-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {lessonsLoading && (
           <div className="text-center py-20">
             <p className="text-gray-500 text-lg">Lektionen werden geladen...</p>
@@ -443,23 +496,23 @@ function InnerAppContent() {
           <>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-800">ChemVibe</h1>
-            <p className="text-gray-500">Organische Chemie – Lernpfad</p>
+            <h1 className="text-3xl font-bold text-gray-800">Deine Lernreise</h1>
+            <p className="text-gray-500">Lerne organische Chemie Schritt für Schritt.</p>
           </div>
-          <div className="flex gap-3">
-            <div className="flex items-center gap-2 bg-yellow-500/20 px-4 py-2 rounded-full border border-yellow-300">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+            <div className="flex items-center justify-center gap-2 bg-yellow-500/20 px-3 sm:px-4 py-2 rounded-full border border-yellow-300">
               <span className="text-yellow-700 font-bold">🔥 {streak}</span>
               <span className="text-yellow-600 text-sm">Streak</span>
             </div>
-            <div className="flex items-center gap-2 bg-indigo-100 px-4 py-2 rounded-full border border-indigo-200">
+            <div className="flex items-center justify-center gap-2 bg-indigo-100 px-3 sm:px-4 py-2 rounded-full border border-indigo-200">
               <span className="text-indigo-700 font-bold">⚡ {xp}</span>
               <span className="text-indigo-600 text-sm">XP</span>
             </div>
-            <div className="flex items-center gap-2 bg-rose-100 px-4 py-2 rounded-full border border-rose-200">
+            <div className="flex items-center justify-center gap-2 bg-rose-100 px-3 sm:px-4 py-2 rounded-full border border-rose-200">
               <span className="text-rose-700 font-bold">❤️ {hearts}</span>
               <span className="text-rose-600 text-sm">Leben</span>
             </div>
-            <div className="flex items-center gap-2 bg-purple-100 px-4 py-2 rounded-full border border-purple-200">
+            <div className="flex items-center justify-center gap-2 bg-purple-100 px-3 sm:px-4 py-2 rounded-full border border-purple-200">
               <span className="text-purple-700 font-bold">📊 Lvl {level}</span>
             </div>
           </div>
@@ -510,7 +563,7 @@ function InnerAppContent() {
                       {Math.round((completedInCategory / categoryLessons.length) * 100)}%
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
                     {categoryLessons.map((lesson) => {
                       const completed = completedIds.has(lesson.id);
                       const difficultyColors = {
@@ -522,16 +575,18 @@ function InnerAppContent() {
                         difficultyColors[lesson.challenge?.difficulty] ||
                         difficultyColors.medium;
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={lesson.id}
-                          className={`group bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-xl transition-all cursor-pointer p-5 ${
+                          aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
+                          className={`group w-full text-left bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-all p-5 ${
                             completed
                               ? "border-emerald-300 bg-emerald-50"
                               : "hover:border-indigo-300"
                           }`}
                           onClick={() => selectLesson(lesson)}
                         >
-                          <div className="flex items-center justify-between mb-3">
+                          <span className="flex items-center justify-between mb-3">
                             <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
                               {lesson.category}
                             </span>
@@ -540,21 +595,21 @@ function InnerAppContent() {
                             >
                               {lesson.challenge?.difficulty}
                             </span>
-                          </div>
-                          <h3 className="text-lg font-bold text-gray-800 mb-2 group-hover:text-indigo-600 transition-colors">
+                          </span>
+                          <span className="mb-2 block text-lg font-bold text-gray-800 group-hover:text-indigo-600 transition-colors">
                             {lesson.title}
                             {completed && <span className="ml-2 text-emerald-500">✅</span>}
-                          </h3>
-                          <p className="text-sm text-gray-500 mb-4 line-clamp-2">
+                          </span>
+                          <span className="mb-4 block text-sm text-gray-500 line-clamp-2">
                             {lesson.theory?.slice(0, 100)}...
-                          </p>
-                          <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                          </span>
+                          <span className="flex items-center justify-between pt-3 border-t border-gray-100">
                             <span className="text-xs text-gray-400">🧪 Molekül-Baukasten</span>
                             <span className="text-xs font-semibold text-indigo-600">
                               {completed ? "Wiederholen" : "Starten"} ▸
                             </span>
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -582,9 +637,9 @@ function InnerAppContent() {
     if (!activeLesson) return null;
     const completed = completedIds.has(activeLesson.id);
     return (
-      <div className="max-w-6xl mx-auto px-6 py-8">
+      <div className="min-h-screen bg-gray-50 text-gray-800">
         {renderHeader()}
-        <main className="max-w-6xl mx-auto px-6 py-8">
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             lesson={activeLesson}
             onComplete={handleChallengeComplete}
@@ -621,9 +676,9 @@ function InnerAppContent() {
   const renderLessonResult = () => {
     if (!activeLesson || !lessonResult) return null;
     return (
-      <div className="max-w-2xl mx-auto px-6 py-12">
+      <div className="min-h-screen bg-gray-50 text-gray-800">
         {renderHeader()}
-        <main className="max-w-2xl mx-auto px-6 py-8">
+        <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
             lesson={activeLesson}
             xpReward={lessonResult.xpReward}
@@ -642,9 +697,9 @@ function InnerAppContent() {
   // Profil-Ansicht
   // -------------------------------------------------------------------------
   const renderProfile = () => (
-    <div className="max-w-4xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
-      <main className="max-w-4xl mx-auto px-6 py-8">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
           <Profile
             allLessons={lessons}
@@ -660,9 +715,9 @@ function InnerAppContent() {
   // Erfolge-Ansicht (dediziert)
   // -------------------------------------------------------------------------
   const renderBadges = () => (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
-      <main className="max-w-6xl mx-auto px-6 py-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <Suspense fallback={<LoadingScreen message="Lade Erfolge..." />}>
           <Badges onBack={goToSkillTree} />
         </Suspense>
@@ -674,9 +729,9 @@ function InnerAppContent() {
   // Einstellungen-Ansicht (dediziert)
   // -------------------------------------------------------------------------
   const renderSettings = () => (
-    <div className="max-w-4xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
-      <main className="max-w-4xl mx-auto px-6 py-8">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <Suspense fallback={<LoadingScreen message="Lade Einstellungen..." />}>
           <Settings onBack={goToSkillTree} />
         </Suspense>
@@ -688,9 +743,9 @@ function InnerAppContent() {
   // Verlauf-Ansicht (dediziert)
   // -------------------------------------------------------------------------
   const renderHistory = () => (
-    <div className="max-w-4xl mx-auto px-6 py-8">
+    <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
-      <main className="max-w-4xl mx-auto px-6 py-8">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         <Suspense fallback={<LoadingScreen message="Lade Verlauf..." />}>
           <LessonHistory allLessons={lessons} onRetry={handleRetryLesson} />
         </Suspense>
@@ -744,26 +799,32 @@ function InnerAppContent() {
   // Haupt-Render je nach View
   // -------------------------------------------------------------------------
   if (view === "auth") {
-    return renderAuthView();
+    return (
+      <Suspense fallback={<LoadingScreen message="Anmeldung wird geladen..." />}>
+        {renderAuthView()}
+      </Suspense>
+    );
   }
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800">
-      {view === "skilltree"
-        ? renderSkillTree()
-        : view === "lesson-in-progress"
-        ? renderLessonInProgress()
-        : view === "lesson-result"
-        ? renderLessonResult()
-        : view === "profile"
-        ? renderProfile()
-        : view === "badges"
-        ? renderBadges()
-        : view === "settings"
-        ? renderSettings()
-        : view === "history"
-        ? renderHistory()
-        : null}
+      <Suspense fallback={<LoadingScreen message="Ansicht wird geladen..." />}>
+        {view === "skilltree"
+          ? renderSkillTree()
+          : view === "lesson-in-progress"
+          ? renderLessonInProgress()
+          : view === "lesson-result"
+          ? renderLessonResult()
+          : view === "profile"
+          ? renderProfile()
+          : view === "badges"
+          ? renderBadges()
+          : view === "settings"
+          ? renderSettings()
+          : view === "history"
+          ? renderHistory()
+          : null}
+      </Suspense>
     </div>
   );
 }
