@@ -12,6 +12,7 @@ import AdminDashboard from "./components/AdminDashboard";
 import AdminLogin from "./components/AdminLogin";
 import AuthForm from "./components/AuthForm";
 import UserMenu from "./components/UserMenu";
+import LoadingScreen from "./components/LoadingScreen";
 import { fetchPublishedLessons } from "./services/appwrite";
 
 // ---------------------------------------------------------------------------
@@ -118,14 +119,7 @@ function InnerApp() {
 
   // Loading state for auth
   if (authLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-          <p className="text-gray-500 font-medium">Prüfe Anmeldung...</p>
-        </div>
-      </div>
-    );
+    return <LoadingScreen message="Prüfe Anmeldung..." />;
   }
 
   return (
@@ -243,14 +237,7 @@ function InnerAppContent() {
 
   // Loading state for profile
   if (profileLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
-          <p className="text-gray-500 font-medium">Lade Profil...</p>
-        </div>
-      </div>
-    );
+    return <LoadingScreen message="Lade Profil..." />;
   }
 
   // XP/Streak/Hearts/Level aus Profil oder Demo-Werte
