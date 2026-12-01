@@ -96,6 +96,22 @@ describe("UserProfileContext (Demo-Modus)", () => {
     expect(screen.getByTestId("level").textContent).toBe("1");
   });
 
+  it("lädt und speichert das Demo-Profil ohne angemeldeten Nutzer", async () => {
+    render(
+      <Wrapper user={null}>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("add-xp"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.xp).toBe(50);
+    });
+    expect(screen.getByTestId("xp").textContent).toBe("50");
+  });
+
   it("addXp erhöht XP und berechnet Level (Level = floor(XP/100) + 1)", async () => {
     render(
       <Wrapper>

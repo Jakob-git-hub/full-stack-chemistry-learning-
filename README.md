@@ -1,16 +1,32 @@
-# full-stack-chemistry-learning-
+# ChemVibe
 
-ChemVibe – Eine moderne, interaktive Chemie-Lernplattform mit warmem, menschlichem Design.
+Eine interaktive Plattform zum Lernen organischer Chemie.
 
 ## Struktur
 
-- `frontend/` – Nutzer-zentrierte Website (HTML, CSS, JS, Appwrite Web SDK)
-- `tech-stack.md` – Tech-Stack, Architektur und Coding-Richtlinien für KI-Agenten und Entwickler
+- `frontend/` – React-/Vite-Frontend
+- `backend/` – FastAPI-Dienst für Lektionen
+- `chem_spider/` – Scrapy-Spider für Chemiequellen
+- `tech-stack.md` – Architektur und Coding-Richtlinien
 
-## Erste Schritte
+## Lokale Einrichtung
 
-1. Öffne `frontend/index.html` im Browser.
-2. Trage in `frontend/app.js` deine Appwrite-Credentials ein (`APPWRITE_CONFIG`).
-3. Aktiviere GitHub Pages in den Repo-Einstellungen für das automatische Deployment.
+1. Erzeuge fehlende lokale Env-Dateien aus den Vorlagen:
 
-Siehe [`tech-stack.md`](tech-stack.md) für die vollständige Architektur und die Regeln für KI-Agenten.
+   ```sh
+   bash scripts/setup-env.sh
+   ```
+
+   Das Skript überschreibt keine vorhandenen Env-Dateien. Trage echte Zugangsdaten nur in lokale `.env`-Dateien ein; committe sie nicht.
+2. Starte das Frontend:
+
+   ```sh
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+3. Für das Backend fülle `backend/.env` aus, installiere `backend/requirements.txt` und starte `uvicorn main:app --reload` aus `backend/`.
+4. Für den Spider fülle `chem_spider/.env` aus und installiere `spider-requirements.txt`.
+
+Ohne Appwrite-Konfiguration startet das Frontend im Demo-Modus und speichert den Lernfortschritt lokal.

@@ -2,8 +2,12 @@
 # Scrapy settings for chem_spider project
 
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 BOT_NAME = "chem_spider"
+load_dotenv(Path(__file__).with_name(".env"))
 
 SPIDER_MODULES = ["chem_spider.spiders"]
 NEWSPIDER_MODULE = "chem_spider.spiders"

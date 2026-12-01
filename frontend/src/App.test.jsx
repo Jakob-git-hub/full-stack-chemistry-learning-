@@ -22,15 +22,15 @@ describe("App", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the skill tree view by default", () => {
+  it("renders the skill tree view by default", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);
-    expect(screen.getByText(/ChemVibe/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Methan aufbauen/i)).toBeInTheDocument();
   });
 
   it("shows loading state initially", () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);
-    expect(screen.getByText(/Lektionen werden geladen/i)).toBeInTheDocument();
+    expect(screen.getByText(/Prüfe Anmeldung/i)).toBeInTheDocument();
   });
 });
