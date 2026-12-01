@@ -3,6 +3,20 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { client, tracking } from "../services/appwrite";
 
+const {
+  mockCreateDocument,
+  mockAccountCreate,
+  mockAccountCreateEmailSession,
+  mockAccountGet,
+  mockAccountDeleteSession,
+} = vi.hoisted(() => ({
+  mockCreateDocument: vi.fn(),
+  mockAccountCreate: vi.fn(),
+  mockAccountCreateEmailSession: vi.fn(),
+  mockAccountGet: vi.fn(),
+  mockAccountDeleteSession: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Test-Helfer: konsumiert den AuthContext und gibt die Auth-Funktionen frei
 // ---------------------------------------------------------------------------
@@ -162,12 +176,11 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
         <AuthConsumer />
       </Wrapper>
     );
-    expect(screen.getByTestId("loading").textContent).toBe("false");
-    fireEvent.click(screen.getByTestId("btn-checksession"));
     await waitFor(() => {
       expect(screen.getByTestId("loading").textContent).toBe("false");
     });
-    expect(mockAccountGet).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mockAccountGet).toHaveBeenCalledTimes(1);
   });
 });
 
