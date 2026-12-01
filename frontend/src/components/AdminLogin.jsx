@@ -42,7 +42,10 @@ export default function AdminLogin({ onSuccess, onBack }) {
         </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-center gap-2">
+          <div
+            role="alert"
+            className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-center gap-2"
+          >
             <span>⚠️</span>
             <span>{error}</span>
           </div>
