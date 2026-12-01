@@ -1,10 +1,10 @@
 """
-ChemVibe Backend – Agentenbasierter Lektionen- & Aufgaben-Generator
-FastAPI + LangChain + Zyte + Appwrite
+ChemVibe Backend – Lektionen- & Aufgaben-Generator
+FastAPI + LangChain + Appwrite
 
-Architektur (Agenten-Workflow):
-1. LangChain LLM plant das Scraping (welche URLs für ein Thema)
-2. Zyte API holt die Rohdaten
+Architektur (Spider-basierter Workflow):
+1. Scrapy-Spider scrape't Chemie-Seiten (kein Zyte nötig)
+2. Spider POSTet gescrapte Items an /scraped-data
 3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
    (title, category, theory, challenge mit Molekül-Puzzle für den React-Baukasten)
 4. Appwrite Python SDK speichert die Lektion als status: "draft"
@@ -13,15 +13,12 @@ Alle API-Schlüssel und Konfigurationen über os.getenv().
 """
 
 import asyncio
-import ipaddress
 import json
 import logging
 import os
 import re
-import socket
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
 from typing import Any, Optional
 
 from dotenv import load_dotenv
@@ -29,7 +26,6 @@ from pydantic import ValidationError
 
 load_dotenv()
 
-import httpx
 from appwrite.client import Client
 from appwrite.exception import AppwriteException
 from appwrite.id import ID
@@ -56,9 +52,6 @@ APPWRITE_PROJECT_ID = os.getenv("APPWRITE_PROJECT_ID", "")
 APPWRITE_API_KEY = os.getenv("APPWRITE_API_KEY", "")
 APPWRITE_DATABASE_ID = os.getenv("APPWRITE_DATABASE_ID", "chemvibe")
 APPWRITE_COLLECTION_ID = os.getenv("APPWRITE_COLLECTION_ID", "lessons")
-
-ZYTE_API_KEY = os.getenv("ZYTE_API_KEY", "")
-ZYTE_API_URL = os.getenv("ZYTE_API_URL", "https://api.zyte.com/v1/extract")
 
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_API_URL = os.getenv("LLM_API_URL", "https://integrate.api.nvidia.com/v1")
@@ -222,89 +215,6 @@ def _api_error(
 
 
 # ---------------------------------------------------------------------------
-# SSRF protection: URL allowlist validation
-# ---------------------------------------------------------------------------
-_PRIVATE_NETWORKS = [
-    ipaddress.ip_network("0.0.0.0/8"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("100.64.0.0/10"),
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("169.254.0.0/16"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.0.0.0/24"),
-    ipaddress.ip_network("192.0.2.0/24"),
-    ipaddress.ip_network("192.168.0.0/16"),
-    ipaddress.ip_network("198.51.100.0/24"),
-    ipaddress.ip_network("203.0.113.0/24"),
-    ipaddress.ip_network("224.0.0.0/4"),
-    ipaddress.ip_network("240.0.0.0/4"),
-    ipaddress.ip_network("::1/128"),
-    ipaddress.ip_network("fc00::/7"),
-    ipaddress.ip_network("fe80::/10"),
-    ipaddress.ip_network("ff00::/8"),
-]
-
-
-def is_allowed_url(url: str) -> bool:
-    """Return True only for http/https URLs that resolve to public IP addresses.
-
-    Blocks private/reserved ranges (RFC 1918, loopback, link-local, metadata,
-    multicast, documentation ranges) to mitigate SSRF when URLs are chosen by
-    the LLM or supplied by external callers.
-    """
-    try:
-        parsed = httpx.URL(url)
-    except Exception:
-        return False
-    if parsed.scheme not in ("http", "https"):
-        return False
-    host = parsed.host
-    if not host:
-        return False
-    try:
-        addr = ipaddress.ip_address(host)
-    except ValueError:
-        # Hostname: resolve via the system resolver and check each result.
-        # Unresolvable hostnames are rejected: allowing them would let an
-        # attacker bypass the SSRF filter once DNS resolves (or rebinds) later.
-        # Every address returned by the resolver must be public, and the
-        # resolution is repeated immediately to mitigate TOCTOU / DNS rebinding
-        # between the check and the actual connection.
-        return _hostname_resolves_only_to_public(host)
-    return not any(addr in net for net in _PRIVATE_NETWORKS)
-
-
-def _hostname_resolves_only_to_public(hostname: str) -> bool:
-    """Return True only if the hostname resolves and every address is public.
-
-    An unresolvable hostname (or one without any usable address) is rejected
-    rather than allowed, so it cannot be used to bypass the SSRF filter. The
-    resolver is invoked twice in quick succession: a hostname that is rebinded
-    to a private/reserved address right after the first check is still blocked
-    (TOCTOU / DNS rebinding mitigation).
-    """
-    for _ in range(2):
-        try:
-            infos = socket.getaddrinfo(hostname, None)
-        except OSError:
-            return False
-        if not infos:
-            return False
-        saw_address = False
-        for info in infos:
-            try:
-                addr = ipaddress.ip_address(info[4][0])
-            except (ValueError, IndexError):
-                continue
-            saw_address = True
-            if any(addr in net for net in _PRIVATE_NETWORKS):
-                return False
-        if not saw_address:
-            return False
-    return True
-
-
-# ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 app = FastAPI(
@@ -354,11 +264,6 @@ def get_llm(temperature: float = 0.7) -> ChatOpenAI:
 # ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
-class GenerateLessonRequest(BaseModel):
-    topic: str = Field(..., description="Chemie-Thema, z.B. 'Nukleophile Substitution'")
-    difficulty: Optional[str] = Field("medium", description="easy | medium | hard")
-
-
 class LessonResponse(BaseModel):
     id: str
     title: str
@@ -426,117 +331,7 @@ async def run_llm_with_timeout(chain, messages) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Schritt 1: LangChain LLM plant das Scraping
-# ---------------------------------------------------------------------------
-async def plan_scraping(topic: str) -> list[str]:
-    """
-    Das LangChain LLM entscheidet, welche URLs über Zyte abgerufen werden sollen.
-    Gibt eine Liste von URLs zurück.
-    """
-    llm = get_llm(temperature=0.3)
-
-    system_prompt = """
-Du bist ein erfahrener Chemie-Rechercheur. Gegeben ein Thema aus der Organischen Chemie,
-entscheide du, welche Webseiten (URLs) am besten geeignet sind, um verlässliche,
-strukturierte Informationen zu diesem Thema zu sammeln.
-
-Antworte ausschließlich mit einem JSON-Array von URL-Strings, z.B.:
-["https://en.wikipedia.org/wiki/Nucleophilic_substitution", "https://www.masterorganicchemistry.com/2017/12/04/sn2-reactions/"]
-
-Wähle seriöse Bildungsquellen (Wikipedia, MasterOrganicChemistry, ChemLibreTexts, university-Webseiten).
-Keine Erklärungen, kein Markdown, nur das JSON-Array.
-""".strip()
-
-    user_prompt = f"Thema: {topic}"
-
-    messages = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_prompt),
-    ]
-    chain = llm | StrOutputParser()
-    content = await run_llm_with_timeout(chain, messages)
-
-    # JSON-Array aus der Antwort extrahieren
-    try:
-        urls = json.loads(content)
-        if isinstance(urls, list) and all(isinstance(u, str) for u in urls):
-            return urls
-    except (json.JSONDecodeError, TypeError):
-        pass
-
-    # Fallback: URLs aus dem Text extrahieren
-    urls = re.findall(r'https?://[^\s"\']+', content)
-    if urls:
-        return urls
-
-    # Letzter Fallback: Wikipedia
-    return [f"https://en.wikipedia.org/wiki/{topic.replace(' ', '_')}"]
-
-
-# ---------------------------------------------------------------------------
-# Schritt 2: Zyte Daten holen (httpx, da LangChain kein natives Zyte-Tool hat)
-# ---------------------------------------------------------------------------
-async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
-    """
-    Ruft die Zyte-Extraktions-API für jede URL auf und gibt die Rohdaten zurück.
-    """
-    if not ZYTE_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="ZYTE_API_KEY ist nicht konfiguriert",
-        )
-
-    results: list[dict[str, Any]] = []
-
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        for url in urls:
-            if not is_allowed_url(url):
-                logger.warning("SSRF: blocked disallowed URL %s", url)
-                results.append(
-                    {
-                        "url": url,
-                        "status": "error",
-                        "error": "URL nicht erlaubt (private oder reservierte Adresse)",
-                    }
-                )
-                continue
-            try:
-                response = await client.post(
-                    ZYTE_API_URL,
-                    auth=(ZYTE_API_KEY, ""),
-                    json={"url": url},
-                )
-                if response.status_code == 200:
-                    data = response.json()
-                    results.append(
-                        {
-                            "url": url,
-                            "status": "success",
-                            "data": data,
-                        }
-                    )
-                else:
-                    results.append(
-                        {
-                            "url": url,
-                            "status": "error",
-                            "error": f"Zyte returned {response.status_code}: {response.text}",
-                        }
-                    )
-            except Exception as exc:  # noqa: BLE001
-                results.append(
-                    {
-                        "url": url,
-                        "status": "error",
-                        "error": str(exc),
-                    }
-                )
-
-    return results
-
-
-# ---------------------------------------------------------------------------
-# Schritt 3: LangChain LLM strukturiert in JSON-Lektion
+# Schritt 2: LangChain LLM strukturiert in JSON-Lektion
 # ---------------------------------------------------------------------------
 async def structure_lesson(
     topic: str, raw_data: list[dict[str, Any]], difficulty: str
@@ -704,72 +499,15 @@ async def root():
     return {
         "service": "ChemVibe Backend",
         "version": "2.1.0",
-        "workflow": "agent-based lesson generator (LangChain plan → Zyte → LangChain structure → Appwrite draft)",
+        "workflow": "spider-based lesson generator (scraper → /scraped-data → LangChain structure → Appwrite draft)",
         "endpoints": [
-            "POST /generate-agent-lesson",
-            "GET /admin/access",
+            "POST /scraped-data",
             "GET /lessons",
             "GET /lessons/drafts",
             "GET /lessons/{lesson_id}",
             "POST /lessons/{lesson_id}/publish",
         ],
     }
-
-
-@app.post("/generate-agent-lesson", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
-async def generate_agent_lesson(
-    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
-):
-    """
-    Agentenbasierter Lektions-Generator mit LangChain.
-
-    Workflow:
-    1. LangChain LLM plant das Scraping (welche URLs für das Thema?)
-    2. Zyte holt die Rohdaten von den URLs
-    3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
-    4. Speichern in Appwrite als status: "draft"
-    """
-    topic = request.topic.strip()
-    if not topic:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Topic darf nicht leer sein",
-        )
-
-    try:
-        # Schritt 1: LangChain LLM plant das Scraping
-        urls = await plan_scraping(topic)
-
-        # Schritt 2: Zyte holt die Daten
-        raw_data = await fetch_with_zyte(urls)
-
-        # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
-        lesson = await structure_lesson(topic, raw_data, request.difficulty)
-
-        # Schritt 4: In Appwrite als Draft speichern
-        doc_id = save_lesson_to_appwrite(lesson, topic)
-
-        return LessonResponse(
-            id=doc_id,
-            title=lesson.title,
-            category=lesson.category,
-            status="draft",
-            created_at=datetime.now(timezone.utc).isoformat(),
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            "Unerwarteter Fehler bei der Lektions-Generierung",
-            exc,
-        )
-
-
-@app.get("/admin/access")
-async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
-    """Confirm that the authenticated Appwrite user is authorized for the dashboard."""
-    return {"authorized": True}
 
 
 @app.get("/lessons", response_model=list[LessonResponse])
