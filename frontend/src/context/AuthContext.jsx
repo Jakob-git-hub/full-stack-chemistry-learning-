@@ -85,7 +85,7 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     setError(null);
     try {
-      await account.createEmailSession(email, password);
+      await account.createEmailPasswordSession({ email, password });
       const currentUser = await account.get();
       setUser(currentUser);
       return currentUser;
