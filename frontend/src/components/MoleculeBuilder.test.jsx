@@ -19,6 +19,23 @@ const challenge = {
 };
 
 describe("MoleculeBuilder mobile interactions", () => {
+  it("starts with a clean canvas for a new lesson attempt", () => {
+    const { container, rerender } = render(
+      <MoleculeBuilder key="attempt-1" challenge={challenge} />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kohlenstoff hinzufügen" })
+    );
+    expect(container.querySelectorAll("g[transform]")).toHaveLength(1);
+
+    rerender(
+      <MoleculeBuilder key="attempt-2" challenge={challenge} />
+    );
+
+    expect(container.querySelectorAll("g[transform]")).toHaveLength(0);
+  });
+
   it("uses a responsive canvas and touch-friendly atom controls", () => {
     const { container } = render(<MoleculeBuilder challenge={challenge} />);
     const canvas = container.querySelector("svg");
