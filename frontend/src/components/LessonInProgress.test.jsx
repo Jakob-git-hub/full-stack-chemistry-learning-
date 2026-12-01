@@ -44,8 +44,12 @@ describe("LessonInProgress", () => {
 
   it("rendert die während-Lektion-Ansicht mit Theorie und Challenge", () => {
     render(<LessonInProgress {...defaultProps} />);
-    expect(screen.getByText(/Methan/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Methan/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Organic Chemistry/i)).toBeInTheDocument();
+    // Theorie-Abschnitt wird zuerst angezeigt
+    expect(screen.getByText(/Theorie 0%/)).toBeInTheDocument();
+    // Zum Challenge-Abschnitt navigieren
+    fireEvent.click(screen.getByText(/Nächste/));
     expect(screen.getByText(/Molekül-Baukasten/i)).toBeInTheDocument();
     expect(screen.getByTestId("molecule-builder")).toBeInTheDocument();
   });
@@ -84,6 +88,8 @@ describe("LessonInProgress", () => {
 
   it("ruft onComplete mit XP auf, wenn Challenge abgeschlossen wird", async () => {
     render(<LessonInProgress {...defaultProps} />);
+    // Zum Challenge-Abschnitt navigieren
+    fireEvent.click(screen.getByText(/Nächste/));
     fireEvent.click(screen.getByTestId("challenge-complete"));
     await new Promise((r) => setTimeout(r, 0));
     expect(defaultProps.onComplete).toHaveBeenCalledWith(30);

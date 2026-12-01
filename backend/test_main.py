@@ -67,6 +67,7 @@ from main import (  # noqa: E402
     LessonResponse,
     LessonStructure,
     ScrapedDataRequest,
+    Section,
     ZYTE_API_KEY,
     app,
     fetch_with_zyte,
@@ -76,6 +77,7 @@ from main import (  # noqa: E402
     save_lesson_to_appwrite,
     structure_lesson,
     validate_challenge,
+    validate_lesson,
 )
 
 client = TestClient(app)
@@ -352,6 +354,8 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
         [{"status": "success", "data": {}}],
         "easy",
         "tutorial",
+        "single",
+        None,
     )
     assert appwrite_db.create_document.call_args.kwargs["data"]["challenge"]["type"] == "tutorial"
 
@@ -997,9 +1001,14 @@ def test_lesson_structure_required_fields():
     assert lesson.title == LESSON_JSON["title"]
     assert lesson.challenge.question == LESSON_JSON["challenge"]["question"]
 
+    # challenge ist jetzt optional (kombinierte Lektionen nutzen sections)
     incomplete = {k: v for k, v in LESSON_JSON.items() if k != "challenge"}
-    with pytest.raises(ValidationError):
-        LessonStructure(**incomplete)
+    lesson2 = LessonStructure(**incomplete)
+    assert lesson2.challenge is None
+
+    # validate_lesson schlägt aber fehl, wenn weder challenge noch sections vorhanden sind
+    with pytest.raises(ValueError):
+        validate_lesson(lesson2)
 
 
 def test_scraped_data_request_model():
@@ -1462,3 +1471,181 @@ async def test_ingest_scraped_data_topic_fallback_to_spider_name():
         call_topic = structure_lesson_mock.call_args.args[0]
         assert call_topic == "chemistry"
     assert call_topic == "chemistry"
+
+
+# ---------------------------------------------------------------------------
+# Kombinierte Lektionen (mehrere Aufgabeformate pro Lektion)
+# ---------------------------------------------------------------------------
+
+
+def test_validate_lesson_combined_valid():
+    """Eine valide kombinierte Lektion mit sections besteht validate_lesson."""
+    lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Einführung in Säuren und Basen.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Theorie", type="theory", content="Säuren geben Protonen ab."),
+            Section(
+                title="Quiz",
+                type="challenge",
+                challenge=Challenge(
+                    type="quiz",
+                    question="Was ist eine Säure?",
+                    difficulty="easy",
+                    options=[
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    correct_option_id="a",
+                    explanation="Säuren spenden Protonen.",
+                ),
+            ),
+        ],
+    )
+    validate_lesson(lesson)  # darf nicht raise
+
+
+def test_validate_lesson_combined_missing_sections():
+    """Kombinierte Lektion ohne sections schlägt fehl."""
+    lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Theorie.",
+        lesson_type="combined",
+    )
+    with pytest.raises(ValueError, match="require at least one section"):
+        validate_lesson(lesson)
+
+
+def test_validate_lesson_combined_challenge_section_missing_challenge():
+    """Ein challenge-Abschnitt ohne challenge-Objekt schlägt fehl."""
+    lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Theorie.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Quiz", type="challenge"),
+        ],
+    )
+    with pytest.raises(ValueError, match="missing a challenge"):
+        validate_lesson(lesson)
+
+
+def test_validate_lesson_single_requires_challenge():
+    """Single-Format ohne challenge schlägt bei validate_lesson fehl."""
+    lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Theorie.",
+        lesson_type="single",
+    )
+    with pytest.raises(ValueError, match="require a challenge"):
+        validate_lesson(lesson)
+
+
+async def test_structure_lesson_combined_format():
+    """structure_lesson erzeugt combined Lektion mit sections aus LLM-Antwort."""
+    combined_json = {
+        "title": "Säuren und Basen",
+        "category": "Analytische Chemie",
+        "theory": "Einführung.",
+        "lesson_type": "combined",
+        "sections": [
+            {"title": "Theorie", "type": "theory", "content": "Säuren geben Protonen ab."},
+            {
+                "title": "Quiz",
+                "type": "challenge",
+                "challenge": {
+                    "type": "quiz",
+                    "question": "Was ist eine Säure?",
+                    "difficulty": "easy",
+                    "options": [
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": "Säuren spenden Protonen.",
+                },
+            },
+        ],
+    }
+
+    async def fake_run_llm(chain, messages):
+        return json.dumps(combined_json)
+
+    with patch("main.run_llm_with_timeout", side_effect=fake_run_llm):
+        lesson = await structure_lesson(
+            "Säuren und Basen",
+            [{"url": "https://example.com", "status": "success", "data": {}}],
+            "easy",
+            lesson_type="quiz",
+            lesson_format="combined",
+            formats=["tutorial", "quiz"],
+        )
+
+    assert lesson.lesson_type == "combined"
+    assert len(lesson.sections) == 2
+    assert lesson.sections[1].challenge.type == "quiz"
+
+
+async def test_generate_agent_lesson_combined_format(appwrite_db):
+    """Der /generate-agent-lesson-Endpunkt akzeptiert lesson_format=combined."""
+    combined_lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Einführung.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Theorie", type="theory", content="Säuren geben Protonen ab."),
+            Section(
+                title="Quiz",
+                type="challenge",
+                challenge=Challenge(
+                    type="quiz",
+                    question="Was ist eine Säure?",
+                    difficulty="easy",
+                    options=[
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    correct_option_id="a",
+                    explanation="Säuren spenden Protonen.",
+                ),
+            ),
+        ],
+    )
+    structure_mock = AsyncMock(return_value=combined_lesson)
+    appwrite_db.create_document.return_value = {"$id": "combined-lesson-1"}
+
+    with patch("main.plan_scraping", new=AsyncMock(return_value=[])), patch(
+        "main.fetch_with_zyte",
+        new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
+    ), patch("main.structure_lesson", new=structure_mock):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={
+                "topic": "Säuren und Basen",
+                "difficulty": "easy",
+                "lesson_type": "quiz",
+                "lesson_format": "combined",
+                "formats": ["tutorial", "quiz"],
+            },
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "combined"
+    structure_mock.assert_awaited_once_with(
+        "Säuren und Basen",
+        [{"status": "success", "data": {}}],
+        "easy",
+        "quiz",
+        "combined",
+        ["tutorial", "quiz"],
+    )
+    saved_data = appwrite_db.create_document.call_args.kwargs["data"]
+    assert saved_data["lesson_type"] == "combined"
+    assert len(saved_data["sections"]) == 2
