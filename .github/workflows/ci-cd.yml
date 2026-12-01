@@ -40,11 +40,10 @@ jobs:
         run: npm ci
 
       - name: Lint (ESLint)
-        continue-on-error: true
         run: npm run lint
 
       - name: Test (Vitest)
-        run: npm test || true
+        run: npm test
 
       - name: Build (Vite)
         run: npm run build
@@ -95,10 +94,9 @@ jobs:
           python -m pip install -r requirements.txt pytest pytest-asyncio
 
       - name: Lint (Ruff)
-        continue-on-error: true
         run: |
           python -m pip install ruff==0.8.4
           ruff check main.py
 
       - name: Run tests
-        run: pytest -v || true
+        run: pytest -v

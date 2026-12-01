@@ -20,6 +20,8 @@ vi.mock("../services/appwrite", () => ({
 
 vi.mock("../services/lessonGenerator", () => ({
   generateLesson: vi.fn(),
+  publishLesson: vi.fn(),
+  deleteLesson: vi.fn(),
 }));
 
 const drafts = [

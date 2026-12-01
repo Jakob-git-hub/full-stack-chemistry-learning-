@@ -13,19 +13,21 @@ Alle API-Schlüssel und Konfigurationen über os.getenv().
 """
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-load_dotenv()
-
+import httpx
 from appwrite.client import Client
 from appwrite.exception import AppwriteException
 from appwrite.id import ID
@@ -42,6 +44,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
+load_dotenv()
+
 logger = logging.getLogger("chemvibe.security")
 
 # ---------------------------------------------------------------------------
@@ -52,6 +56,12 @@ APPWRITE_PROJECT_ID = os.getenv("APPWRITE_PROJECT_ID", "")
 APPWRITE_API_KEY = os.getenv("APPWRITE_API_KEY", "")
 APPWRITE_DATABASE_ID = os.getenv("APPWRITE_DATABASE_ID", "chemvibe")
 APPWRITE_COLLECTION_ID = os.getenv("APPWRITE_COLLECTION_ID", "lessons")
+APPWRITE_PROFILES_COLLECTION_ID = os.getenv(
+    "APPWRITE_PROFILES_COLLECTION_ID", "user_profiles"
+)
+
+ZYTE_API_KEY = os.getenv("ZYTE_API_KEY", "")
+ZYTE_API_URL = os.getenv("ZYTE_API_URL", "https://api.zyte.com/v1/extract")
 
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_API_URL = os.getenv("LLM_API_URL", "https://integrate.api.nvidia.com/v1")
@@ -107,6 +117,35 @@ def rate_limit_exceeded(request: Request) -> bool:
 # ---------------------------------------------------------------------------
 # Authentication dependencies
 # ---------------------------------------------------------------------------
+def get_authenticated_appwrite_user(
+    x_appwrite_jwt: str | None = Header(None),
+) -> dict[str, Any]:
+    """Validate an Appwrite JWT and return the authenticated account."""
+    if not x_appwrite_jwt:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Appwrite session required",
+        )
+    if not APPWRITE_PROJECT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    session_client = Client()
+    session_client.set_endpoint(APPWRITE_ENDPOINT)
+    session_client.set_project(APPWRITE_PROJECT_ID)
+    session_client.set_jwt(x_appwrite_jwt)
+    try:
+        user = Account(session_client).get()
+        return user
+    except AppwriteException:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Appwrite session",
+        ) from None
+
+
 async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -> None:
     """Protect admin-facing mutating endpoints with ADMIN_API_KEY.
 
@@ -123,6 +162,17 @@ async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin API key required",
         )
+
+
+async def require_admin_mutation(
+    x_admin_api_key: Optional[str] = Header(None),
+    x_appwrite_jwt: Optional[str] = Header(None),
+) -> None:
+    """Accept either the legacy admin API key or an authorized Appwrite JWT."""
+    if x_admin_api_key:
+        await require_admin_api_key(x_admin_api_key)
+        return
+    require_appwrite_admin(x_appwrite_jwt)
 
 
 def require_appwrite_admin(
@@ -215,6 +265,73 @@ def _api_error(
 
 
 # ---------------------------------------------------------------------------
+# SSRF protection: URL allowlist validation
+# ---------------------------------------------------------------------------
+_PRIVATE_NETWORKS = [
+    ipaddress.ip_network(network)
+    for network in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
+        "192.168.0.0/16",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+    )
+]
+
+
+def is_allowed_url(url: str) -> bool:
+    """Return whether an HTTP(S) URL resolves exclusively to public IPs."""
+    try:
+        parsed = httpx.URL(url)
+    except httpx.InvalidURL:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.host:
+        return False
+
+    try:
+        address = ipaddress.ip_address(parsed.host)
+    except ValueError:
+        return _hostname_resolves_only_to_public(parsed.host)
+    return not any(address in network for network in _PRIVATE_NETWORKS)
+
+
+def _hostname_resolves_only_to_public(hostname: str) -> bool:
+    """Reject unresolved or mixed/private results and check twice for rebinding."""
+    for _ in range(2):
+        try:
+            infos = socket.getaddrinfo(hostname, None)
+        except OSError:
+            return False
+        if not infos:
+            return False
+        addresses = []
+        for info in infos:
+            try:
+                addresses.append(ipaddress.ip_address(info[4][0]))
+            except (ValueError, IndexError):
+                continue
+        if not addresses or any(
+            address in network
+            for address in addresses
+            for network in _PRIVATE_NETWORKS
+        ):
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 app = FastAPI(
@@ -264,6 +381,11 @@ def get_llm(temperature: float = 0.7) -> ChatOpenAI:
 # ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
+class GenerateLessonRequest(BaseModel):
+    topic: str = Field(..., description="Chemie-Thema, z.B. 'Nukleophile Substitution'")
+    difficulty: Optional[str] = Field("medium", description="easy | medium | hard")
+
+
 class LessonResponse(BaseModel):
     id: str
     title: str
@@ -291,6 +413,49 @@ class LessonStructure(BaseModel):
     category: str
     theory: str
     challenge: Challenge
+
+
+class CompleteLessonRequest(BaseModel):
+    lesson_id: str = Field(..., min_length=1)
+    xp_reward: int = Field(30, ge=0, le=100)
+    score: int = Field(100, ge=0, le=100)
+    hearts_remaining: int = Field(3, ge=0, le=3)
+    lesson_title: str = ""
+    lesson_category: str = ""
+    time_spent_seconds: Optional[int] = Field(None, ge=0)
+
+
+SUPPORTED_ATOM_TYPES = {"carbon", "hydrogen", "oxygen", "nitrogen", "halogen"}
+SUPPORTED_SMILES_PATTERN = re.compile(r"^[A-Za-z0-9()[\]=#+\-.:@/\\]+$")
+
+
+def validate_challenge(challenge: Challenge) -> None:
+    """Reject structurally inconsistent LLM-generated molecule challenges."""
+    if challenge.type != "molecule_builder":
+        raise ValueError("Unsupported challenge type")
+
+    atoms = challenge.target_atoms or []
+    atom_types = {atom.get("type") for atom in atoms}
+    unknown_atoms = atom_types - SUPPORTED_ATOM_TYPES
+    if unknown_atoms:
+        raise ValueError(f"Unsupported atom types: {sorted(unknown_atoms)}")
+
+    if challenge.target_smiles:
+        if len(challenge.target_smiles) > 200 or not SUPPORTED_SMILES_PATTERN.fullmatch(
+            challenge.target_smiles
+        ):
+            raise ValueError("Invalid target SMILES syntax")
+
+    if challenge.target_bonds is not None and atoms:
+        atom_count = len(atoms)
+        if challenge.target_bonds < atom_count - 1:
+            raise ValueError("Target bond count is inconsistent with target atoms")
+
+    palette_types = {atom.get("type") for atom in challenge.palette_atoms}
+    if not palette_types:
+        raise ValueError("Challenge palette is empty")
+    if atom_types and not atom_types.issubset(palette_types):
+        raise ValueError("Target atoms contain types missing from the palette")
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +496,76 @@ async def run_llm_with_timeout(chain, messages) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Schritt 2: LangChain LLM strukturiert in JSON-Lektion
+# Step 1: plan and fetch source material through Zyte
+# ---------------------------------------------------------------------------
+async def plan_scraping(topic: str) -> list[str]:
+    llm = get_llm(temperature=0.3)
+    messages = [
+        SystemMessage(
+            content=(
+                "Choose reputable educational URLs about the chemistry topic. "
+                'Return only a JSON array of URL strings, e.g. ["https://..."].'
+            )
+        ),
+        HumanMessage(content=f"Thema: {topic}"),
+    ]
+    content = await run_llm_with_timeout(llm | StrOutputParser(), messages)
+    try:
+        urls = json.loads(content)
+        if isinstance(urls, list) and all(isinstance(url, str) for url in urls):
+            return urls
+    except (json.JSONDecodeError, TypeError):
+        pass
+
+    urls = re.findall(r'https?://[^\s"\']+', content)
+    return urls or [f"https://en.wikipedia.org/wiki/{topic.replace(' ', '_')}"]
+
+
+async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
+    if not ZYTE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="ZYTE_API_KEY ist nicht konfiguriert",
+        )
+
+    results: list[dict[str, Any]] = []
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for url in urls:
+            if not is_allowed_url(url):
+                logger.warning("SSRF: blocked disallowed URL %s", url)
+                results.append(
+                    {
+                        "url": url,
+                        "status": "error",
+                        "error": "URL nicht erlaubt (private oder reservierte Adresse)",
+                    }
+                )
+                continue
+            try:
+                response = await client.post(
+                    ZYTE_API_URL,
+                    auth=(ZYTE_API_KEY, ""),
+                    json={"url": url},
+                )
+                if response.status_code == 200:
+                    results.append(
+                        {"url": url, "status": "success", "data": response.json()}
+                    )
+                else:
+                    results.append(
+                        {
+                            "url": url,
+                            "status": "error",
+                            "error": f"Zyte returned {response.status_code}: {response.text}",
+                        }
+                    )
+            except Exception as exc:  # noqa: BLE001
+                results.append({"url": url, "status": "error", "error": str(exc)})
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Step 3: LangChain LLM structures a lesson
 # ---------------------------------------------------------------------------
 async def structure_lesson(
     topic: str, raw_data: list[dict[str, Any]], difficulty: str
@@ -443,11 +677,19 @@ Gesammelte Rohdaten:
             )
 
     try:
-        return LessonStructure(**lesson_data)
+        lesson = LessonStructure(**lesson_data)
+        validate_challenge(lesson.challenge)
+        return lesson
     except ValidationError as exc:
         raise _api_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "LLM-Antwort entspricht nicht dem erwarteten Schema",
+            exc,
+        )
+    except ValueError as exc:
+        raise _api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "LLM-generierte Lektion ist inhaltlich nicht valide",
             exc,
         )
 
@@ -475,6 +717,7 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
         "challenge": lesson.challenge.model_dump(),
         "status": "draft",
         "topic": topic,
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
     try:
@@ -499,17 +742,183 @@ async def root():
     return {
         "service": "ChemVibe Backend",
         "version": "2.1.0",
-        "workflow": "spider-based lesson generator (scraper → /scraped-data → LangChain structure → Appwrite draft)",
+        "workflow": "agent and spider lesson generation (LangChain planning → Zyte extraction → validated draft → admin publication)",
         "endpoints": [
+            "POST /generate-agent-lesson",
+            "GET /admin/access",
+            "POST /lessons/complete",
             "POST /scraped-data",
             "GET /lessons",
             "GET /lessons/drafts",
             "GET /lessons/{lesson_id}",
             "POST /lessons/{lesson_id}/publish",
+            "DELETE /lessons/{lesson_id}",
         ],
     }
 
 
+@app.post("/generate-agent-lesson", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
+async def generate_agent_lesson(
+    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
+):
+    """
+    Agentenbasierter Lektions-Generator mit LangChain.
+
+    Workflow:
+    1. LangChain LLM plant das Scraping (welche URLs für das Thema?)
+    2. Zyte holt die Rohdaten von den URLs
+    3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
+    4. Speichern in Appwrite als status: "draft"
+    """
+    topic = request.topic.strip()
+    if not topic:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Topic darf nicht leer sein",
+        )
+
+    try:
+        # Schritt 1: LangChain LLM plant das Scraping
+        urls = await plan_scraping(topic)
+
+        # Schritt 2: Zyte holt die Daten
+        raw_data = await fetch_with_zyte(urls)
+
+        # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
+        lesson = await structure_lesson(topic, raw_data, request.difficulty)
+
+        # Schritt 4: In Appwrite als Draft speichern
+        doc_id = save_lesson_to_appwrite(lesson, topic)
+
+        return LessonResponse(
+            id=doc_id,
+            title=lesson.title,
+            category=lesson.category,
+            status="draft",
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Unerwarteter Fehler bei der Lektions-Generierung",
+            exc,
+        )
+
+
+@app.get("/admin/access")
+async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
+    """Confirm that the authenticated Appwrite user is authorized for the dashboard."""
+    return {"authorized": True}
+
+
+@app.post("/lessons/complete")
+async def complete_lesson(
+    request: CompleteLessonRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Atomically update the authenticated user's progress after lesson completion."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    databases = get_databases()
+    user_id = user.get("$id")
+    if not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+
+    try:
+        result = databases.list_documents(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+            queries=[AppwriteQuery.equal("user_id", user_id)],
+        )
+        documents = result["documents"]
+        if not documents:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User profile not found",
+            )
+
+        profile = documents[0]
+        completed = profile.get("completed_lessons") or []
+        normalized_completed = [
+            entry if isinstance(entry, dict) else {"lessonId": entry}
+            for entry in completed
+        ]
+
+        now = datetime.now(timezone.utc)
+        today = now.date().isoformat()
+        entry = {
+            "lessonId": request.lesson_id,
+            "title": request.lesson_title,
+            "category": request.lesson_category,
+            "completedAt": now.isoformat(),
+            "score": request.score,
+            "xpEarned": request.xp_reward,
+            "heartsRemaining": request.hearts_remaining,
+            "timeSpentSeconds": request.time_spent_seconds,
+        }
+        already_completed = any(
+            isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
+            or isinstance(existing, str) and existing == request.lesson_id
+            for existing in normalized_completed
+        )
+        updated_completed = [
+            entry if isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
+            else existing
+            for existing in normalized_completed
+        ]
+        if not already_completed:
+            updated_completed.append(entry)
+
+        reward = 0 if already_completed else request.xp_reward
+        xp = int(profile.get("xp") or 0) + reward
+        level = xp // 100 + 1
+        last_lesson_date = profile.get("last_lesson_date")
+        if already_completed or last_lesson_date == today:
+            streak = int(profile.get("streak") or 0)
+        else:
+            from datetime import timedelta
+
+            yesterday = (now.date() - timedelta(days=1)).isoformat()
+            streak = (
+                int(profile.get("streak") or 0) + 1
+                if last_lesson_date == yesterday
+                else 1
+            )
+
+        databases.update_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+            document_id=profile["$id"],
+            data={
+                "completed_lessons": updated_completed,
+                "xp": xp,
+                "level": level,
+                "streak": streak,
+                "last_lesson_date": today,
+                "hearts": request.hearts_remaining,
+            },
+        )
+        return {
+            "xp": xp,
+            "level": level,
+            "streak": streak,
+            "leveledUp": level > int(profile.get("level") or 1),
+            "lessonEntry": entry,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Appwrite-Fehler beim Abschließen der Lektion",
+            exc,
+        )
 @app.get("/lessons", response_model=list[LessonResponse])
 async def list_lessons(
     status_filter: Optional[str] = None, _: None = Depends(require_admin_api_key)
@@ -556,7 +965,9 @@ async def list_drafts(_: None = Depends(require_admin_api_key)):
 
 
 @app.get("/lessons/{lesson_id}")
-async def get_lesson(lesson_id: str):
+async def get_lesson(
+    lesson_id: str, _: None = Depends(require_admin_api_key)
+):
     """Gibt eine einzelne Lektion mit allen Details zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
         raise HTTPException(
@@ -581,7 +992,7 @@ async def get_lesson(lesson_id: str):
 
 @app.post("/lessons/{lesson_id}/publish")
 async def publish_lesson(
-    lesson_id: str, _: None = Depends(require_admin_api_key)
+    lesson_id: str, _: None = Depends(require_admin_mutation)
 ):
     """Setzt eine Lektion von 'draft' auf 'published' (öffentlich im Lernpfad)."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
@@ -593,12 +1004,20 @@ async def publish_lesson(
     databases = get_databases()
 
     try:
+        document = databases.get_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+        )
+        challenge = Challenge(**document["challenge"]) if isinstance(document["challenge"], dict) else Challenge.model_validate_json(document["challenge"])
+        validate_challenge(challenge)
         doc = databases.update_document(
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
             data={
                 "status": "published",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
             },
         )
         return {
@@ -606,10 +1025,42 @@ async def publish_lesson(
             "status": doc["status"],
             "message": "Lektion veröffentlicht",
         }
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Lektionen mit einem invaliden Molekül-Puzzle können nicht veröffentlicht werden",
+        ) from exc
     except Exception as exc:  # noqa: BLE001
         raise _api_error(
             status.HTTP_404_NOT_FOUND,
             "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
+            exc,
+        )
+
+
+@app.delete("/lessons/{lesson_id}")
+async def delete_lesson(
+    lesson_id: str, _: None = Depends(require_admin_mutation)
+):
+    """Delete a lesson through the authenticated backend instead of from the browser."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    databases = get_databases()
+    try:
+        databases.delete_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+        )
+        return {"id": lesson_id, "deleted": True}
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_404_NOT_FOUND,
+            "Lektion nicht gefunden oder konnte nicht gelöscht werden",
             exc,
         )
 

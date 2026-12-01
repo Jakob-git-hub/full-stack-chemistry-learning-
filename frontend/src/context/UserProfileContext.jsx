@@ -6,6 +6,7 @@ import {
   createProfileDocument,
   mapProfileDocument,
 } from "../services/profileData";
+import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 
 // ---------------------------------------------------------------------------
 // User Profile Context - speichert XP, Streak, Hearts, Level, Erfolge, Lernverlauf
@@ -294,6 +295,26 @@ export function UserProfileProvider({ children, user }) {
       timeSpent = null
     ) => {
       if (!profile) return;
+
+      if (isAppwriteConfigured) {
+        const result = await completeLessonOnServer({
+          lessonId,
+          xpReward,
+          score,
+          heartsRemaining,
+          lessonTitle,
+          lessonCategory,
+          timeSpentSeconds: timeSpent,
+        });
+        await loadProfile();
+        return {
+          newXp: result.xp,
+          newLevel: result.level,
+          leveledUp: result.leveledUp,
+          lessonEntry: result.lessonEntry,
+        };
+      }
+
       const completed = profile.completedLessons || [];
       const already = completed.find((e) => e.lessonId === lessonId);
       const entry = {
@@ -335,7 +356,7 @@ export function UserProfileProvider({ children, user }) {
 
       return { newXp, newLevel, leveledUp, lessonEntry: entry };
     },
-    [profile, updateProfile]
+    [profile, updateProfile, loadProfile]
   );
 
   // -------------------------------------------------------------------------

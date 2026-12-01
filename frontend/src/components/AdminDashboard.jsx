@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
-import { generateLesson } from "../services/lessonGenerator";
+import {
+  generateLesson,
+  publishLesson,
+  deleteLesson,
+} from "../services/lessonGenerator";
 
 const formatDate = (date) => {
   if (!date) return "—";
@@ -119,16 +123,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
     setPublishing(lessonId);
     setError(null);
     try {
-      const { databases, APPWRITE_CONFIG } = await import("../services/appwrite");
-      await databases.updateDocument(
-        APPWRITE_CONFIG.DATABASE_ID,
-        APPWRITE_CONFIG.COLLECTION_ID,
-        lessonId,
-        {
-          status: "published",
-          $updatedAt: new Date().toISOString(),
-        }
-      );
+      await publishLesson(lessonId);
 
       setDrafts((previousDrafts) =>
         previousDrafts.filter((draft) => draft.id !== lessonId)
@@ -148,12 +143,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
 
     setError(null);
     try {
-      const { databases, APPWRITE_CONFIG } = await import("../services/appwrite");
-      await databases.deleteDocument(
-        APPWRITE_CONFIG.DATABASE_ID,
-        APPWRITE_CONFIG.COLLECTION_ID,
-        lessonId
-      );
+      await deleteLesson(lessonId);
       setDrafts((previousDrafts) =>
         previousDrafts.filter((draft) => draft.id !== lessonId)
       );
