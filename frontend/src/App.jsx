@@ -219,6 +219,27 @@ function InnerAppContent() {
     }
   }, [activeLesson]);
 
+  // Set der abgeschlossenen Lektions-IDs: O(1)-Lookup statt pro Karte ein Array-Scan
+  // bei jedem Render (wird auch vom Profil-Context bei jeder XP/Herz-Änderung neu erzeugt).
+  const completedIds = useMemo(
+    () =>
+      new Set(
+        (profile?.completedLessons || []).map(
+          (e) => (typeof e === "string" ? e : e.lessonId)
+        )
+      ),
+    [profile]
+  );
+
+  // Lektionen einmal pro Kategorie gruppiert (statt bei jedem Render pro Kategorie zu filtern).
+  const lessonsByCategory = useMemo(() => {
+    const map = {};
+    for (const lesson of lessons) {
+      (map[lesson.category] = map[lesson.category] || []).push(lesson);
+    }
+    return map;
+  }, [lessons]);
+
   // -------------------------------------------------------------------------
   // Nächste unvollendete Lektion finden
   // -------------------------------------------------------------------------
@@ -244,27 +265,6 @@ function InnerAppContent() {
   const streak = profile?.streak ?? 0;
   const hearts = profile?.hearts ?? 3;
   const level = profile?.level ?? 1;
-
-  // Set der abgeschlossenen Lektions-IDs: O(1)-Lookup statt pro Karte ein Array-Scan
-  // bei jedem Render (wird auch vom Profil-Context bei jeder XP/Herz-Änderung neu erzeugt).
-  const completedIds = useMemo(
-    () =>
-      new Set(
-        (profile?.completedLessons || []).map(
-          (e) => (typeof e === "string" ? e : e.lessonId)
-        )
-      ),
-    [profile]
-  );
-
-  // Lektionen einmal pro Kategorie gruppiert (statt bei jedem Render pro Kategorie zu filtern).
-  const lessonsByCategory = useMemo(() => {
-    const map = {};
-    for (const lesson of lessons) {
-      (map[lesson.category] = map[lesson.category] || []).push(lesson);
-    }
-    return map;
-  }, [lessons]);
 
   // -------------------------------------------------------------------------
   // Lektion auswählen (öffnet During-Lesson View)
