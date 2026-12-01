@@ -1,0 +1,55 @@
+import { Account } from "appwrite";
+import { client } from "./appwrite";
+
+const BACKEND_API_URL = (
+  import.meta.env.VITE_BACKEND_API_URL ||
+  "https://chemvibe-backend.herokuapp.com"
+).replace(/\/+$/, "");
+
+async function requestAdminEndpoint(path, options = {}) {
+  const { jwt } = await new Account(client).createJWT();
+  const response = await fetch(`${BACKEND_API_URL}${path}`, {
+    ...options,
+    headers: {
+      ...options.headers,
+      "X-Appwrite-JWT": jwt,
+    },
+  });
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    result = null;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      typeof result?.detail === "string"
+        ? result.detail
+        : `Backend-Anfrage fehlgeschlagen (HTTP ${response.status}).`
+    );
+  }
+
+  return result;
+}
+
+export async function verifyAdminAccess() {
+  const result = await requestAdminEndpoint("/admin/access");
+  if (!result || typeof result.authorized !== "boolean") {
+    throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  return result.authorized === true;
+}
+
+export async function generateLesson({ topic, difficulty }) {
+  const result = await requestAdminEndpoint("/generate-agent-lesson", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ topic, difficulty }),
+  });
+  if (!result || typeof result.title !== "string") {
+    throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  return result;
+}

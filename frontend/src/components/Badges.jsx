@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import AchievementBadge from "./AchievementBadge";
 
@@ -7,7 +7,7 @@ import AchievementBadge from "./AchievementBadge";
 // ---------------------------------------------------------------------------
 export default function Badges({ onBack }) {
   const { profile, getAchievements } = useUserProfile();
-  const achievements = getAchievements();
+  const achievements = useMemo(() => getAchievements(), [profile]);
   const [filterCategory, setFilterCategory] = useState("all");
 
   const unlockedCount = achievements.filter((a) => a.unlocked).length;
@@ -16,20 +16,26 @@ export default function Badges({ onBack }) {
   const streak = profile?.streak ?? 0;
   const level = profile?.level ?? 1;
 
-  const categories = [
-    "all",
-    ...new Set(achievements.map((a) => a.category)),
-  ];
+  const categories = useMemo(
+    () => ["all", ...new Set(achievements.map((a) => a.category))],
+    [achievements]
+  );
 
-  const filtered =
-    filterCategory === "all"
-      ? achievements
-      : achievements.filter((a) => a.category === filterCategory);
+  const filtered = useMemo(
+    () =>
+      filterCategory === "all"
+        ? achievements
+        : achievements.filter((a) => a.category === filterCategory),
+    [achievements, filterCategory]
+  );
 
-  // Nächster freizuschaltender Erfolg (höchster Fortschritt, noch gesperrt)
-  const nextBadge = [...achievements]
-    .filter((a) => !a.unlocked)
-    .sort((a, b) => b.progress - a.progress)[0];
+  const nextBadge = useMemo(
+    () =>
+      [...achievements]
+        .filter((a) => !a.unlocked)
+        .sort((a, b) => b.progress - a.progress)[0],
+    [achievements]
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800">

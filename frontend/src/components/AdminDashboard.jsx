@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { generateLesson } from "../services/lessonGenerator";
 
 const formatDate = (date) => {
   if (!date) return "—";
@@ -25,6 +26,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
+  const [generationTopic, setGenerationTopic] = useState("");
+  const [generationDifficulty, setGenerationDifficulty] = useState("medium");
+  const [generating, setGenerating] = useState(false);
+  const [generationSuccess, setGenerationSuccess] = useState("");
 
   const loadDrafts = useCallback(async () => {
     try {
@@ -156,6 +161,33 @@ export default function AdminDashboard({ onClose, onPublish }) {
     } catch (err) {
       console.error("Fehler beim Löschen:", err);
       setError("Löschen fehlgeschlagen.");
+    }
+  };
+
+  const handleGenerate = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setGenerationSuccess("");
+    const topic = generationTopic.trim();
+    if (!topic) {
+      setError("Bitte gib ein Thema ein.");
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const lesson = await generateLesson({
+        topic,
+        difficulty: generationDifficulty,
+      });
+      setGenerationTopic("");
+      setGenerationSuccess(`„${lesson.title}“ wurde als Entwurf erstellt.`);
+      await loadDrafts();
+    } catch (err) {
+      console.error("Fehler beim Generieren der Lektion:", err);
+      setError(err.message || "Lektion konnte nicht generiert werden.");
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -462,6 +494,62 @@ export default function AdminDashboard({ onClose, onPublish }) {
           </div>
         </section>
 
+        <section
+          aria-labelledby="generate-lesson-title"
+          className="mt-7 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-[0_8px_30px_-24px_rgba(70,50,35,0.3)] sm:p-7"
+        >
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+              KI-Lektionsgenerator
+            </p>
+            <h2
+              id="generate-lesson-title"
+              className="mt-1 text-xl font-black tracking-tight text-stone-900"
+            >
+              Neue Lektion erstellen
+            </h2>
+            <p className="mt-1 text-sm text-stone-500">
+              Das Thema wird recherchiert und als Entwurf zur Prüfung gespeichert.
+            </p>
+          </div>
+          <form onSubmit={handleGenerate} className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_180px_auto] lg:items-end">
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Chemie-Thema
+              </span>
+              <input
+                type="text"
+                value={generationTopic}
+                onChange={(event) => setGenerationTopic(event.target.value)}
+                placeholder="z. B. Nukleophile Substitution"
+                required
+                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Schwierigkeitsgrad
+              </span>
+              <select
+                value={generationDifficulty}
+                onChange={(event) => setGenerationDifficulty(event.target.value)}
+                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+              >
+                <option value="easy">Einfach</option>
+                <option value="medium">Mittel</option>
+                <option value="hard">Schwer</option>
+              </select>
+            </label>
+            <button
+              type="submit"
+              disabled={generating}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm shadow-emerald-900/10 transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+            >
+              {generating ? "Wird erstellt…" : "Lektion generieren"}
+            </button>
+          </form>
+        </section>
+
         {error && (
           <div
             role="alert"
@@ -480,6 +568,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
               ×
             </button>
           </div>
+        )}
+        {generationSuccess && (
+          <p
+            role="status"
+            className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm font-medium text-emerald-900"
+          >
+            {generationSuccess}
+          </p>
         )}
 
         <section aria-label="Entwurfsübersicht" className="mt-7 grid gap-4 sm:grid-cols-3">

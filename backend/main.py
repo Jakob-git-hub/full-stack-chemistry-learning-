@@ -27,8 +27,10 @@ from pydantic import ValidationError
 load_dotenv()
 
 from appwrite.client import Client
+from appwrite.exception import AppwriteException
 from appwrite.id import ID
 from appwrite.query import Query as AppwriteQuery
+from appwrite.services.account import Account
 from appwrite.services.databases import Databases
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -61,8 +63,14 @@ ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip(
 # ---------------------------------------------------------------------------
 # Authentication / authorization configuration
 # ---------------------------------------------------------------------------
-# Mutating endpoints (lesson generation, publish, draft listing) require this key.
+# Other admin-facing backend endpoints use this API key.
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
+# Appwrite user IDs allowed to generate lessons through the dashboard.
+APPWRITE_ADMIN_USER_IDS = {
+    user_id.strip()
+    for user_id in os.getenv("ADMIN_USER_IDS", "").split(",")
+    if user_id.strip()
+}
 # The Zyte spider ingestion endpoint requires this key.
 SPIDER_API_KEY = os.getenv("SPIDER_API_KEY", "")
 
@@ -114,6 +122,45 @@ async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin API key required",
+        )
+
+
+def require_appwrite_admin(
+    x_appwrite_jwt: str | None = Header(None),
+) -> None:
+    """Verify an Appwrite session and require its user ID in the admin allowlist."""
+    if not APPWRITE_ADMIN_USER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin Appwrite users are not configured",
+        )
+    if not x_appwrite_jwt:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Appwrite session required",
+        )
+    if not APPWRITE_PROJECT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    session_client = Client()
+    session_client.set_endpoint(APPWRITE_ENDPOINT)
+    session_client.set_project(APPWRITE_PROJECT_ID)
+    session_client.set_jwt(x_appwrite_jwt)
+    try:
+        user = Account(session_client).get()
+    except AppwriteException:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Appwrite session",
+        ) from None
+
+    if user.get("$id") not in APPWRITE_ADMIN_USER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Appwrite user is not authorized to generate lessons",
         )
 
 
@@ -509,9 +556,7 @@ async def list_drafts(_: None = Depends(require_admin_api_key)):
 
 
 @app.get("/lessons/{lesson_id}")
-async def get_lesson(
-    lesson_id: str, _: None = Depends(require_admin_api_key)
-):
+async def get_lesson(lesson_id: str):
     """Gibt eine einzelne Lektion mit allen Details zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
         raise HTTPException(
@@ -567,12 +612,6 @@ async def publish_lesson(
             "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
             exc,
         )
-
-
-@app.get("/admin/verify")
-async def admin_verify(_: None = Depends(require_admin_api_key)):
-    """Prüft, ob der übermittelte Admin-API-Key gültig ist."""
-    return {"valid": True}
 
 
 @app.get("/health")
