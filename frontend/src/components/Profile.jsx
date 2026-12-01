@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import LessonHistory from "./LessonHistory";
 import AchievementBadge from "./AchievementBadge";
@@ -80,6 +80,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
     setResetConfirm(false);
     setToast({ message: "Fortschritt wurde zurückgesetzt", type: "success" });
   }, [profile, updateProfile]);
+
+  // Memoisiert: Erfolge werden nur neu berechnet, wenn sich das Profil ändert.
+  // Muss vor allen fruehen Rueckgaben stehen (Regeln der Hooks).
+  const achievements = useMemo(() => getAchievements(), [getAchievements]);
 
   if (loading) {
     return <LoadingScreen message="Lade Profil..." />;
@@ -405,14 +409,14 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
               </div>
               <div className="flex items-center gap-2 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100">
                 <span className="text-indigo-600 font-bold">
-                  {getAchievements().filter((a) => a.unlocked).length}
+                  {achievements.filter((a) => a.unlocked).length}
                 </span>
-                <span className="text-indigo-500 text-sm">/ {getAchievements().length}</span>
+                <span className="text-indigo-500 text-sm">/ {achievements.length}</span>
                 <span className="text-xs text-indigo-500">freigeschaltet</span>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {getAchievements().map((achievement) => (
+              {achievements.map((achievement) => (
                 <AchievementBadge
                   key={achievement.id}
                   achievement={achievement}
@@ -420,7 +424,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
                 />
               ))}
             </div>
-            {getAchievements().length === 0 && (
+            {achievements.length === 0 && (
               <div className="text-center py-20">
                 <p className="text-gray-500">Keine Erfolge verfügbar.</p>
               </div>
