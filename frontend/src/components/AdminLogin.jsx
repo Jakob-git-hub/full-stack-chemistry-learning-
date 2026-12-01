@@ -12,7 +12,6 @@ export default function AdminLogin({ onSuccess, onBack }) {
     e.preventDefault();
     setError("");
     setIsLoading(true);
-
     try {
       await login(formData.email, formData.password);
       const authorized = await verifyAdminAccess();

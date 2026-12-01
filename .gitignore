@@ -6,9 +6,19 @@
 # Dependencies
 node_modules/
 
+# Python
+__pycache__/
+*.py[cod]
+
 # Build output
 dist/
 build/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
 
 # OS
 .DS_Store

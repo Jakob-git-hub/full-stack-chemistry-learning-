@@ -171,14 +171,25 @@ def require_appwrite_admin(
         )
 
 
-async def require_spider_api_key(x_spider_api_key: Optional[str] = Header(None)) -> None:
-    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY."""
+async def require_spider_api_key(
+    x_spider_api_key: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+) -> None:
+    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY.
+
+    Accepts the key either as the ``x-spider-api-key`` header or as a
+    ``Bearer`` token in the ``Authorization`` header, so the Zyte spider
+    pipeline and any other caller can use the same credential.
+    """
     if not SPIDER_API_KEY:
         logger.warning(
             "SPIDER_API_KEY is not configured; ingestion endpoint accessed without auth"
         )
         return
-    if not x_spider_api_key or not _constant_time_compare(x_spider_api_key, SPIDER_API_KEY):
+    provided = x_spider_api_key
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[len("bearer "):].strip()
+    if not provided or not _constant_time_compare(provided, SPIDER_API_KEY):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Spider API key required",
@@ -234,12 +245,42 @@ _PRIVATE_NETWORKS = [
 ]
 
 
+def _hostname_resolves_only_to_public_ips(host: str) -> bool:
+    """Return True only if the hostname resolves and every address is public.
+
+    An unresolvable hostname is rejected rather than allowed through, so it
+    cannot bypass the SSRF filter (closes the "unresolvable hostnames pass the
+    filter" weakness).
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    resolved_any = False
+    for info in infos:
+        try:
+            addr = ipaddress.ip_address(info[4][0])
+        except (ValueError, IndexError):
+            continue
+        resolved_any = True
+        if any(addr in net for net in _PRIVATE_NETWORKS):
+            return False
+    return resolved_any
+
+
 def is_allowed_url(url: str) -> bool:
     """Return True only for http/https URLs that resolve to public IP addresses.
 
     Blocks private/reserved ranges (RFC 1918, loopback, link-local, metadata,
     multicast, documentation ranges) to mitigate SSRF when URLs are chosen by
     the LLM or supplied by external callers.
+
+    Hostnames that cannot be resolved are rejected instead of allowed, and
+    every resolved address must be public. Re-invoke immediately before the
+    outbound request to narrow DNS rebinding / TOCTOU windows, since the
+    hostname may resolve differently by the time the remote fetcher connects.
     """
     try:
         parsed = httpx.URL(url)
@@ -253,21 +294,9 @@ def is_allowed_url(url: str) -> bool:
     try:
         addr = ipaddress.ip_address(host)
     except ValueError:
-        # Hostname: resolve via the system resolver and check each result.
-        # If the hostname cannot be resolved at all, allow it (the LLM may
-        # return valid public hostnames; Zyte will fail on unreachable ones).
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except Exception:
-            return True
-        for info in infos:
-            try:
-                addr = ipaddress.ip_address(info[4][0])
-            except (ValueError, IndexError):
-                continue
-            if any(addr in net for net in _PRIVATE_NETWORKS):
-                return False
-        return True
+        # Hostname: every resolved address must be public; an unresolvable
+        # hostname is rejected rather than allowed through.
+        return _hostname_resolves_only_to_public_ips(host)
     return not any(addr in net for net in _PRIVATE_NETWORKS)
 
 
@@ -457,6 +486,11 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         for url in urls:
+            # Validate immediately before the outbound request: the hostname
+            # may be rebound between an earlier check and the remote fetch
+            # (DNS rebinding / TOCTOU), so the connected address must be
+            # public at request time. Zyte performs the actual remote fetch,
+            # so this is the last validation point inside this process.
             if not is_allowed_url(url):
                 logger.warning("SSRF: blocked disallowed URL %s", url)
                 results.append(
@@ -785,7 +819,9 @@ async def list_drafts(_: None = Depends(require_admin_api_key)):
 
 
 @app.get("/lessons/{lesson_id}")
-async def get_lesson(lesson_id: str):
+async def get_lesson(
+    lesson_id: str, _: None = Depends(require_admin_api_key)
+):
     """Gibt eine einzelne Lektion mit allen Details zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
         raise HTTPException(
@@ -841,6 +877,12 @@ async def publish_lesson(
             "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
             exc,
         )
+
+
+@app.get("/admin/verify")
+async def admin_verify(_: None = Depends(require_admin_api_key)):
+    """Prüft, ob der übermittelte Admin-API-Key gültig ist."""
+    return {"valid": True}
 
 
 @app.get("/health")
