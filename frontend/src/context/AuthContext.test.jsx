@@ -3,6 +3,20 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { client } from "../services/appwrite";
 
+const {
+  mockCreateDocument,
+  mockAccountCreate,
+  mockAccountCreateEmailSession,
+  mockAccountGet,
+  mockAccountDeleteSession,
+} = vi.hoisted(() => ({
+  mockCreateDocument: vi.fn(),
+  mockAccountCreate: vi.fn(),
+  mockAccountCreateEmailSession: vi.fn(),
+  mockAccountGet: vi.fn(),
+  mockAccountDeleteSession: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Test-Helfer: konsumiert den AuthContext und gibt die Auth-Funktionen frei
 // ---------------------------------------------------------------------------
@@ -39,22 +53,16 @@ function Wrapper({ children }) {
 // ---------------------------------------------------------------------------
 vi.mock("appwrite", () => ({
   Account: vi.fn(() => ({
-    create: vi.fn(),
-    createEmailSession: vi.fn(),
-    get: vi.fn(),
-    deleteSession: vi.fn(),
+    create: mockAccountCreate,
+    createEmailSession: mockAccountCreateEmailSession,
+    get: mockAccountGet,
+    deleteSession: mockAccountDeleteSession,
     createRecovery: vi.fn(),
     updateRecovery: vi.fn(),
     createVerification: vi.fn(),
   })),
   ID: { unique: vi.fn(() => "id-unique") },
 }));
-
-const mockCreateDocument = vi.fn();
-const mockAccountCreate = vi.fn();
-const mockAccountCreateEmailSession = vi.fn();
-const mockAccountGet = vi.fn();
-const mockAccountDeleteSession = vi.fn();
 
 vi.mock("../services/appwrite", () => ({
   client: { config: { project: "test-project" } },
@@ -148,12 +156,11 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
         <AuthConsumer />
       </Wrapper>
     );
-    expect(screen.getByTestId("loading").textContent).toBe("false");
-    fireEvent.click(screen.getByTestId("btn-checksession"));
     await waitFor(() => {
       expect(screen.getByTestId("loading").textContent).toBe("false");
     });
-    expect(mockAccountGet).toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mockAccountGet).toHaveBeenCalledTimes(1);
   });
 });
 
