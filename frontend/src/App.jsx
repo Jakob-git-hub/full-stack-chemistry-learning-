@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import UserMenu from "./components/UserMenu";
@@ -135,7 +135,6 @@ function InnerAppContent() {
     profile,
     loading: profileLoading,
     completeLesson,
-    isLessonCompleted,
   } = useUserProfile();
 
   // -------------------------------------------------------------------------
@@ -150,7 +149,6 @@ function InnerAppContent() {
   const [adminMode, setAdminMode] = useState("login"); // 'login' | 'dashboard'
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
-  const [lessonKey, setLessonKey] = useState(0);
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -231,10 +229,10 @@ function InnerAppContent() {
     if (startIndex === -1) return lessons[0];
     for (let i = 1; i <= lessons.length; i++) {
       const candidate = lessons[(startIndex + i) % lessons.length];
-      if (!isLessonCompleted(candidate.id)) return candidate;
+      if (!completedIds.has(candidate.id)) return candidate;
     }
     return lessons[0];
-  }, [lessons, activeLesson, isLessonCompleted]);
+  }, [lessons, activeLesson, completedIds]);
 
   // Loading state for profile
   if (profileLoading) {
@@ -247,6 +245,27 @@ function InnerAppContent() {
   const hearts = profile?.hearts ?? 3;
   const level = profile?.level ?? 1;
 
+  // Set der abgeschlossenen Lektions-IDs: O(1)-Lookup statt pro Karte ein Array-Scan
+  // bei jedem Render (wird auch vom Profil-Context bei jeder XP/Herz-Änderung neu erzeugt).
+  const completedIds = useMemo(
+    () =>
+      new Set(
+        (profile?.completedLessons || []).map(
+          (e) => (typeof e === "string" ? e : e.lessonId)
+        )
+      ),
+    [profile]
+  );
+
+  // Lektionen einmal pro Kategorie gruppiert (statt bei jedem Render pro Kategorie zu filtern).
+  const lessonsByCategory = useMemo(() => {
+    const map = {};
+    for (const lesson of lessons) {
+      (map[lesson.category] = map[lesson.category] || []).push(lesson);
+    }
+    return map;
+  }, [lessons]);
+
   // -------------------------------------------------------------------------
   // Lektion auswählen (öffnet During-Lesson View)
   // -------------------------------------------------------------------------
@@ -254,7 +273,6 @@ function InnerAppContent() {
     setActiveLesson(lesson);
     setView("lesson-in-progress");
     setLessonResult(null);
-    setLessonKey((prev) => prev + 1);
   };
 
   // -------------------------------------------------------------------------
@@ -522,10 +540,10 @@ function InnerAppContent() {
         <div className="space-y-8">
           {["Organic Chemistry", "Inorganic Chemistry", "Physical Chemistry", "Analytical"].map(
             (category) => {
-              const categoryLessons = lessons.filter((l) => l.category === category);
+              const categoryLessons = lessonsByCategory[category] || [];
               if (categoryLessons.length === 0) return null;
               const completedInCategory = categoryLessons.filter((l) =>
-                isLessonCompleted(l.id)
+                completedIds.has(l.id)
               ).length;
               return (
                 <div key={category} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -547,7 +565,7 @@ function InnerAppContent() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
                     {categoryLessons.map((lesson) => {
-                      const completed = isLessonCompleted(lesson.id);
+                      const completed = completedIds.has(lesson.id);
                       const difficultyColors = {
                         easy: "bg-emerald-100 text-emerald-700 border-emerald-200",
                         medium: "bg-amber-100 text-amber-700 border-amber-200",
@@ -617,14 +635,13 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   const renderLessonInProgress = () => {
     if (!activeLesson) return null;
-    const completed = isLessonCompleted(activeLesson.id);
+    const completed = completedIds.has(activeLesson.id);
     return (
       <div className="min-h-screen bg-gray-50 text-gray-800">
         {renderHeader()}
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             lesson={activeLesson}
-            lessonKey={lessonKey}
             onComplete={handleChallengeComplete}
             onPause={() => {}}
             onResume={() => {}}
@@ -683,11 +700,13 @@ function InnerAppContent() {
     <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Profile
-          allLessons={lessons}
-          onRetryLesson={handleRetryLesson}
-          onBack={goToSkillTree}
-        />
+        <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
+          <Profile
+            allLessons={lessons}
+            onRetryLesson={handleRetryLesson}
+            onBack={goToSkillTree}
+          />
+        </Suspense>
       </main>
     </div>
   );
@@ -699,7 +718,9 @@ function InnerAppContent() {
     <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Badges onBack={goToSkillTree} />
+        <Suspense fallback={<LoadingScreen message="Lade Erfolge..." />}>
+          <Badges onBack={goToSkillTree} />
+        </Suspense>
       </main>
     </div>
   );
@@ -711,7 +732,9 @@ function InnerAppContent() {
     <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Settings onBack={goToSkillTree} />
+        <Suspense fallback={<LoadingScreen message="Lade Einstellungen..." />}>
+          <Settings onBack={goToSkillTree} />
+        </Suspense>
       </main>
     </div>
   );
@@ -723,7 +746,9 @@ function InnerAppContent() {
     <div className="min-h-screen bg-gray-50 text-gray-800">
       {renderHeader()}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <LessonHistory allLessons={lessons} onRetry={handleRetryLesson} />
+        <Suspense fallback={<LoadingScreen message="Lade Verlauf..." />}>
+          <LessonHistory allLessons={lessons} onRetry={handleRetryLesson} />
+        </Suspense>
       </main>
     </div>
   );
@@ -733,7 +758,9 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   const renderAuthView = () => (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-      <AuthForm mode={authMode} onSuccess={handleAuthSuccess} />
+      <Suspense fallback={<LoadingScreen message="Lade Anmeldung..." />}>
+        <AuthForm mode={authMode} onSuccess={handleAuthSuccess} />
+      </Suspense>
     </div>
   );
 
@@ -743,7 +770,7 @@ function InnerAppContent() {
   if (showAdmin) {
     if (isAdmin) {
       return (
-        <Suspense fallback={<LoadingScreen message="Admin-Bereich wird geladen..." />}>
+        <Suspense fallback={<LoadingScreen message="Lade Admin-Dashboard..." />}>
           <AdminDashboard
             onClose={() => {
               setShowAdmin(false);
@@ -756,7 +783,7 @@ function InnerAppContent() {
       );
     }
     return (
-      <Suspense fallback={<LoadingScreen message="Admin-Anmeldung wird geladen..." />}>
+      <Suspense fallback={<LoadingScreen message="Lade Admin-Login..." />}>
         <AdminLogin
           onSuccess={() => {
             setIsAdmin(true);
