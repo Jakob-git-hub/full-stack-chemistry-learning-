@@ -121,15 +121,15 @@ export function UserProfileProvider({ children, user }) {
   // Profil laden oder erstellen
   // -------------------------------------------------------------------------
   const loadProfile = useCallback(async () => {
-    if (!user) {
-      setProfile(null);
+    // Demo mode keeps a local profile even when no account is signed in.
+    if (!isAppwriteConfigured) {
+      setProfile(loadDemoProfile());
       setLoading(false);
       return;
     }
 
-    // Demo-Modus: Kein Appwrite konfiguriert -> localStorage
-    if (!isAppwriteConfigured) {
-      setProfile(loadDemoProfile());
+    if (!user) {
+      setProfile(null);
       setLoading(false);
       return;
     }
