@@ -10,10 +10,18 @@ const client = new Client();
 // Endpoint und Project ID stammen ausschließlich aus Vite-Umgebungsvariablen
 // (VITE_APPWRITE_ENDPOINT, VITE_APPWRITE_PROJECT_ID). Es gibt keine
 // hardcodierten Fallbacks: fehlt die Konfiguration, läuft die App im
-// Demo-Modus (siehe AuthContext), statt versehentlich eine fremde
-// Appwrite-Projekt anzusprechen.
-client.setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT);
-client.setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
+// Demo-Modus (siehe UserProfileContext), statt versehentlich eine fremde
+// Appwrite-Projekt anzusprechen. `setEndpoint` wird nur aufgerufen, wenn
+// ein Endpoint konfiguriert ist, um einen Absturz bei leerem Wert zu vermeiden.
+const endpoint = import.meta.env.VITE_APPWRITE_ENDPOINT;
+const projectId = import.meta.env.VITE_APPWRITE_PROJECT_ID;
+
+if (endpoint) {
+  client.setEndpoint(endpoint);
+}
+if (projectId) {
+  client.setProject(projectId);
+}
 
 const databases = new Databases(client);
 
