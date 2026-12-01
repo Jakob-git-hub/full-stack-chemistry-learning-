@@ -58,12 +58,12 @@ All commands run from the repository root unless noted.
 
 Runs on push to `main` and pull requests targeting `main`:
 
-- **frontend job:** `npm ci` → ESLint → Vitest → Vite build → upload GitHub Pages artifact (`actions/upload-pages-artifact`)
+- **frontend job:** `npm ci` → ESLint → Vitest → Vite build → upload `frontend-dist` artifact (`actions/upload-artifact`)
 - **backend job:** `pip install -r requirements.txt` → Ruff → Pytest
 - **spider job:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
-- **deploy job:** `actions/deploy-pages` to GitHub Pages, push to `main` only, gated on `frontend`, `backend`, and `spider` (needs `pages: write` and `id-token: write`)
+- **appwrite-deploy job:** installs the Appwrite CLI, downloads the `frontend-dist` artifact, and runs `appwrite deploy --path ./frontend/dist` to Appwrite Hosting, push to `main` only, gated on `frontend`, `backend`, and `spider`
 
-Activate GitHub Pages in repo settings (Settings → Pages → Source: GitHub Actions). The workflow is ready to deploy once enabled.
+Add these repository secrets (Settings → Secrets and variables → Actions): `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`. Set up Appwrite Hosting for the project.
 
 Always run lint and tests locally before pushing; do not rely on CI to catch failures.
 
