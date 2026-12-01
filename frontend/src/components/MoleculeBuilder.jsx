@@ -251,8 +251,11 @@ export default function MoleculeBuilder({
       <g
         key={atom.id}
         transform={`translate(${atom.x},${atom.y})`}
-        onMouseDown={(e) => {
+        onPointerDown={(e) => {
           e.stopPropagation();
+          if (e.pointerId != null) {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+          }
           if (bondMode && selectedAtomId && selectedAtomId !== atom.id) {
             toggleBond(selectedAtomId, atom.id);
             setDraggingAtomId(null);
@@ -342,6 +345,7 @@ export default function MoleculeBuilder({
                   ? "border-yellow-400 bg-yellow-50"
                   : "border-gray-200 bg-white hover:border-gray-400"
               }`}
+              aria-label={`${atomType.name} hinzufügen`}
               title={atomType.name}
             >
               <div
@@ -391,7 +395,7 @@ export default function MoleculeBuilder({
   return (
     <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col h-full">
       {/* Kopfbereich: Frage */}
-      <div className="p-6 bg-gradient-to-b from-amber-50 to-rose-50 border-b border-gray-200">
+      <div className="p-4 sm:p-6 bg-gradient-to-b from-amber-50 to-rose-50 border-b border-gray-200">
         <div className="flex items-center gap-3 mb-2">
           <span className="text-amber-600 font-bold text-sm uppercase tracking-wider">
             Molekül-Baukasten
@@ -409,33 +413,47 @@ export default function MoleculeBuilder({
       </div>
 
       {/* Arbeitsfläche */}
-      <div className="flex-1 relative bg-gray-50 p-6 overflow-auto">
+      <div className="flex-1 bg-gray-50 p-3 sm:p-6 overflow-auto">
         <svg
           ref={svgRef}
-          width={CANVAS_WIDTH}
-          height={CANVAS_HEIGHT}
-          className="bg-white rounded-xl border border-gray-200 shadow-sm"
-          onMouseDown={(e) => {
+          viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+          className="block h-auto w-full touch-none bg-white rounded-xl border border-gray-200 shadow-sm"
+          onPointerDown={(e) => {
             if (e.target === e.currentTarget) {
               setSelectedAtomId(null);
               setBondMode(false);
               setDraggingAtomId(null);
             }
           }}
-          onMouseMove={(e) => {
+          onPointerMove={(e) => {
             if (draggingAtomId) {
               const rect = svgRef.current?.getBoundingClientRect();
-              if (rect) {
+              if (rect?.width > 0 && rect.height > 0) {
                 const atom = atoms.find((a) => a.id === draggingAtomId);
                 if (atom && !atom.locked) {
-                  const newX = snapToGrid(e.clientX - rect.left);
-                  const newY = snapToGrid(e.clientY - rect.top);
+                  const newX = Math.max(
+                    0,
+                    Math.min(
+                      CANVAS_WIDTH,
+                      snapToGrid(((e.clientX - rect.left) / rect.width) * CANVAS_WIDTH)
+                    )
+                  );
+                  const newY = Math.max(
+                    0,
+                    Math.min(
+                      CANVAS_HEIGHT,
+                      snapToGrid(((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT)
+                    )
+                  );
                   updateAtomPosition(draggingAtomId, newX, newY);
                 }
               }
             }
           }}
-          onMouseUp={() => {
+          onPointerUp={() => {
+            setDraggingAtomId(null);
+          }}
+          onPointerCancel={() => {
             setDraggingAtomId(null);
           }}
         >
@@ -468,11 +486,10 @@ export default function MoleculeBuilder({
           {atoms.map(renderAtom)}
         </svg>
 
-        {/* Steuerung über der Arbeitsfläche */}
-        <div className="absolute bottom-6 left-6 flex flex-col gap-3">
+        <div className="mt-3 flex flex-wrap gap-2 sm:gap-3">
           <button
             onClick={() => setBondMode((prev) => !prev)}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+            className={`min-h-11 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
               bondMode
                 ? "bg-yellow-500 text-white shadow-md"
                 : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
@@ -482,7 +499,7 @@ export default function MoleculeBuilder({
           </button>
           <button
             onClick={resetMolecule}
-            className="px-4 py-2 rounded-lg text-sm font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50"
+            className="min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50"
           >
             🗑️ Zurücksetzen
           </button>
@@ -490,7 +507,7 @@ export default function MoleculeBuilder({
       </div>
 
       {/* Untere Leiste: Palette + Validierung */}
-      <div className="p-6 border-t border-gray-200 bg-white">
+      <div className="p-4 sm:p-6 border-t border-gray-200 bg-white">
         <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
