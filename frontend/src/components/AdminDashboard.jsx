@@ -5,18 +5,7 @@ import {
   publishLesson,
   deleteLesson,
 } from "../services/lessonGenerator";
-
-const formatDate = (date) => {
-  if (!date) return "—";
-  const parsedDate = new Date(date);
-  return Number.isNaN(parsedDate.getTime())
-    ? "—"
-    : parsedDate.toLocaleDateString("de-DE", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-};
+import { formatDate } from "../utils/formatUtils";
 
 const getCategory = (lesson) => lesson.category || "Ohne Kategorie";
 const getActivityLabel = (type) =>

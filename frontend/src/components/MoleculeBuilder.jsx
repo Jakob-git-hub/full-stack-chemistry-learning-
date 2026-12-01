@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { countAtomsByType } from "../utils/formatUtils";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -25,14 +26,6 @@ const GRID_SIZE = 40;
 // ---------------------------------------------------------------------------
 function snapToGrid(value) {
   return Math.round(value / GRID_SIZE) * GRID_SIZE;
-}
-
-function countAtomsByType(atoms) {
-  const counts = {};
-  atoms.forEach((atom) => {
-    counts[atom.type] = (counts[atom.type] || 0) + 1;
-  });
-  return counts;
 }
 
 function createPreplacedAtoms(preplacedAtoms) {

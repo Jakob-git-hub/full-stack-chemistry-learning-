@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
+import { formatDate } from "../utils/formatUtils";
+import StatCard from "./StatCard";
 
 // ---------------------------------------------------------------------------
 // Lektionsverlauf: abgeschlossene Lektionen mit Datum, Score, XP, Zeit
@@ -41,15 +43,6 @@ export default function LessonHistory({ allLessons = [], onRetry }) {
     (sum, e) => sum + (e.timeSpentSeconds || 0),
     0
   );
-
-  const formatDate = (iso) => {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("de-DE", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
 
   const formatTime = (seconds) => {
     if (!seconds) return "—";
@@ -171,15 +164,6 @@ export default function LessonHistory({ allLessons = [], onRetry }) {
   );
 }
 
+
 // ---------------------------------------------------------------------------
-// Kleine Statistik-Karte
-// ---------------------------------------------------------------------------
-function StatCard({ label, value, icon }) {
-  return (
-    <div className="p-4 rounded-2xl bg-white border border-gray-200 text-center">
-      <span className="text-2xl mb-2 block">{icon}</span>
-      <p className="text-2xl font-bold text-gray-800">{value}</p>
-      <p className="text-xs text-gray-500 uppercase tracking-wider">{label}</p>
-    </div>
-  );
-}
+

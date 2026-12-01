@@ -4,6 +4,8 @@ import LessonHistory from "./LessonHistory";
 import AchievementBadge from "./AchievementBadge";
 import XPBar from "./XPBar";
 import LoadingScreen from "./LoadingScreen";
+import { formatDate } from "../utils/formatUtils";
+import StatCard from "./StatCard";
 
 // ---------------------------------------------------------------------------
 // Profil-Bereich (Übersicht, Verlauf, Erfolge, Einstellungen)
@@ -110,15 +112,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
     .filter((e) => typeof e !== "string" && e.completedAt)
     .sort((a, b) => (b.completedAt || "").localeCompare(a.completedAt || ""))
     .slice(0, 5);
-
-  const formatDate = (iso) => {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("de-DE", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
 
   const getUnlockDate = (achievement) => {
     const completed = completedLessons
@@ -550,16 +543,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
 // ---------------------------------------------------------------------------
 // Kleine Statistik-Karte
 // ---------------------------------------------------------------------------
-function StatCard({ label, value, icon }) {
-  return (
-    <div className="p-4 rounded-2xl bg-white border border-gray-200 text-center">
-      <span className="text-2xl mb-2 block">{icon}</span>
-      <p className="text-2xl font-bold text-gray-800">{value}</p>
-      <p className="text-xs text-gray-500 uppercase tracking-wider">{label}</p>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Einstellungs-Zeile (Toggle)
 // ---------------------------------------------------------------------------

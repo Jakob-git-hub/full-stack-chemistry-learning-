@@ -1,6 +1,8 @@
 // ---------------------------------------------------------------------------
 // Einzelnes Achievement-Badge (gesperrt / freigeschaltet)
 // ---------------------------------------------------------------------------
+import { formatDate } from "../utils/formatUtils";
+
 export default function AchievementBadge({ achievement, unlockedAt }) {
   const {
     unlocked,
@@ -12,15 +14,6 @@ export default function AchievementBadge({ achievement, unlockedAt }) {
     category,
   } = achievement;
   const pct = maxProgress > 0 ? Math.round((progress / maxProgress) * 100) : 0;
-
-  const formatDate = (iso) => {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("de-DE", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
 
   return (
     <div
