@@ -53,3 +53,39 @@ export async function generateLesson({ topic, difficulty }) {
   }
   return result;
 }
+
+export async function completeLesson({
+  lessonId,
+  xpReward,
+  score,
+  heartsRemaining,
+  lessonTitle,
+  lessonCategory,
+  timeSpentSeconds,
+}) {
+  return requestAdminEndpoint("/lessons/complete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      lesson_id: lessonId,
+      xp_reward: xpReward,
+      score,
+      hearts_remaining: heartsRemaining,
+      lesson_title: lessonTitle,
+      lesson_category: lessonCategory,
+      time_spent_seconds: timeSpentSeconds,
+    }),
+  });
+}
+
+export async function publishLesson(lessonId) {
+  return requestAdminEndpoint(`/lessons/${encodeURIComponent(lessonId)}/publish`, {
+    method: "POST",
+  });
+}
+
+export async function deleteLesson(lessonId) {
+  return requestAdminEndpoint(`/lessons/${encodeURIComponent(lessonId)}`, {
+    method: "DELETE",
+  });
+}

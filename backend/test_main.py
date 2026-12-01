@@ -75,6 +75,7 @@ from main import (  # noqa: E402
     plan_scraping,
     save_lesson_to_appwrite,
     structure_lesson,
+    validate_challenge,
 )
 
 client = TestClient(app)
@@ -117,6 +118,38 @@ LESSON_JSON = {
 
 LESSON_JSON_STR = json.dumps(LESSON_JSON)
 URLS_JSON_STR = json.dumps(["https://en.wikipedia.org/wiki/Test", "https://example.com"])
+
+
+def test_validate_challenge_rejects_unknown_atom_type():
+    challenge = Challenge(
+        question="Build a molecule",
+        difficulty="easy",
+        target_atoms=[{"type": "uranium", "x": 100, "y": 100}],
+        target_bonds=0,
+        palette_atoms=[
+            {"type": "carbon", "symbol": "C", "name": "Carbon"},
+        ],
+    )
+    with pytest.raises(ValueError, match="Unsupported atom types"):
+        validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_supported_molecule():
+    challenge = Challenge(
+        question="Build methane",
+        difficulty="easy",
+        target_smiles="C",
+        target_atoms=[
+            {"type": "carbon", "x": 200, "y": 200},
+            {"type": "hydrogen", "x": 200, "y": 100},
+        ],
+        target_bonds=1,
+        palette_atoms=[
+            {"type": "carbon", "symbol": "C", "name": "Carbon"},
+            {"type": "hydrogen", "symbol": "H", "name": "Hydrogen"},
+        ],
+    )
+    validate_challenge(challenge)
 
 
 @pytest.fixture
@@ -423,6 +456,7 @@ def test_get_lesson_appwrite_not_configured(monkeypatch):
 
 
 def test_publish_lesson_success(appwrite_db):
+    appwrite_db.get_document.return_value = LESSON_JSON
     appwrite_db.update_document.return_value = {"$id": "lesson-1", "status": "published"}
 
     response = client.post("/lessons/lesson-1/publish", headers=ADMIN_HEADERS)
@@ -442,6 +476,7 @@ def test_publish_lesson_success(appwrite_db):
 
 
 def test_publish_lesson_not_found(appwrite_db):
+    appwrite_db.get_document.return_value = LESSON_JSON
     appwrite_db.update_document.side_effect = Exception("not found")
     response = client.post(
         "/lessons/does-not-exist/publish", headers=ADMIN_HEADERS

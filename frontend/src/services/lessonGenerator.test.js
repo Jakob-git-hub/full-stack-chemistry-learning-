@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { generateLesson, verifyAdminAccess } from "./lessonGenerator";
+import {
+  completeLesson,
+  generateLesson,
+  verifyAdminAccess,
+} from "./lessonGenerator";
 
 vi.mock("appwrite", () => ({
   Account: class {
@@ -69,6 +73,39 @@ describe("generateLesson", () => {
       expect.stringMatching(/\/admin\/access$/),
       expect.objectContaining({
         headers: { "X-Appwrite-JWT": "signed-session-jwt" },
+      })
+    );
+  });
+
+  it("submits lesson completion to the backend", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ xp: 130, level: 2, streak: 1, leveledUp: true }),
+    });
+
+    await completeLesson({
+      lessonId: "lesson-1",
+      xpReward: 30,
+      score: 100,
+      heartsRemaining: 3,
+      lessonTitle: "Methane",
+      lessonCategory: "Alkanes",
+      timeSpentSeconds: 42,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/lessons\/complete$/),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          lesson_id: "lesson-1",
+          xp_reward: 30,
+          score: 100,
+          hearts_remaining: 3,
+          lesson_title: "Methane",
+          lesson_category: "Alkanes",
+          time_spent_seconds: 42,
+        }),
       })
     );
   });

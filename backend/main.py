@@ -56,6 +56,9 @@ APPWRITE_PROJECT_ID = os.getenv("APPWRITE_PROJECT_ID", "")
 APPWRITE_API_KEY = os.getenv("APPWRITE_API_KEY", "")
 APPWRITE_DATABASE_ID = os.getenv("APPWRITE_DATABASE_ID", "chemvibe")
 APPWRITE_COLLECTION_ID = os.getenv("APPWRITE_COLLECTION_ID", "lessons")
+APPWRITE_PROFILES_COLLECTION_ID = os.getenv(
+    "APPWRITE_PROFILES_COLLECTION_ID", "user_profiles"
+)
 
 ZYTE_API_KEY = os.getenv("ZYTE_API_KEY", "")
 ZYTE_API_URL = os.getenv("ZYTE_API_URL", "https://api.zyte.com/v1/extract")
@@ -114,6 +117,35 @@ def rate_limit_exceeded(request: Request) -> bool:
 # ---------------------------------------------------------------------------
 # Authentication dependencies
 # ---------------------------------------------------------------------------
+def get_authenticated_appwrite_user(
+    x_appwrite_jwt: str | None = Header(None),
+) -> dict[str, Any]:
+    """Validate an Appwrite JWT and return the authenticated account."""
+    if not x_appwrite_jwt:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Appwrite session required",
+        )
+    if not APPWRITE_PROJECT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    session_client = Client()
+    session_client.set_endpoint(APPWRITE_ENDPOINT)
+    session_client.set_project(APPWRITE_PROJECT_ID)
+    session_client.set_jwt(x_appwrite_jwt)
+    try:
+        user = Account(session_client).get()
+        return user
+    except AppwriteException:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Appwrite session",
+        ) from None
+
+
 async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -> None:
     """Protect admin-facing mutating endpoints with ADMIN_API_KEY.
 
@@ -130,6 +162,17 @@ async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin API key required",
         )
+
+
+async def require_admin_mutation(
+    x_admin_api_key: Optional[str] = Header(None),
+    x_appwrite_jwt: Optional[str] = Header(None),
+) -> None:
+    """Accept either the legacy admin API key or an authorized Appwrite JWT."""
+    if x_admin_api_key:
+        await require_admin_api_key(x_admin_api_key)
+        return
+    require_appwrite_admin(x_appwrite_jwt)
 
 
 def require_appwrite_admin(
@@ -386,6 +429,49 @@ class LessonStructure(BaseModel):
     category: str
     theory: str
     challenge: Challenge
+
+
+class CompleteLessonRequest(BaseModel):
+    lesson_id: str = Field(..., min_length=1)
+    xp_reward: int = Field(30, ge=0, le=100)
+    score: int = Field(100, ge=0, le=100)
+    hearts_remaining: int = Field(3, ge=0, le=3)
+    lesson_title: str = ""
+    lesson_category: str = ""
+    time_spent_seconds: Optional[int] = Field(None, ge=0)
+
+
+SUPPORTED_ATOM_TYPES = {"carbon", "hydrogen", "oxygen", "nitrogen", "halogen"}
+SUPPORTED_SMILES_PATTERN = re.compile(r"^[A-Za-z0-9()[\]=#+\-.:@/\\]+$")
+
+
+def validate_challenge(challenge: Challenge) -> None:
+    """Reject structurally inconsistent LLM-generated molecule challenges."""
+    if challenge.type != "molecule_builder":
+        raise ValueError("Unsupported challenge type")
+
+    atoms = challenge.target_atoms or []
+    atom_types = {atom.get("type") for atom in atoms}
+    unknown_atoms = atom_types - SUPPORTED_ATOM_TYPES
+    if unknown_atoms:
+        raise ValueError(f"Unsupported atom types: {sorted(unknown_atoms)}")
+
+    if challenge.target_smiles:
+        if len(challenge.target_smiles) > 200 or not SUPPORTED_SMILES_PATTERN.fullmatch(
+            challenge.target_smiles
+        ):
+            raise ValueError("Invalid target SMILES syntax")
+
+    if challenge.target_bonds is not None and atoms:
+        atom_count = len(atoms)
+        if challenge.target_bonds < atom_count - 1:
+            raise ValueError("Target bond count is inconsistent with target atoms")
+
+    palette_types = {atom.get("type") for atom in challenge.palette_atoms}
+    if not palette_types:
+        raise ValueError("Challenge palette is empty")
+    if atom_types and not atom_types.issubset(palette_types):
+        raise ValueError("Target atoms contain types missing from the palette")
 
 
 # ---------------------------------------------------------------------------
@@ -648,11 +734,19 @@ Gesammelte Rohdaten:
             )
 
     try:
-        return LessonStructure(**lesson_data)
+        lesson = LessonStructure(**lesson_data)
+        validate_challenge(lesson.challenge)
+        return lesson
     except ValidationError as exc:
         raise _api_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "LLM-Antwort entspricht nicht dem erwarteten Schema",
+            exc,
+        )
+    except ValueError as exc:
+        raise _api_error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "LLM-generierte Lektion ist inhaltlich nicht valide",
             exc,
         )
 
@@ -772,6 +866,114 @@ async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
     return {"authorized": True}
 
 
+@app.post("/lessons/complete")
+async def complete_lesson(
+    request: CompleteLessonRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Atomically update the authenticated user's progress after lesson completion."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    databases = get_databases()
+    user_id = user.get("$id")
+    if not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+
+    try:
+        result = databases.list_documents(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+            queries=[AppwriteQuery.equal("user_id", user_id)],
+        )
+        documents = result["documents"]
+        if not documents:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User profile not found",
+            )
+
+        profile = documents[0]
+        completed = profile.get("completed_lessons") or []
+        normalized_completed = [
+            entry if isinstance(entry, dict) else {"lessonId": entry}
+            for entry in completed
+        ]
+
+        now = datetime.now(timezone.utc)
+        today = now.date().isoformat()
+        entry = {
+            "lessonId": request.lesson_id,
+            "title": request.lesson_title,
+            "category": request.lesson_category,
+            "completedAt": now.isoformat(),
+            "score": request.score,
+            "xpEarned": request.xp_reward,
+            "heartsRemaining": request.hearts_remaining,
+            "timeSpentSeconds": request.time_spent_seconds,
+        }
+        already_completed = any(
+            isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
+            or isinstance(existing, str) and existing == request.lesson_id
+            for existing in normalized_completed
+        )
+        updated_completed = [
+            entry if isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
+            else existing
+            for existing in normalized_completed
+        ]
+        if not already_completed:
+            updated_completed.append(entry)
+
+        reward = 0 if already_completed else request.xp_reward
+        xp = int(profile.get("xp") or 0) + reward
+        level = xp // 100 + 1
+        last_lesson_date = profile.get("last_lesson_date")
+        if already_completed or last_lesson_date == today:
+            streak = int(profile.get("streak") or 0)
+        else:
+            from datetime import timedelta
+
+            yesterday = (now.date() - timedelta(days=1)).isoformat()
+            streak = (
+                int(profile.get("streak") or 0) + 1
+                if last_lesson_date == yesterday
+                else 1
+            )
+
+        updated = databases.update_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+            document_id=profile["$id"],
+            data={
+                "completed_lessons": updated_completed,
+                "xp": xp,
+                "level": level,
+                "streak": streak,
+                "last_lesson_date": today,
+                "hearts": request.hearts_remaining,
+            },
+        )
+        return {
+            "xp": xp,
+            "level": level,
+            "streak": streak,
+            "leveledUp": level > int(profile.get("level") or 1),
+            "lessonEntry": entry,
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Appwrite-Fehler beim Abschließen der Lektion",
+            exc,
+        )
+
+
 @app.get("/lessons", response_model=list[LessonResponse])
 async def list_lessons(
     status_filter: Optional[str] = None, _: None = Depends(require_admin_api_key)
@@ -843,7 +1045,7 @@ async def get_lesson(lesson_id: str):
 
 @app.post("/lessons/{lesson_id}/publish")
 async def publish_lesson(
-    lesson_id: str, _: None = Depends(require_admin_api_key)
+    lesson_id: str, _: None = Depends(require_admin_mutation)
 ):
     """Setzt eine Lektion von 'draft' auf 'published' (öffentlich im Lernpfad)."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
@@ -855,12 +1057,20 @@ async def publish_lesson(
     databases = get_databases()
 
     try:
+        document = databases.get_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+        )
+        challenge = Challenge(**document["challenge"]) if isinstance(document["challenge"], dict) else Challenge.model_validate_json(document["challenge"])
+        validate_challenge(challenge)
         doc = databases.update_document(
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
             data={
                 "status": "published",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
             },
         )
         return {
@@ -868,10 +1078,42 @@ async def publish_lesson(
             "status": doc["status"],
             "message": "Lektion veröffentlicht",
         }
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Lektionen mit einem invaliden Molekül-Puzzle können nicht veröffentlicht werden",
+        ) from exc
     except Exception as exc:  # noqa: BLE001
         raise _api_error(
             status.HTTP_404_NOT_FOUND,
             "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
+            exc,
+        )
+
+
+@app.delete("/lessons/{lesson_id}")
+async def delete_lesson(
+    lesson_id: str, _: None = Depends(require_admin_mutation)
+):
+    """Delete a lesson through the authenticated backend instead of from the browser."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    databases = get_databases()
+    try:
+        databases.delete_document(
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+        )
+        return {"id": lesson_id, "deleted": True}
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_404_NOT_FOUND,
+            "Lektion nicht gefunden oder konnte nicht gelöscht werden",
             exc,
         )
 
