@@ -221,11 +221,39 @@ def require_appwrite_admin(
             detail="Invalid or expired Appwrite session",
         ) from None
 
-    if user.get("$id") not in APPWRITE_ADMIN_USER_IDS:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Appwrite user is not authorized to generate lessons",
-        )
+    user_id = user.get("$id")
+
+    # Legacy allowlist via ADMIN_USER_IDS env var.
+    if user_id in APPWRITE_ADMIN_USER_IDS:
+        return
+
+    # Profile-based admin flag: users whose user_profiles document has
+    # is_admin = true are authorized even when not in the env allowlist.
+    # Read through an admin client so collection read permissions never block
+    # the check for the authenticated user's own profile.
+    if APPWRITE_API_KEY and APPWRITE_DATABASE_ID and APPWRITE_PROFILES_COLLECTION_ID:
+        try:
+            admin_client = Client()
+            admin_client.set_endpoint(APPWRITE_ENDPOINT)
+            admin_client.set_project(APPWRITE_PROJECT_ID)
+            admin_client.set_key(APPWRITE_API_KEY)
+            databases = Databases(admin_client)
+            docs = databases.list_documents(
+                APPWRITE_DATABASE_ID,
+                APPWRITE_PROFILES_COLLECTION_ID,
+                [AppwriteQuery.equal("user_id", user_id)],
+            ).documents
+            if any(doc.get("is_admin") is True for doc in docs):
+                return
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Admin profile lookup failed for user %s: %s", user_id, exc
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Appwrite user is not authorized to generate lessons",
+    )
 
 
 async def require_spider_api_key(
