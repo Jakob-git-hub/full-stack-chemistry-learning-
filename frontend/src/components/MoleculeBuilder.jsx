@@ -155,7 +155,6 @@ export default function MoleculeBuilder({
       setBonds((prev) => [...prev, { atom1: id1, atom2: id2 }]);
     }
     setSelectedAtomId(null);
-    setBondMode(false);
   }, [bonds]);
 
   // -------------------------------------------------------------------------
@@ -253,13 +252,19 @@ export default function MoleculeBuilder({
         transform={`translate(${atom.x},${atom.y})`}
         onPointerDown={(e) => {
           e.stopPropagation();
+          if (bondMode) {
+            if (selectedAtomId && selectedAtomId !== atom.id) {
+              toggleBond(selectedAtomId, atom.id);
+            } else if (!selectedAtomId) {
+              setSelectedAtomId(atom.id);
+            }
+            setDraggingAtomId(null);
+            return;
+          }
           if (e.pointerId != null) {
             e.currentTarget.setPointerCapture?.(e.pointerId);
           }
-          if (bondMode && selectedAtomId && selectedAtomId !== atom.id) {
-            toggleBond(selectedAtomId, atom.id);
-            setDraggingAtomId(null);
-          } else if (!isLocked) {
+          if (!isLocked) {
             setSelectedAtomId(atom.id);
             setDraggingAtomId(atom.id);
             setBondMode(false);
@@ -488,15 +493,27 @@ export default function MoleculeBuilder({
 
         <div className="mt-3 flex flex-wrap gap-2 sm:gap-3">
           <button
-            onClick={() => setBondMode((prev) => !prev)}
+            onClick={() => {
+              setSelectedAtomId(null);
+              setDraggingAtomId(null);
+              setBondMode((prev) => !prev);
+            }}
+            aria-pressed={bondMode}
             className={`min-h-11 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
               bondMode
                 ? "bg-yellow-500 text-white shadow-md"
                 : "bg-white text-gray-700 border border-gray-200 hover:bg-gray-50"
             }`}
           >
-            {bondMode ? "✅ Bindungsmodus aktiv" : "🔗 Bindungsmodus"}
+            {bondMode ? "✓ Atome verbinden" : "🔗 Atome verbinden"}
           </button>
+          <p aria-live="polite" className="basis-full text-sm text-gray-600">
+            {bondMode
+              ? selectedAtomId
+                ? "Wähle jetzt das zweite Atom."
+                : "Wähle zuerst ein Atom aus."
+              : "Zum Verbinden: Modus aktivieren und nacheinander zwei Atome antippen."}
+          </p>
           <button
             onClick={resetMolecule}
             className="min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50"

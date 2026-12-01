@@ -53,4 +53,29 @@ describe("MoleculeBuilder mobile interactions", () => {
 
     expect(atom).toHaveAttribute("transform", "translate(400,320)");
   });
+
+  it("guides the user through selecting two atoms to create a bond", () => {
+    const { container } = render(<MoleculeBuilder challenge={challenge} />);
+    const canvas = container.querySelector("svg");
+    const paletteButton = screen.getByRole("button", {
+      name: "Kohlenstoff hinzufügen",
+    });
+
+    fireEvent.click(paletteButton);
+    fireEvent.click(paletteButton);
+    const [firstAtom, secondAtom] = canvas.querySelectorAll("g[transform]");
+    const bondModeButton = screen.getByRole("button", { name: /Atome verbinden/ });
+
+    fireEvent.click(bondModeButton);
+    expect(bondModeButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Wähle zuerst ein Atom aus.")).toBeInTheDocument();
+
+    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
+    expect(screen.getByText("Wähle jetzt das zweite Atom.")).toBeInTheDocument();
+
+    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
+    expect(canvas.querySelectorAll("line")).toHaveLength(1);
+    expect(bondModeButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Wähle zuerst ein Atom aus.")).toBeInTheDocument();
+  });
 });
