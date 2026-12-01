@@ -56,12 +56,16 @@ All commands run from the repository root unless noted.
 
 ## CI/CD (`.github/workflows/ci-cd.yml`)
 
-CI runs **testing only** on GitHub Actions; building and deploying are handled externally.
+Runs on push to `main` and pull requests targeting `main`:
 
-- **frontend job:** `npm ci` → `npm run lint` → `npm test` (no build, no deploy)
-- **backend job:** `pip install -r requirements.txt` → `ruff check main.py` → `pytest -v`
-- Note: lint/test steps in CI use `|| true`, so they do not block the build. Always run lint and tests locally before pushing; do not rely on CI to catch failures.
-- Frontend build and GitHub Pages deployment are no longer part of this workflow.
+- **frontend job:** `npm ci` → ESLint → Vitest → Vite build → upload GitHub Pages artifact (`actions/upload-pages-artifact`)
+- **backend job:** `pip install -r requirements.txt` → Ruff → Pytest
+- **spider job:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
+- **deploy job:** `actions/deploy-pages` to GitHub Pages, push to `main` only, gated on `frontend`, `backend`, and `spider` (needs `pages: write` and `id-token: write`)
+
+Activate GitHub Pages in repo settings (Settings → Pages → Source: GitHub Actions). The workflow is ready to deploy once enabled.
+
+Always run lint and tests locally before pushing; do not rely on CI to catch failures.
 
 ## Pull request workflow
 
