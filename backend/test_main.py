@@ -23,6 +23,7 @@ import json
 import os
 import socket
 from concurrent.futures import ThreadPoolExecutor
+from langchain_core.messages import HumanMessage, SystemMessage
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -604,12 +605,12 @@ async def test_fetch_with_zyte_partial_success(zyte_mock, public_dns):
     r2 = _json_response(500, text="fail")
     patcher, _ = zyte_mock([r1, r2])
     with patcher:
-        results = await fetch_with_zyte(["https://a.com", "https://b.com"])
+        results = await fetch_with_zyte(["https://example.com", "https://example.org"])
 
     assert results[0]["status"] == "success"
-    assert results[0]["url"] == "https://a.com"
+    assert results[0]["url"] == "https://example.com"
     assert results[1]["status"] == "error"
-    assert results[1]["url"] == "https://b.com"
+    assert results[1]["url"] == "https://example.org"
 
 
 # ---------------------------------------------------------------------------
@@ -1068,6 +1069,43 @@ def test_ssrf_blocks_private_ip_url(zyte_mock):
     assert mock_client.post.call_count == 1
 
 
+def _fake_addrinfo(ip: str):
+    """Build a fake getaddrinfo result tuple resolving to ``ip``."""
+    return (main.socket.AF_INET, main.socket.SOCK_STREAM, 6, "", (ip, 80))
+
+
+def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+    """Hostnames that fail DNS resolution are rejected (no SSRF bypass)."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("nodename nor servname provided")),
+    )
+    assert main.is_allowed_url("http://unresolvable.invalid.chemvibe/") is False
+
+
+def test_is_allowed_url_blocks_private_resolved_address(monkeypatch):
+    """A hostname resolving to a private/RFC1918 address is blocked."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("10.0.0.1")])
+    assert main.is_allowed_url("http://attacker.example.com/") is False
+
+
+def test_is_allowed_url_blocks_if_any_resolved_address_is_private(monkeypatch):
+    """Every resolved address must be public; one private address blocks the URL."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34"), _fake_addrinfo("127.0.0.1")],
+    )
+    assert main.is_allowed_url("http://rebinding.example.com/") is False
+
+
+def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch):
+    """A hostname whose every resolved address is public is allowed."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34")])
+    assert main.is_allowed_url("https://example.com/") is True
+
+
 def test_rate_limiting_allows_then_blocks(monkeypatch):
     """Rate limiter allows requests up to the limit then returns 429."""
     import main as main_module
@@ -1109,3 +1147,161 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
     assert "detail" in body
     assert "boom" not in body["detail"]
     assert "secret internal detail" not in body["detail"]
+
+
+# ---------------------------------------------------------------------------
+# 6. SSRF / URL allowlist unit tests (is_allowed_url)
+# ---------------------------------------------------------------------------
+def test_is_allowed_url_public_https_allowed():
+    """Public HTTPS/HTTP URLs are allowed."""
+    assert main.is_allowed_url("https://en.wikipedia.org/wiki/Chemistry") is True
+    assert main.is_allowed_url("http://example.com/page") is True
+
+
+def test_is_allowed_url_private_rfc1918_blocked():
+    """RFC 1918 private IP ranges are blocked (SSRF mitigation)."""
+    for url in ("http://10.0.0.1/", "https://172.16.0.1/", "http://192.168.1.1/"):
+        assert main.is_allowed_url(url) is False, url
+
+
+def test_is_allowed_url_loopback_linklocal_metadata_blocked():
+    """Loopback, link-local and instance-metadata addresses are blocked."""
+    for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"):
+        assert main.is_allowed_url(url) is False, url
+
+
+def test_is_allowed_url_invalid_scheme_blocked():
+    """Only http/https schemes are allowed."""
+    assert main.is_allowed_url("ftp://example.com/") is False
+    assert main.is_allowed_url("javascript:alert(1)") is False
+
+
+def test_is_allowed_url_malformed_blocked():
+    """Malformed or empty URLs are rejected."""
+    assert main.is_allowed_url("not-a-url") is False
+    assert main.is_allowed_url("") is False
+
+
+def test_is_allowed_url_hostname_resolving_to_private_blocked(monkeypatch):
+    """A hostname that resolves to a private IP is blocked."""
+
+    def fake_getaddrinfo(host, port):
+        return [(None, None, None, None, ("10.0.0.5", 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    assert main.is_allowed_url("http://internal.example.com/") is False
+
+
+def test_is_allowed_url_unresolvable_hostname_allowed(monkeypatch):
+    """An unresolvable hostname is allowed (LLM may return valid public names)."""
+
+    def fake_getaddrinfo(host, port):
+        raise OSError("name or service not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    assert main.is_allowed_url("http://some-public-host.example/") is True
+
+
+def test_client_ip_uses_x_forwarded_for():
+    """Rate limiting prefers a single proxy-hop X-Forwarded-For."""
+    request = MagicMock()
+    request.headers.get.return_value = "203.0.113.5, 10.0.0.1"
+    request.client.host = "10.0.0.1"
+    assert main._client_ip(request) == "203.0.113.5"
+
+
+def test_client_ip_falls_back_to_client_host():
+    """Without X-Forwarded-For, the direct client host is used."""
+    request = MagicMock()
+    request.headers.get.return_value = None
+    request.client.host = "1.2.3.4"
+    assert main._client_ip(request) == "1.2.3.4"
+
+
+# ---------------------------------------------------------------------------
+# 7. LLM timeout, constant-time compare, auth-dep edge cases
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_run_llm_with_timeout_raises_504(monkeypatch):
+    """An LLM call exceeding the timeout raises HTTP 504."""
+
+    async def slow_invoke(messages):
+        await asyncio.sleep(10)
+        return "x"
+
+    chain = MagicMock()
+    chain.ainvoke = slow_invoke
+    monkeypatch.setattr(main, "LLM_TIMEOUT_SECONDS", 0.01)
+
+    with pytest.raises(HTTPException) as exc:
+        await main.run_llm_with_timeout(
+            chain, [HumanMessage(content="hi"), SystemMessage(content="sys")]
+        )
+    assert exc.value.status_code == status.HTTP_504_GATEWAY_TIMEOUT
+
+
+def test_constant_time_compare_equal_true():
+    assert main._constant_time_compare("secret-key", "secret-key") is True
+
+
+def test_constant_time_compare_different_false():
+    assert main._constant_time_compare("secret-key", "wrong-key") is False
+
+
+def test_constant_time_compare_length_mismatch_false():
+    assert main._constant_time_compare("short", "much-longer-key") is False
+
+
+def test_constant_time_compare_empty_true():
+    assert main._constant_time_compare("", "") is True
+
+
+@pytest.mark.asyncio
+async def test_require_admin_api_key_not_configured_allows(monkeypatch):
+    """When ADMIN_API_KEY is not set, the endpoint stays open (with a warning)."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "")
+    assert await main.require_admin_api_key(None) is None
+
+
+@pytest.mark.asyncio
+async def test_require_spider_api_key_not_configured_allows(monkeypatch):
+    """When SPIDER_API_KEY is not set, the ingestion endpoint stays open."""
+    monkeypatch.setattr(main, "SPIDER_API_KEY", "")
+    assert await main.require_spider_api_key(None) is None
+
+
+@pytest.mark.asyncio
+async def test_ingest_scraped_data_topic_fallback_to_spider_name():
+    """Items without a topic fall back to the spider name as the topic."""
+    lesson = LessonStructure(
+        title="SN2",
+        category="Reaktionsmechanismen",
+        theory="Theorie.",
+        challenge=Challenge(
+            question="Baue Methanol.",
+            difficulty="medium",
+            target_smiles="CO",
+            palette_atoms=[{"type": "carbon", "symbol": "C", "name": "Kohlenstoff"}],
+        ),
+    )
+    structure_lesson_mock = AsyncMock(return_value=lesson)
+    with patch(
+        "main.structure_lesson", new=structure_lesson_mock
+    ), patch("main.save_lesson_to_appwrite", return_value="lesson-fallback-1"):
+        response = client.post(
+            "/api/scraped-data",
+            json={
+                "spider": "chemistry",
+                "items": [{"url": "https://example.com", "text": "inhalt"}],
+            },
+            headers=SPIDER_HEADERS,
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        data = response.json()
+        assert data["lesson_id"] == "lesson-fallback-1"
+        assert data["title"] == "SN2"
+        # structure_lesson received the spider name as topic fallback
+        call_topic = structure_lesson_mock.call_args.args[0]
+        assert call_topic == "chemistry"
+    assert call_topic == "chemistry"

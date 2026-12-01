@@ -1,0 +1,183 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { AuthProvider, useAuth } from "./AuthContext";
+import { client } from "../services/appwrite";
+
+// ---------------------------------------------------------------------------
+// Test-Helfer: konsumiert den AuthContext und gibt die Auth-Funktionen frei
+// ---------------------------------------------------------------------------
+function AuthConsumer() {
+  const { user, loading, error } = useAuth();
+  const auth = useAuth();
+  return (
+    <div>
+      <span data-testid="user">{user ? user.name || user.email : "none"}</span>
+      <span data-testid="loading">{loading ? "true" : "false"}</span>
+      <span data-testid="error">{error || "-"}</span>
+      <button data-testid="btn-register" onClick={() => auth.register("a@b.de", "pw", "A")}>
+        Register
+      </button>
+      <button data-testid="btn-login" onClick={() => auth.login("a@b.de", "pw")}>
+        Login
+      </button>
+      <button data-testid="btn-logout" onClick={auth.logout}>
+        Logout
+      </button>
+      <button data-testid="btn-checksession" onClick={auth.checkSession}>
+        CheckSession
+      </button>
+    </div>
+  );
+}
+
+function Wrapper({ children }) {
+  return <AuthProvider>{children}</AuthProvider>;
+}
+
+// ---------------------------------------------------------------------------
+// Mocks (einmalig hoisted)
+// ---------------------------------------------------------------------------
+vi.mock("appwrite", () => ({
+  Account: vi.fn(() => ({
+    create: vi.fn(),
+    createEmailSession: vi.fn(),
+    get: vi.fn(),
+    deleteSession: vi.fn(),
+    createRecovery: vi.fn(),
+    updateRecovery: vi.fn(),
+    createVerification: vi.fn(),
+  })),
+  ID: { unique: vi.fn(() => "id-unique") },
+}));
+
+const mockCreateDocument = vi.fn();
+const mockAccountCreate = vi.fn();
+const mockAccountCreateEmailSession = vi.fn();
+const mockAccountGet = vi.fn();
+const mockAccountDeleteSession = vi.fn();
+
+vi.mock("../services/appwrite", () => ({
+  client: { config: { project: "test-project" } },
+  databases: {
+    createDocument: mockCreateDocument,
+  },
+  APPWRITE_CONFIG: {
+    DATABASE_ID: "chemvibe",
+    PROFILES_COLLECTION_ID: "user_profiles",
+  },
+}));
+
+describe("AuthContext (Appwrite konfiguriert)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "test-project";
+    mockCreateDocument.mockResolvedValue({ $id: "profile-1" });
+    mockAccountCreate.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
+    mockAccountCreateEmailSession.mockResolvedValue({});
+    mockAccountGet.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
+    mockAccountDeleteSession.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "test-project";
+  });
+
+  it("registriert einen Nutzer, loggt ihn ein und erstellt ein Profil", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-register"));
+    await waitFor(() => {
+      expect(screen.getByTestId("user").textContent).toBe("Alice");
+    });
+    expect(mockAccountCreate).toHaveBeenCalledWith("id-unique", "a@b.de", "pw", "A");
+    expect(mockAccountCreateEmailSession).toHaveBeenCalledWith("a@b.de", "pw");
+    expect(mockCreateDocument).toHaveBeenCalled();
+  });
+
+  it("loggt ein und setzt den User", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-login"));
+    await waitFor(() => {
+      expect(screen.getByTestId("user").textContent).toBe("Alice");
+    });
+    expect(mockAccountCreateEmailSession).toHaveBeenCalledWith("a@b.de", "pw");
+    expect(mockAccountGet).toHaveBeenCalled();
+  });
+
+  it("loggt aus und setzt den User auf null", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-login"));
+    await waitFor(() => {
+      expect(screen.getByTestId("user").textContent).toBe("Alice");
+    });
+    fireEvent.click(screen.getByTestId("btn-logout"));
+    await waitFor(() => {
+      expect(screen.getByTestId("user").textContent).toBe("none");
+    });
+    expect(mockAccountDeleteSession).toHaveBeenCalledWith("current");
+  });
+
+  it("setzt error bei Registrierungsfehler", async () => {
+    mockAccountCreate.mockRejectedValue(new Error("Email existiert bereits"));
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-register"));
+    await waitFor(() => {
+      expect(screen.getByTestId("error").textContent).toBe("Email existiert bereits");
+    });
+  });
+
+  it("prüft die Session und setzt loading auf false", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+    fireEvent.click(screen.getByTestId("btn-checksession"));
+    await waitFor(() => {
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+    });
+    expect(mockAccountGet).toHaveBeenCalled();
+  });
+});
+
+describe("AuthContext (Demo-Modus, Appwrite nicht konfiguriert)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "";
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "test-project";
+  });
+
+  it("checkSession setzt den User auf null ohne Appwrite-Aufruf", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+    });
+    expect(screen.getByTestId("user").textContent).toBe("none");
+    expect(mockAccountGet).not.toHaveBeenCalled();
+  });
+});

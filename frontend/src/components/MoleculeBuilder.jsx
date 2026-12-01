@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -71,9 +71,26 @@ export default function MoleculeBuilder({
   const svgRef = useRef(null);
 
   // -------------------------------------------------------------------------
+  // Drag-Performance: Die Atom-Position wird nicht bei jedem Pointer-Event
+  // (hunderte pro Sekunde) ins State geschrieben, sondern maximal einmal pro
+  // Animation Frame (~60 fps) gedrosselt. Das verhindert einen kompletten
+  // Komponenten-Render (alle Atome + Bindungen + Palette neu rendern) während
+  // des Ziehens und macht die Interaktion spürbar flüssiger.
+  // -------------------------------------------------------------------------
+  const dragFrameRef = useRef(null);
+  const dragTargetRef = useRef(null);
+
+  // -------------------------------------------------------------------------
   // State
   // -------------------------------------------------------------------------
   const [atoms, setAtoms] = useState(() => createPreplacedAtoms(preplaced_atoms));
+
+  // Ref, damit addAtom immer auf den aktuellsten Stand zugreift und nicht auf eine
+  // veraltete Closure (wichtig beim schnellen Hinzufügen mehrerer Atome ohne Koordinaten).
+  const atomsRef = useRef(atoms);
+  useEffect(() => {
+    atomsRef.current = atoms;
+  }, [atoms]);
   const [bonds, setBonds] = useState([]);
   const [bondOrder, setBondOrder] = useState(1);
   const [selectedAtomId, setSelectedAtomId] = useState(null);
@@ -93,7 +110,7 @@ export default function MoleculeBuilder({
       let placeX = x;
       let placeY = y;
       if (x === undefined || y === undefined) {
-        const last = atoms[atoms.length - 1];
+        const last = atomsRef.current[atomsRef.current.length - 1];
         placeX = last ? last.x + 60 : CANVAS_WIDTH / 2;
         placeY = last ? last.y : CANVAS_HEIGHT / 2;
       }
@@ -107,7 +124,7 @@ export default function MoleculeBuilder({
       setAtoms((prev) => [...prev, newAtom]);
       setSelectedAtomId(newAtom.id);
     },
-    [atoms]
+    []
   );
 
   // -------------------------------------------------------------------------
@@ -119,6 +136,26 @@ export default function MoleculeBuilder({
         atom.id === id ? { ...atom, x: snapToGrid(x), y: snapToGrid(y) } : atom
       )
     );
+  }, []);
+
+  // Schreibt die zuletzt angepeilte Drag-Position maximal einmal pro Frame ins State.
+  const flushDrag = useCallback(() => {
+    dragFrameRef.current = null;
+    const target = dragTargetRef.current;
+    dragTargetRef.current = null;
+    if (target) {
+      updateAtomPosition(target.id, target.x, target.y);
+    }
+  }, [updateAtomPosition]);
+
+  // Beim Komponenten-Unmount einen offenen Frame abbrechen (kein State-Update auf unmounted tree).
+  useEffect(() => {
+    return () => {
+      if (dragFrameRef.current) {
+        cancelAnimationFrame(dragFrameRef.current);
+        dragFrameRef.current = null;
+      }
+    };
   }, []);
 
   // -------------------------------------------------------------------------
@@ -216,6 +253,21 @@ export default function MoleculeBuilder({
   }, [atoms, bonds, target_smiles, target_atoms, target_bonds, xpReward, xpAwarded, onComplete]);
 
   // -------------------------------------------------------------------------
+  // Beim Lektions-/Challenge-Wechsel den Baukasten zurücksetzen, statt die
+  // Komponente über key={lessonKey} komplett neu zu mounten (sonst würden
+  // SVG-DOM und Event-Listener jedes Mal zerstört und neu aufgebaut).
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    setAtoms(createPreplacedAtoms(preplaced_atoms));
+    setBonds([]);
+    setSelectedAtomId(null);
+    setValidationResult(null);
+    setXpAwarded(false);
+    setBondMode(false);
+    setBondOrder(1);
+  }, [challenge?.target_smiles, preplaced_atoms]);
+
+  // -------------------------------------------------------------------------
   // Reset / Neubau
   // -------------------------------------------------------------------------
   const resetMolecule = useCallback(() => {
@@ -304,13 +356,20 @@ export default function MoleculeBuilder({
     );
   };
 
+  // Atom-Positionen einmal pro Render als Map, statt pro Bindung ein .find()
+  // über alle Atome zu laufen (O(bonds * atoms) -> O(bonds)).
+  const atomPositionMap = useMemo(
+    () => new Map(atoms.map((a) => [a.id, { x: a.x, y: a.y }])),
+    [atoms]
+  );
+
   // -------------------------------------------------------------------------
   // Render: Bindungs-Linien
   // -------------------------------------------------------------------------
   const renderBonds = () => {
     return bonds.map((bond, index) => {
-      const atom1 = atoms.find((a) => a.id === bond.atom1);
-      const atom2 = atoms.find((a) => a.id === bond.atom2);
+      const atom1 = atomPositionMap.get(bond.atom1);
+      const atom2 = atomPositionMap.get(bond.atom2);
       if (!atom1 || !atom2) return null;
 
       const dx = atom2.x - atom1.x;
@@ -452,15 +511,29 @@ export default function MoleculeBuilder({
                       snapToGrid(((e.clientY - rect.top) / rect.height) * CANVAS_HEIGHT)
                     )
                   );
-                  updateAtomPosition(draggingAtomId, newX, newY);
+                  // Zielposition merken; den eigentlichen State-Update drosseln.
+                  dragTargetRef.current = { id: draggingAtomId, x: newX, y: newY };
+                  if (!dragFrameRef.current) {
+                    dragFrameRef.current = requestAnimationFrame(flushDrag);
+                  }
                 }
               }
             }
           }}
           onPointerUp={() => {
+            if (dragFrameRef.current) {
+              cancelAnimationFrame(dragFrameRef.current);
+              dragFrameRef.current = null;
+            }
+            flushDrag();
             setDraggingAtomId(null);
           }}
           onPointerCancel={() => {
+            if (dragFrameRef.current) {
+              cancelAnimationFrame(dragFrameRef.current);
+              dragFrameRef.current = null;
+            }
+            flushDrag();
             setDraggingAtomId(null);
           }}
         >

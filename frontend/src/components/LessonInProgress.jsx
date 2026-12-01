@@ -162,7 +162,6 @@ function HeartsDisplay({ hearts, shaking }) {
 // ---------------------------------------------------------------------------
 export default function LessonInProgress({
   lesson,
-  lessonKey,
   onComplete,
   onPause,
   onResume,
@@ -392,7 +391,6 @@ export default function LessonInProgress({
                   </span>
                 </div>
                 <MoleculeBuilder
-                  key={lessonKey}
                   challenge={lesson?.challenge}
                   onComplete={handleChallengeComplete}
                   xpReward={30}
