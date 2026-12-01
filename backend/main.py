@@ -444,13 +444,19 @@ class GenerateLessonRequest(BaseModel):
     topic: str = Field(..., description="Chemie-Thema, z.B. 'Nukleophile Substitution'")
     difficulty: Optional[str] = Field("medium", description="easy | medium | hard")
     lesson_type: Literal["molecule_builder", "tutorial", "quiz"] = "molecule_builder"
+    lesson_format: Literal["single", "combined"] = Field(
+        "single", description="single = eine Aufgabe, combined = mehrere Aufgabenformate"
+    )
+    formats: Optional[list[Literal["molecule_builder", "tutorial", "quiz"]]] = Field(
+        None, description="Aufgabeformate, die kombiniert werden sollen (nur bei lesson_format=combined)"
+    )
 
 
 class LessonResponse(BaseModel):
     id: str
     title: str
     category: str
-    lesson_type: Literal["molecule_builder", "tutorial", "quiz"]
+    lesson_type: Literal["molecule_builder", "tutorial", "quiz", "combined"]
     status: str
     created_at: str
 
@@ -463,6 +469,18 @@ class TutorialStep(BaseModel):
 class QuizOption(BaseModel):
     id: str
     text: str
+
+
+class Section(BaseModel):
+    id: Optional[str] = Field(None, description="Abschnitts-ID")
+    title: str = Field("Abschnitt", description="Titel des Abschnitts")
+    type: Literal["theory", "challenge"] = Field(
+        "challenge", description="theory oder challenge"
+    )
+    content: Optional[str] = Field(None, description="Theorie-Text für theory-Abschnitte")
+    challenge: Optional["Challenge"] = Field(
+        None, description="Aufgabe für challenge-Abschnitte"
+    )
 
 
 class Challenge(BaseModel):
@@ -487,7 +505,13 @@ class LessonStructure(BaseModel):
     title: str
     category: str
     theory: str
-    challenge: Challenge
+    challenge: Optional[Challenge] = Field(
+        None, description="Einzelne Aufgabe (Legacy, bei single-Format)"
+    )
+    lesson_type: Literal["single", "combined"] = "single"
+    sections: Optional[list[Section]] = Field(
+        None, description="Aufgabeformate kombinierter Lektionen (nur bei combined)"
+    )
 
 
 class CompleteLessonRequest(BaseModel):
@@ -546,6 +570,43 @@ def validate_challenge(challenge: Challenge) -> None:
         raise ValueError("Challenge palette is empty")
     if atom_types and not atom_types.issubset(palette_types):
         raise ValueError("Target atoms contain types missing from the palette")
+
+
+def validate_lesson(lesson: LessonStructure) -> None:
+    """Validate a full lesson structure, including sections for combined format.
+
+    Single-format lessons keep the legacy flat ``challenge`` field.
+    Combined-format lessons require a non-empty ``sections`` list where each
+    challenge section carries a valid challenge of the declared type.
+    """
+    if lesson.lesson_type == "combined":
+        sections = lesson.sections or []
+        if not sections:
+            raise ValueError("Combined lessons require at least one section")
+        challenge_types = {
+            "molecule_builder", "tutorial", "quiz",
+        }
+        seen_types: set[str] = set()
+        for section in sections:
+            if section.type == "challenge":
+                if section.challenge is None:
+                    raise ValueError(
+                        f"Challenge section '{section.title}' is missing a challenge"
+                    )
+                validate_challenge(section.challenge)
+                seen_types.add(section.challenge.type)
+            # theory sections need no challenge validation
+        if not seen_types:
+            raise ValueError(
+                "Combined lessons must contain at least one challenge section"
+            )
+        unknown = seen_types - challenge_types
+        if unknown:
+            raise ValueError(f"Unknown challenge types in sections: {sorted(unknown)}")
+    else:
+        if lesson.challenge is None:
+            raise ValueError("Single-format lessons require a challenge")
+        validate_challenge(lesson.challenge)
 
 
 # ---------------------------------------------------------------------------
@@ -671,10 +732,14 @@ async def structure_lesson(
     raw_data: list[dict[str, Any]],
     difficulty: str,
     lesson_type: str = "molecule_builder",
+    lesson_format: str = "single",
+    formats: Optional[list[str]] = None,
 ) -> LessonStructure:
     """
     Das LangChain LLM analysiert die gescrapten Rohdaten und generiert eine
-    strukturierte JSON-Lektion mit einem zur Aktivität passenden challenge-Payload.
+    strukturierte JSON-Lektion. Bei lesson_format="combined" enthält die
+    Lektion mehrere Abschnitte (sections), jeder mit einem eigenen
+    Aufgabenformat aus ``formats``.
     """
     llm = get_llm(temperature=0.7)
 
@@ -711,7 +776,38 @@ Molekülbau-Felder.
 """,
     }
 
-    system_prompt = f"""
+    if lesson_format == "combined" and formats:
+        # Kombiniertes Format: mehrere Abschnitte mit verschiedenen Aufgabenformaten
+        format_list = ", ".join(formats)
+        activity_instructions_block = "\n".join(
+            f"- Abschnitt für Format '{fmt}':{activity_instructions[fmt]}"
+            for fmt in formats
+            if fmt in activity_instructions
+        )
+        system_prompt = f"""
+Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
+gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
+Rohdaten ein einzelnes valides JSON-Objekt mit title, category, theory,
+lesson_type und sections.
+
+Thema: {topic}
+Schwierigkeitsgrad: {difficulty}
+Lektionsformat: combined (mehrere Aufgabenformate kombiniert)
+Aufgabeformate: {format_list}
+
+Jeder Abschnitt in sections benötigt: title, type ("theory" oder "challenge").
+Bei type "challenge" benötigst du zusätzlich ein challenge-Objekt mit
+type, question und difficulty sowie den format-spezifischen Feldern.
+
+{activity_instructions_block}
+
+theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Abschnitte
+müssen zum Thema und Schwierigkeitsgrad passen. lesson_type muss "combined"
+sein. Antworte ausschließlich mit dem JSON-Objekt, ohne Markdown oder
+zusätzlichen Text.
+""".strip()
+    else:
+        system_prompt = f"""
 Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
 gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
 Rohdaten ein einzelnes valides JSON-Objekt mit title, category, theory und
@@ -732,6 +828,8 @@ JSON-Objekt, ohne Markdown oder zusätzlichen Text.
 Thema: {topic}
 Schwierigkeitsgrad: {difficulty}
 Lektionstyp: {lesson_type}
+Lektionsformat: {lesson_format}
+{f"Aufgabeformate: {', '.join(formats)}" if formats else ""}
 
 Gesammelte Rohdaten:
 {raw_summary[:6000]}
@@ -774,9 +872,15 @@ Gesammelte Rohdaten:
 
     try:
         lesson = LessonStructure(**lesson_data)
-        validate_challenge(lesson.challenge)
-        if lesson.challenge.type != lesson_type:
-            raise ValueError("LLM-generated activity does not match the requested lesson type")
+        validate_lesson(lesson)
+        if lesson_format == "combined":
+            if lesson.lesson_type != "combined":
+                raise ValueError("LLM-generierte kombinierte Lektion hat kein lesson_type 'combined'")
+            if not lesson.sections:
+                raise ValueError("Kombinierte Lektion benötigt mindestens einen Abschnitt")
+        else:
+            if lesson.challenge.type != lesson_type:
+                raise ValueError("LLM-generierte Aktivität entspricht nicht dem angeforderten Lektionstyp")
         return lesson
     except ValidationError as exc:
         raise _api_error(
@@ -812,7 +916,14 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
         "title": lesson.title,
         "category": lesson.category,
         "theory": lesson.theory,
-        "challenge": lesson.challenge.model_dump(),
+        "challenge": (
+            lesson.challenge.model_dump() if lesson.challenge is not None else None
+        ),
+        "lesson_type": lesson.lesson_type,
+        "lesson_format": lesson.lesson_type,
+        "sections": [
+            section.model_dump() for section in (lesson.sections or [])
+        ],
         "status": "draft",
         "topic": topic,
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -893,18 +1004,28 @@ async def generate_agent_lesson(
 
         # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
         lesson = await structure_lesson(
-            topic, raw_data, request.difficulty, request.lesson_type
+            topic,
+            raw_data,
+            request.difficulty,
+            request.lesson_type,
+            request.lesson_format,
+            request.formats,
         )
 
         # Schritt 4: In Appwrite als Draft speichern (blockierender SDK-Call
         # wird über einen Worker-Thread ausgeführt, um das Event-Loop nicht zu blockieren)
         doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
 
+        # Bei combined-Format kommt der Lektionstyp aus lesson_type, sonst aus challenge.type
+        response_lesson_type = (
+            "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+        )
+
         return LessonResponse(
             id=doc_id,
             title=lesson.title,
             category=lesson.category,
-            lesson_type=lesson.challenge.type,
+            lesson_type=response_lesson_type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
         )
@@ -1064,12 +1185,17 @@ async def list_lessons(
             challenge_data = doc.get("challenge") or {}
             if isinstance(challenge_data, str):
                 challenge_data = json.loads(challenge_data)
+            # Kombinierte Lektionen speichern den Typ auf der Dokumentebene;
+            # sonst fällt man auf den challenge-Typ zurück.
+            lesson_type = doc.get("lesson_type") or challenge_data.get(
+                "type", "molecule_builder"
+            )
             lessons.append(
                 LessonResponse(
                     id=doc["$id"],
                     title=doc.get("title", ""),
                     category=doc.get("category", ""),
-                    lesson_type=challenge_data.get("type", "molecule_builder"),
+                    lesson_type=lesson_type,
                     status=doc.get("status", "draft"),
                     created_at=doc.get("$createdAt", ""),
                 )
