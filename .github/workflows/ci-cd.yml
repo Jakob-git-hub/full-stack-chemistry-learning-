@@ -8,10 +8,12 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   # -------------------------------------------------------------------------
-  # Frontend: install, lint, test (build & deploy handled externally)
+  # Frontend: install, lint, test, build
   # -------------------------------------------------------------------------
   frontend:
     runs-on: ubuntu-latest
@@ -37,6 +39,28 @@ jobs:
 
       - name: Test (Vitest)
         run: npm test
+
+      - name: Build (Vite)
+        run: npm run build
+
+  # -------------------------------------------------------------------------
+  # Deploy: GitHub Pages (push to main only)
+  # -------------------------------------------------------------------------
+  deploy:
+    needs: frontend
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Upload frontend build artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./frontend/dist
+
+      - name: Deploy to GitHub Pages
+        uses: actions/deploy-pages@v4
 
   # -------------------------------------------------------------------------
   # Backend: install, lint, test
