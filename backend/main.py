@@ -22,6 +22,7 @@ import socket
 import time
 from urllib.parse import quote
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
@@ -48,6 +49,28 @@ from pydantic import BaseModel, Field
 load_dotenv()
 
 logger = logging.getLogger("chemvibe.security")
+
+# ---------------------------------------------------------------------------
+# App-wide, reusable httpx client (TCP connection pooling)
+# ---------------------------------------------------------------------------
+# Ein einzelner httpx.AsyncClient, der über alle Requests hinweg wiederverwendet
+# wird. Das vermeidet das wiederholte Auf- und Abbauen von TCP-/TLS-Verbindungen
+# (besonders wichtig für die vielen parallelen Zyte-Abfrufe in fetch_with_zyte).
+# Der Client wird im FastAPI-Lifespan initialisiert und bei Shutdown sauber geschlossen.
+httpx_client: Optional[httpx.AsyncClient] = None
+
+
+@asynccontextmanager
+async def app_lifespan(app: FastAPI):
+    """FastAPI-Lifespan: initialisiert den gemeinsamen httpx.Client beim Start
+    und schließt ihn sauber beim Herunterfahren."""
+    global httpx_client
+    httpx_client = httpx.AsyncClient(timeout=60.0)
+    try:
+        yield
+    finally:
+        await httpx_client.aclose()
+        httpx_client = None
 
 # ---------------------------------------------------------------------------
 # Environment configuration
@@ -394,6 +417,7 @@ app = FastAPI(
     title="ChemVibe Backend",
     description="Agentenbasierter Lektionen- und Aufgaben-Generator mit LangChain",
     version="2.1.0",
+    lifespan=app_lifespan,
 )
 
 app.add_middleware(
@@ -657,13 +681,19 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
             detail="ZYTE_API_KEY ist nicht konfiguriert",
         )
 
-    # URLs werden parallel abgerufen (war bisher sequenziell in einer for-Schleife).
-    # asyncio.gather bewahrt die Reihenfolge der URLs; ein httpx.AsyncClient wird
-    # wiederverwendet, sodass TCP-Verbindungen pooled werden.
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async def _fetch_all(client: httpx.AsyncClient) -> list[dict[str, Any]]:
         return await asyncio.gather(
             *[_fetch_one_zyte(client, url) for url in urls]
         )
+
+    # Nutzen den app-weit gemeinsamen httpx.Client (Connection Pooling).
+    # Im Testfall oder vor Lifespan-Initialisierung (httpx_client is None)
+    # wird ein temporärer Client per async-with aufgebaut, damit bestehende
+    # Tests, die main.httpx.AsyncClient patchen, weiterhin funktionieren.
+    if httpx_client is not None:
+        return await _fetch_all(httpx_client)
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        return await _fetch_all(client)
 
 
 # ---------------------------------------------------------------------------

@@ -56,7 +56,11 @@ ITEM_PIPELINES = {
 }
 
 # Enable and configure HTTP caching (disabled by default)
-HTTPCACHE_ENABLED = False
+HTTPCACHE_ENABLED = True
+HTTPCACHE_EXPIRATION_SECONDS = 86400  # Cache responses for 24 hours
+HTTPCACHE_DIR = "httpcache"
+HTTPCACHE_IGNORE_HTTP_CODES = []
+HTTPCACHE_STORAGE = "scrapy.extensions.httpcache.FilesystemCacheStorage"
 
 # Logging
 LOG_LEVEL = "INFO"
