@@ -586,12 +586,12 @@ async def test_fetch_with_zyte_partial_success(zyte_mock, public_dns):
     r2 = _json_response(500, text="fail")
     patcher, _ = zyte_mock([r1, r2])
     with patcher:
-        results = await fetch_with_zyte(["https://a.com", "https://b.com"])
+        results = await fetch_with_zyte(["https://example.com", "https://example.org"])
 
     assert results[0]["status"] == "success"
-    assert results[0]["url"] == "https://a.com"
+    assert results[0]["url"] == "https://example.com"
     assert results[1]["status"] == "error"
-    assert results[1]["url"] == "https://b.com"
+    assert results[1]["url"] == "https://example.org"
 
 
 # ---------------------------------------------------------------------------
@@ -1019,6 +1019,43 @@ def test_ssrf_blocks_private_ip_url(zyte_mock):
     assert public["status"] == "success"
     # Zyte must not be called for the blocked private URL.
     assert mock_client.post.call_count == 1
+
+
+def _fake_addrinfo(ip: str):
+    """Build a fake getaddrinfo result tuple resolving to ``ip``."""
+    return (main.socket.AF_INET, main.socket.SOCK_STREAM, 6, "", (ip, 80))
+
+
+def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+    """Hostnames that fail DNS resolution are rejected (no SSRF bypass)."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("nodename nor servname provided")),
+    )
+    assert main.is_allowed_url("http://unresolvable.invalid.chemvibe/") is False
+
+
+def test_is_allowed_url_blocks_private_resolved_address(monkeypatch):
+    """A hostname resolving to a private/RFC1918 address is blocked."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("10.0.0.1")])
+    assert main.is_allowed_url("http://attacker.example.com/") is False
+
+
+def test_is_allowed_url_blocks_if_any_resolved_address_is_private(monkeypatch):
+    """Every resolved address must be public; one private address blocks the URL."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34"), _fake_addrinfo("127.0.0.1")],
+    )
+    assert main.is_allowed_url("http://rebinding.example.com/") is False
+
+
+def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch):
+    """A hostname whose every resolved address is public is allowed."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34")])
+    assert main.is_allowed_url("https://example.com/") is True
 
 
 def test_rate_limiting_allows_then_blocks(monkeypatch):
