@@ -169,7 +169,7 @@ Defined in `UserProfileContext.jsx` (`ACHIEVEMENT_DEFINITIONS`):
 Workflow (`.github/workflows/ci-cd.yml`):
 - **frontend:** ESLint + Vitest + Vite Build + upload Pages artifact (`actions/upload-pages-artifact`)
 - **backend:** Ruff + Pytest
-- **deploy:** GitHub Pages (`actions/deploy-pages`, push to `main` only; `pages: write`, `id-token: write`)
+- **deploy:** GitHub Pages (`actions/deploy-pages`, push to `main` only; waits for both frontend and backend jobs; `pages: write`, `id-token: write`)
 
 **Still to do (manual, not via CLI):** Activate GitHub Pages in repo settings
 (Settings → Pages → Source: GitHub Actions). The workflow is ready to deploy once
