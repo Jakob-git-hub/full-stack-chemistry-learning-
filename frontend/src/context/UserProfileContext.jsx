@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { Databases, Query, ID } from "appwrite";
+import { Query, ID } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 
 // ---------------------------------------------------------------------------
@@ -79,6 +79,14 @@ const ACHIEVEMENT_DEFINITIONS = [
     criterion: { type: "perfect_lesson", threshold: 1 },
   },
 ];
+
+function getNextStreak(streak, lastLessonDate, today) {
+  if (lastLessonDate === today) return streak;
+
+  const yesterday = new Date(`${today}T00:00:00.000Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return lastLessonDate === yesterday.toISOString().slice(0, 10) ? streak + 1 : 1;
+}
 
 export function UserProfileProvider({ children, user }) {
   const [profile, setProfile] = useState(null);
@@ -198,7 +206,7 @@ export function UserProfileProvider({ children, user }) {
     } finally {
       setLoading(false);
     }
-  }, [user, isAppwriteConfigured, loadDemoProfile]);
+  }, [user, loadDemoProfile]);
 
   useEffect(() => {
     const timer = setTimeout(() => loadProfile(), 0);
@@ -248,7 +256,7 @@ export function UserProfileProvider({ children, user }) {
       setError("Profil konnte nicht aktualisiert werden");
       throw err;
     }
-  }, [profile, isAppwriteConfigured, saveDemoProfile]);
+  }, [profile, saveDemoProfile]);
 
   // -------------------------------------------------------------------------
   // XP hinzufügen + Level berechnen (Level = floor(XP / 100) + 1)
@@ -271,7 +279,7 @@ export function UserProfileProvider({ children, user }) {
     if (profile.lastLessonDate === today) {
       return; // Bereits heute erhöht
     }
-    const newStreak = (profile.streak || 0) + 1;
+    const newStreak = getNextStreak(profile.streak || 0, profile.lastLessonDate, today);
     await updateProfile({ streak: newStreak, lastLessonDate: today });
     return newStreak;
   }, [profile, updateProfile]);
@@ -281,8 +289,14 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   const loseHeart = useCallback(async () => {
     if (!profile) return;
-    const newHearts = Math.max(0, (profile.hearts || 3) - 1);
-    await updateProfile({ hearts: newHearts });
+    const currentHearts = profile.hearts ?? 3;
+    const newHearts = Math.max(0, currentHearts - 1);
+    const existingRegenTime = Date.parse(profile.lastHeartRegen);
+    const lastHeartRegen =
+      currentHearts < 3 && Number.isFinite(existingRegenTime)
+        ? profile.lastHeartRegen
+        : new Date().toISOString();
+    await updateProfile({ hearts: newHearts, lastHeartRegen });
     return newHearts;
   }, [profile, updateProfile]);
 
@@ -292,17 +306,30 @@ export function UserProfileProvider({ children, user }) {
   const regenerateHearts = useCallback(async () => {
     if (!profile) return;
     const now = Date.now();
-    const lastRegen = profile.lastHeartRegen ? new Date(profile.lastHeartRegen).getTime() : 0;
-    const minutesSinceRegen = (now - lastRegen) / (1000 * 60);
-    const heartsToAdd = Math.floor(minutesSinceRegen / 30);
-
-    if (heartsToAdd > 0 && (profile.hearts || 3) < 3) {
-      const newHearts = Math.min(3, (profile.hearts || 3) + heartsToAdd);
-      await updateProfile({
-        hearts: newHearts,
-        last_heart_regen: new Date().toISOString(),
-      });
+    const currentHearts = profile.hearts ?? 3;
+    if (currentHearts >= 3) {
+      if (profile.lastHeartRegen) {
+        await updateProfile({ lastHeartRegen: null });
+      }
+      return;
     }
+
+    const lastRegen = Date.parse(profile.lastHeartRegen);
+    if (!Number.isFinite(lastRegen)) {
+      await updateProfile({ lastHeartRegen: new Date(now).toISOString() });
+      return;
+    }
+
+    const regenInterval = 30 * 60 * 1000;
+    const heartsToAdd = Math.floor((now - lastRegen) / regenInterval);
+    if (heartsToAdd <= 0) return;
+
+    const newHearts = Math.min(3, currentHearts + heartsToAdd);
+    const lastHeartRegen =
+      newHearts >= 3
+        ? null
+        : new Date(lastRegen + heartsToAdd * regenInterval).toISOString();
+    await updateProfile({ hearts: newHearts, lastHeartRegen });
   }, [profile, updateProfile]);
 
   // -------------------------------------------------------------------------
@@ -342,12 +369,11 @@ export function UserProfileProvider({ children, user }) {
 
       // Streak lokal berechnen (wie incrementStreak, aber ohne separaten Schreibvorgang)
       const today = new Date().toISOString().slice(0, 10);
-      let newStreak = profile.streak || 0;
-      let newLastLessonDate = profile.lastLessonDate;
-      if (profile.lastLessonDate !== today) {
-        newStreak = newStreak + 1;
-        newLastLessonDate = today;
-      }
+      const newStreak = getNextStreak(
+        profile.streak || 0,
+        profile.lastLessonDate,
+        today
+      );
 
       // Ein einziger Appwrite-Schreibvorgang mit allen Feldern auf einmal
       // (vermeidet 3 sequentielle Netzwerkaufrufe und Zwischenzustände)
@@ -356,7 +382,7 @@ export function UserProfileProvider({ children, user }) {
         xp: newXp,
         level: newLevel,
         streak: newStreak,
-        lastLessonDate: newLastLessonDate,
+        lastLessonDate: today,
       });
 
       return { newXp, newLevel, leveledUp, lessonEntry: entry };
