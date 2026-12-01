@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import AchievementBadge from "./AchievementBadge";
+import StatCard from "./StatCard";
 
 // ---------------------------------------------------------------------------
 // Erfolge & Badges – Vollbildansicht (Duolingo-Stil)
@@ -167,18 +168,4 @@ export default function Badges({ onBack }) {
 }
 
 // ---------------------------------------------------------------------------
-// Kleine Statistik-Karte
-// ---------------------------------------------------------------------------
-function StatCard({ label, value, icon }) {
-  return (
-    <div className="p-5 rounded-2xl bg-white border border-gray-200 shadow-sm">
-      <div className="flex items-center gap-3">
-        <span className="text-2xl">{icon}</span>
-        <div>
-          <p className="text-2xl font-bold text-indigo-600">{value}</p>
-          <p className="text-xs text-gray-500 uppercase tracking-wider">{label}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
+

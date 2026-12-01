@@ -1,18 +1,11 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import LessonActivity from "./LessonActivity";
+import { countAtomsByType } from "../utils/formatUtils";
 
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
 // ---------------------------------------------------------------------------
-function countAtomsByType(atoms) {
-  const counts = {};
-  (atoms || []).forEach((atom) => {
-    counts[atom.type] = (counts[atom.type] || 0) + 1;
-  });
-  return counts;
-}
-
 function buildSections(lesson) {
   if (lesson?.sections && lesson.sections.length > 0) {
     return lesson.sections.map((s, i) => ({
