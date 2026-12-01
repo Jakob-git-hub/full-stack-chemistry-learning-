@@ -15,6 +15,12 @@ vi.mock("appwrite", () => ({
 
 vi.mock("./appwrite", () => ({ client: {} }));
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  localStorage.removeItem("chemvibe_completed_lessons");
+});
+
 describe("generateLesson", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -129,6 +135,9 @@ describe("generateLesson", () => {
   });
 
   it("submits lesson completion to the backend", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
       json: async () => ({ xp: 130, level: 2, streak: 1, leveledUp: true }),
@@ -158,6 +167,123 @@ describe("generateLesson", () => {
           time_spent_seconds: 42,
         }),
       })
+    );
+  });
+});
+
+describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
+  const lessonArgs = {
+    lessonId: "lesson-1",
+    xpReward: 30,
+    score: 100,
+    heartsRemaining: 3,
+    lessonTitle: "Methane",
+    lessonCategory: "Alkanes",
+    timeSpentSeconds: 42,
+  };
+
+  it("persistiert den Abschluss in localStorage, ohne das Backend aufzurufen", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      throw new Error("Backend darf im Demo-Modus nicht kontaktiert werden");
+    });
+
+    const result = await completeLesson(lessonArgs);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    const stored = JSON.parse(
+      localStorage.getItem("chemvibe_completed_lessons")
+    );
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      lessonId: "lesson-1",
+      title: "Methane",
+      category: "Alkanes",
+      score: 100,
+      xpEarned: 30,
+      heartsRemaining: 3,
+      timeSpentSeconds: 42,
+    });
+    expect(stored[0].completedAt).toBeDefined();
+
+    expect(result).toMatchObject({
+      xp: 30,
+      level: 1,
+      streak: 1,
+      leveledUp: false,
+      lessonEntry: stored[0],
+    });
+  });
+
+  it("überschreibt den bestehenden Abschluss derselben Lektion", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+
+    await completeLesson(lessonArgs);
+    await completeLesson({ ...lessonArgs, xpReward: 50, score: 90 });
+
+    const stored = JSON.parse(
+      localStorage.getItem("chemvibe_completed_lessons")
+    );
+    expect(stored).toHaveLength(1);
+    expect(stored[0].xpEarned).toBe(50);
+    expect(stored[0].score).toBe(90);
+
+    const result = await completeLesson({ ...lessonArgs, xpReward: 50 });
+    expect(result.xp).toBe(50);
+    expect(result.lessonEntry.lessonId).toBe("lesson-1");
+  });
+
+  it("fällt auf localStorage zurück, wenn das Backend nicht erreichbar ist", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new TypeError("Network down")
+    );
+
+    const result = await completeLesson(lessonArgs);
+
+    const stored = JSON.parse(
+      localStorage.getItem("chemvibe_completed_lessons")
+    );
+    expect(stored).toHaveLength(1);
+    expect(result.lessonEntry.lessonId).toBe("lesson-1");
+    expect(result.xp).toBe(30);
+    expect(result.level).toBe(1);
+    expect(result.leveledUp).toBe(false);
+  });
+
+  it("berechnet xp, level und leveledUp aus dem lokalen Stand", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+    localStorage.setItem(
+      "chemvibe_completed_lessons",
+      JSON.stringify([
+        {
+          lessonId: "old-lesson",
+          title: "Alte Lektion",
+          category: "Alkanes",
+          completedAt: "2026-01-01T00:00:00.000Z",
+          score: 100,
+          xpEarned: 90,
+          heartsRemaining: 3,
+          timeSpentSeconds: 10,
+        },
+      ])
+    );
+
+    const result = await completeLesson({
+      ...lessonArgs,
+      xpReward: 20,
+      lessonId: "lesson-2",
+    });
+
+    // 90 + 20 = 110 XP -> Level 2, zuvor Level 1
+    expect(result.xp).toBe(110);
+    expect(result.level).toBe(2);
+    expect(result.leveledUp).toBe(true);
+    expect(result.streak).toBe(2);
+    expect(JSON.parse(localStorage.getItem("chemvibe_completed_lessons"))).toHaveLength(
+      2
     );
   });
 });

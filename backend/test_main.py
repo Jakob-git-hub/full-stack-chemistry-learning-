@@ -332,7 +332,8 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
     appwrite_db.create_document.return_value = {"$id": "tutorial-lesson"}
 
     with patch("main.plan_scraping", new=AsyncMock(return_value=[])), patch(
-        "main.fetch_with_zyte", new=AsyncMock(return_value=[])
+        "main.fetch_with_zyte",
+        new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
     ), patch("main.structure_lesson", new=structure_mock):
         response = client.post(
             "/generate-agent-lesson",
@@ -347,7 +348,10 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
     assert response.status_code == status.HTTP_201_CREATED
     assert response.json()["lesson_type"] == "tutorial"
     structure_mock.assert_awaited_once_with(
-        "Säure-Base-Titration", [], "easy", "tutorial"
+        "Säure-Base-Titration",
+        [{"status": "success", "data": {}}],
+        "easy",
+        "tutorial",
     )
     assert appwrite_db.create_document.call_args.kwargs["data"]["challenge"]["type"] == "tutorial"
 
@@ -653,7 +657,7 @@ async def test_plan_scraping_no_urls_uses_wikipedia_fallback(mock_llm):
     llm = mock_llm("Keine passenden URLs gefunden.")
     with patch("main.get_llm", return_value=llm):
         urls = await plan_scraping("Nukleophile Substitution")
-    assert urls == ["https://en.wikipedia.org/wiki/Nukleophile_Substitution"]
+    assert urls == ["https://en.wikipedia.org/wiki/Nukleophile%20Substitution"]
 
 
 @pytest.mark.asyncio
@@ -1079,6 +1083,10 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
     appwrite_db.create_document.return_value = {"$id": "lesson-concurrent"}
     # return_value so post() returns the same response for every call
     zyte_patcher, mock_client = zyte_mock([_json_response(200, {})])
+    # Every post() call must return a success response so that at least one
+    # scrape succeeds per request (otherwise the new "all scrapes failed"
+    # guard returns 502).
+    mock_client.post.side_effect = None
     mock_client.post.return_value = _json_response(200, {})
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
@@ -1253,16 +1261,19 @@ async def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch)
 
 
 def test_rate_limiting_allows_then_blocks(monkeypatch):
-    """Rate limiter allows requests up to the limit then returns 429."""
+    """Rate limiter allows requests up to the limit then returns 429.
+
+    Uses the root endpoint because /health is exempt from rate limiting.
+    """
     import main as main_module
 
     monkeypatch.setattr(main_module, "RATE_LIMIT_REQUESTS", 2)
     monkeypatch.setattr(main_module, "RATE_LIMIT_WINDOW_SECONDS", 60)
     main_module._rate_limit_state = {}
     try:
-        r1 = client.get("/health")
-        r2 = client.get("/health")
-        r3 = client.get("/health")
+        r1 = client.get("/")
+        r2 = client.get("/")
+        r3 = client.get("/")
         assert r1.status_code == status.HTTP_200_OK
         assert r2.status_code == status.HTTP_200_OK
         assert r3.status_code == status.HTTP_429_TOO_MANY_REQUESTS
@@ -1348,12 +1359,12 @@ async def test_is_allowed_url_unresolvable_hostname_rejected(monkeypatch):
     assert await main.is_allowed_url("http://some-public-host.example/") is False
 
 
-def test_client_ip_uses_x_forwarded_for():
-    """Rate limiting prefers a single proxy-hop X-Forwarded-For."""
+def test_client_ip_ignores_x_forwarded_for():
+    """Rate limiting uses the direct client host, not the spoofable X-Forwarded-For."""
     request = MagicMock()
     request.headers.get.return_value = "203.0.113.5, 10.0.0.1"
     request.client.host = "10.0.0.1"
-    assert main._client_ip(request) == "203.0.113.5"
+    assert main._client_ip(request) == "10.0.0.1"
 
 
 async def test_client_ip_falls_back_to_client_host():

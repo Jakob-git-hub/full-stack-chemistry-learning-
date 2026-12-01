@@ -20,6 +20,7 @@ import os
 import re
 import socket
 import time
+from urllib.parse import quote
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
@@ -67,8 +68,8 @@ LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_API_URL = os.getenv("LLM_API_URL", "https://integrate.api.nvidia.com/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "nvidia/nemotron-3.5-super-49b-v1")
 
-ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "")
-ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip()] if ALLOWED_ORIGINS_RAW else []
+ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "*")
+ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip()] or ["*"]
 
 # ---------------------------------------------------------------------------
 # Authentication / authorization configuration
@@ -96,10 +97,12 @@ _rate_limit_state: dict[str, list[float]] = {}
 
 
 def _client_ip(request: Request) -> str:
-    """Best-effort client IP for rate limiting (respects a single proxy hop)."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Client IP for rate limiting.
+
+    Derives the address from the direct TCP peer (request.client.host) so a
+    client cannot spoof it via the X-Forwarded-For header. Falls back to
+    "unknown" when there is no peer info.
+    """
     return request.client.host if request.client else "unknown"
 
 
@@ -376,7 +379,13 @@ app.add_middleware(
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
-    """Simple per-IP sliding-window rate limiter applied to all requests."""
+    """Simple per-IP sliding-window rate limiter.
+
+    Infrastructure endpoints such as /health are exempt so health checks
+    cannot be rate-limited into appearing unhealthy.
+    """
+    if request.url.path == "/health":
+        return await call_next(request)
     if rate_limit_exceeded(request):
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -584,7 +593,7 @@ async def plan_scraping(topic: str) -> list[str]:
         pass
 
     urls = re.findall(r'https?://[^\s"\']+', content)
-    return urls or [f"https://en.wikipedia.org/wiki/{topic.replace(' ', '_')}"]
+    return urls or [f"https://en.wikipedia.org/wiki/{quote(topic)}"]
 
 
 async def _fetch_one_zyte(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
@@ -848,6 +857,15 @@ async def generate_agent_lesson(
         # Schritt 2: Zyte holt die Daten
         raw_data = await fetch_with_zyte(urls)
 
+        # Abbrechen, wenn keine Quelle erfolgreich gescraped werden konnte,
+        # damit der LLM-Schritt keine Lektion aus leeren/fehlerhaften Daten
+        # halluziniert.
+        if not any(item.get("status") == "success" for item in raw_data):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Alle Zyte-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden.",
+            )
+
         # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
         lesson = await structure_lesson(
             topic, raw_data, request.difficulty, request.lesson_type
@@ -921,21 +939,26 @@ async def complete_lesson(
 
         now = datetime.now(timezone.utc)
         today = now.date().isoformat()
-        entry = {
-            "lessonId": request.lesson_id,
-            "title": request.lesson_title,
-            "category": request.lesson_category,
-            "completedAt": now.isoformat(),
-            "score": request.score,
-            "xpEarned": request.xp_reward,
-            "heartsRemaining": request.hearts_remaining,
-            "timeSpentSeconds": request.time_spent_seconds,
-        }
         already_completed = any(
             isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
             or isinstance(existing, str) and existing == request.lesson_id
             for existing in normalized_completed
         )
+
+        # XP serverseitig bestimmt (Client-Werte xp_reward/score/hearts_remaining
+        # werden ignoriert, damit Clients nicht mogeln konnen).
+        reward = 0 if already_completed else 30
+
+        entry = {
+            "lessonId": request.lesson_id,
+            "title": request.lesson_title,
+            "category": request.lesson_category,
+            "completedAt": now.isoformat(),
+            "score": 100,
+            "xpEarned": reward,
+            "heartsRemaining": 3,
+            "timeSpentSeconds": request.time_spent_seconds,
+        }
         updated_completed = [
             entry if isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
             else existing
@@ -944,7 +967,6 @@ async def complete_lesson(
         if not already_completed:
             updated_completed.append(entry)
 
-        reward = 0 if already_completed else request.xp_reward
         xp = int(profile.get("xp") or 0) + reward
         level = xp // 100 + 1
         last_lesson_date = profile.get("last_lesson_date")
@@ -971,7 +993,6 @@ async def complete_lesson(
                 "level": level,
                 "streak": streak,
                 "last_lesson_date": today,
-                "hearts": request.hearts_remaining,
             },
         )
         return {
