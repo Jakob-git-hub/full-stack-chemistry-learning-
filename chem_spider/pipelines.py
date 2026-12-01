@@ -40,7 +40,11 @@ class ChemSpiderPipeline:
         spider.logger.info(f"Saved {len(self.items)} items to {output_file}")
 
         # Optionally send to backend API
-        if self.backend_url and self.items:
+        if not self.backend_url:
+            spider.logger.warning(
+                "BACKEND_API_URL not set; skipping backend POST"
+            )
+        elif self.items:
             self._send_to_backend(spider)
 
     def process_item(self, item, spider):
@@ -53,6 +57,7 @@ class ChemSpiderPipeline:
         try:
             headers = {"Content-Type": "application/json"}
             if self.backend_api_key:
+                headers["X-Spider-Api-Key"] = self.backend_api_key
                 headers["Authorization"] = f"Bearer {self.backend_api_key}"
 
             payload = {

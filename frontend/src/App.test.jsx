@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
 
@@ -25,7 +25,34 @@ describe("App", () => {
   it("renders the skill tree view by default", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);
-    expect(await screen.findByText(/Methan aufbauen/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
+    ).toBeInTheDocument();
+  });
+
+  it("opens a lesson from its accessible lesson card", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
+    );
+
+    expect(await screen.findByText("Abschnitt 1 von 2")).toBeInTheDocument();
+  });
+
+  it("provides utility navigation on small screens", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Menü öffnen" }));
+
+    const mobileNavigation = screen.getByRole("navigation", {
+      name: "Mobile-Navigation",
+    });
+    expect(
+      within(mobileNavigation).getByRole("button", { name: /Einstellungen/ })
+    ).toBeInTheDocument();
   });
 
   it("shows loading state initially", () => {
