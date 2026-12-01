@@ -7,14 +7,13 @@ import { Client, Databases, ID, Query } from "appwrite";
 // ---------------------------------------------------------------------------
 const client = new Client();
 
-client
-  .setEndpoint(
-    import.meta.env.VITE_APPWRITE_ENDPOINT ||
-      "https://fra.cloud.appwrite.io/v1"
-  )
-  .setProject(
-    import.meta.env.VITE_APPWRITE_PROJECT_ID || "6ae104eb001d990f63e6"
-  );
+// Endpoint und Project ID stammen ausschließlich aus Vite-Umgebungsvariablen
+// (VITE_APPWRITE_ENDPOINT, VITE_APPWRITE_PROJECT_ID). Es gibt keine
+// hardcodierten Fallbacks: fehlt die Konfiguration, läuft die App im
+// Demo-Modus (siehe AuthContext), statt versehentlich eine fremde
+// Appwrite-Projekt anzusprechen.
+client.setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT);
+client.setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
 
 const databases = new Databases(client);
 
