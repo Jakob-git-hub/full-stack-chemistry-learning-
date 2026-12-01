@@ -152,6 +152,7 @@ function InnerAppContent() {
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [lessonAttempt, setLessonAttempt] = useState(0);
 
   const adminKeyRef = useRef({ ctrl: false, shift: false, a: false });
   const previousViewRef = useRef(view);
@@ -279,6 +280,7 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   const selectLesson = (lesson) => {
     setActiveLesson(lesson);
+    setLessonAttempt((attempt) => attempt + 1);
     setView("lesson-in-progress");
     setLessonResult(null);
     tracking?.track("lesson_started", {
@@ -662,6 +664,7 @@ function InnerAppContent() {
         {renderHeader()}
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
+            key={`${activeLesson.id}-${lessonAttempt}`}
             lesson={activeLesson}
             onComplete={handleChallengeComplete}
             onPause={() => {}}
