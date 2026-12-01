@@ -11,9 +11,11 @@ describe("profile data helpers", () => {
       xp: 0,
       hearts: 3,
       level: 1,
+      isAdmin: false,
       settings: { demoMode: true },
     });
     expect(createDefaultProfile(false).settings.demoMode).toBe(false);
+    expect(createDefaultProfile(false).isAdmin).toBe(false);
   });
 
   it("creates the Appwrite document from shared defaults", () => {
@@ -26,6 +28,7 @@ describe("profile data helpers", () => {
       completed_lessons: [],
       streak_freeze: 0,
       daily_goal: 50,
+      is_admin: false,
       settings: {
         sound: true,
         notifications: true,
@@ -51,6 +54,7 @@ describe("profile data helpers", () => {
       userId: "user-1",
       hearts: 3,
       level: 1,
+      isAdmin: false,
       completedLessons: [
         {
           lessonId: "lesson-1",
@@ -58,5 +62,21 @@ describe("profile data helpers", () => {
         },
       ],
     });
+  });
+
+  it("maps is_admin from a stored profile document", () => {
+    const mapped = mapProfileDocument(
+      {
+        $id: "profile-admin",
+        $createdAt: "2026-01-01T00:00:00.000Z",
+        user_id: "user-admin",
+        is_admin: true,
+        completed_lessons: [],
+      },
+      createDefaultProfile(false)
+    );
+
+    expect(mapped.isAdmin).toBe(true);
+    expect(mapped.userId).toBe("user-admin");
   });
 });
