@@ -42,9 +42,60 @@ describe("generateLesson", () => {
           "Content-Type": "application/json",
           "X-Appwrite-JWT": "signed-session-jwt",
         },
-        body: JSON.stringify({ topic: "SN2", difficulty: "hard" }),
+        body: JSON.stringify({
+          topic: "SN2",
+          difficulty: "hard",
+          lesson_type: "molecule_builder",
+        }),
       })
     );
+  });
+
+  it("sends the selected lesson type to the backend", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: "lesson-2",
+        title: "SN2 quiz",
+        lesson_type: "quiz",
+      }),
+    });
+
+    await generateLesson({
+      topic: "SN2",
+      difficulty: "medium",
+      lessonType: "quiz",
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/generate-agent-lesson$/),
+      expect.objectContaining({
+        body: JSON.stringify({
+          topic: "SN2",
+          difficulty: "medium",
+          lesson_type: "quiz",
+        }),
+      })
+    );
+  });
+
+  it("reports when the backend ignores a non-default lesson type", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        id: "lesson-3",
+        title: "SN2",
+        lesson_type: "molecule_builder",
+      }),
+    });
+
+    await expect(
+      generateLesson({
+        topic: "SN2",
+        difficulty: "medium",
+        lessonType: "tutorial",
+      })
+    ).rejects.toThrow("Bitte das Heroku-Backend aktualisieren");
   });
 
   it("surfaces API errors returned by the backend", async () => {

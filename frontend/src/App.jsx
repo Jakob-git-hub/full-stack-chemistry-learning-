@@ -25,9 +25,9 @@ if (savedTheme) {
 }
 
 // ---------------------------------------------------------------------------
-// Demo-Daten als Fallback (falls Appwrite nicht konfiguriert ist)
+// Basispfad als Fallback und Einstiegspunkt für neue Lernende
 // ---------------------------------------------------------------------------
-const DEMO_LESSONS = [
+const BASE_LESSONS = [
   {
     id: "demo-1",
     title: "Methan aufbauen",
@@ -192,14 +192,15 @@ function InnerAppContent() {
     setLessonsLoading(true);
     try {
       const published = await fetchPublishedLessons();
-      if (published && published.length > 0) {
-        setLessons(published);
-      } else {
-        setLessons(DEMO_LESSONS);
-      }
+      const publishedLessons = published || [];
+      const baseLessonIds = new Set(BASE_LESSONS.map((lesson) => lesson.id));
+      setLessons([
+        ...BASE_LESSONS,
+        ...publishedLessons.filter((lesson) => !baseLessonIds.has(lesson.id)),
+      ]);
     } catch (err) {
       console.warn("Appwrite nicht verfügbar, verwende Demo-Daten:", err.message);
-      setLessons(DEMO_LESSONS);
+      setLessons(BASE_LESSONS);
     } finally {
       setLessonsLoading(false);
     }
@@ -239,6 +240,22 @@ function InnerAppContent() {
     }
     return map;
   }, [lessons]);
+
+  const lessonCategories = useMemo(() => {
+    const categoryOrder = [
+      "Organic Chemistry",
+      "Inorganic Chemistry",
+      "Physical Chemistry",
+      "Analytical",
+    ];
+    const extraCategories = Object.keys(lessonsByCategory)
+      .filter((category) => !categoryOrder.includes(category))
+      .sort((a, b) => a.localeCompare(b));
+    return [
+      ...categoryOrder.filter((category) => lessonsByCategory[category]?.length),
+      ...extraCategories,
+    ];
+  }, [lessonsByCategory]);
 
   // -------------------------------------------------------------------------
   // Nächste unvollendete Lektion finden
@@ -538,85 +555,89 @@ function InnerAppContent() {
 
         {/* Kategorie-Gruppierung */}
         <div className="space-y-8">
-          {["Organic Chemistry", "Inorganic Chemistry", "Physical Chemistry", "Analytical"].map(
-            (category) => {
-              const categoryLessons = lessonsByCategory[category] || [];
-              if (categoryLessons.length === 0) return null;
-              const completedInCategory = categoryLessons.filter((l) =>
-                completedIds.has(l.id)
-              ).length;
-              return (
-                <div key={category} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                  <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-100 text-indigo-600 font-bold">
-                        {category.slice(0, 1)}
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-gray-800">{category}</h3>
-                        <p className="text-xs text-gray-500">
-                          {completedInCategory} / {categoryLessons.length} abgeschlossen
-                        </p>
-                      </div>
+          {lessonCategories.map((category) => {
+            const categoryLessons = lessonsByCategory[category] || [];
+            if (categoryLessons.length === 0) return null;
+            const completedInCategory = categoryLessons.filter((l) =>
+              completedIds.has(l.id)
+            ).length;
+            return (
+              <div key={category} className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-100 text-indigo-600 font-bold">
+                      {category.slice(0, 1)}
                     </div>
-                    <span className="text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-600">
-                      {Math.round((completedInCategory / categoryLessons.length) * 100)}%
-                    </span>
+                    <div>
+                      <h3 className="font-bold text-gray-800">{category}</h3>
+                      <p className="text-xs text-gray-500">
+                        {completedInCategory} / {categoryLessons.length} abgeschlossen
+                      </p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
-                    {categoryLessons.map((lesson) => {
-                      const completed = completedIds.has(lesson.id);
-                      const difficultyColors = {
-                        easy: "bg-emerald-100 text-emerald-700 border-emerald-200",
-                        medium: "bg-amber-100 text-amber-700 border-amber-200",
-                        hard: "bg-rose-100 text-rose-700 border-rose-200",
-                      };
-                      const diffColor =
-                        difficultyColors[lesson.challenge?.difficulty] ||
-                        difficultyColors.medium;
-                      return (
-                        <button
-                          type="button"
-                          key={lesson.id}
-                          aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
-                          className={`group w-full text-left bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-all p-5 ${
-                            completed
-                              ? "border-emerald-300 bg-emerald-50"
-                              : "hover:border-indigo-300"
-                          }`}
-                          onClick={() => selectLesson(lesson)}
-                        >
-                          <span className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                              {lesson.category}
-                            </span>
-                            <span
-                              className={`text-xs font-semibold border rounded-md px-2 py-0.5 ${diffColor}`}
-                            >
-                              {lesson.challenge?.difficulty}
-                            </span>
-                          </span>
-                          <span className="mb-2 block text-lg font-bold text-gray-800 group-hover:text-indigo-600 transition-colors">
-                            {lesson.title}
-                            {completed && <span className="ml-2 text-emerald-500">✅</span>}
-                          </span>
-                          <span className="mb-4 block text-sm text-gray-500 line-clamp-2">
-                            {lesson.theory?.slice(0, 100)}...
-                          </span>
-                          <span className="flex items-center justify-between pt-3 border-t border-gray-100">
-                            <span className="text-xs text-gray-400">🧪 Molekül-Baukasten</span>
-                            <span className="text-xs font-semibold text-indigo-600">
-                              {completed ? "Wiederholen" : "Starten"} ▸
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-600">
+                    {Math.round((completedInCategory / categoryLessons.length) * 100)}%
+                  </span>
                 </div>
-              );
-            }
-          )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
+                  {categoryLessons.map((lesson) => {
+                    const completed = completedIds.has(lesson.id);
+                    const difficultyColors = {
+                      easy: "bg-emerald-100 text-emerald-700 border-emerald-200",
+                      medium: "bg-amber-100 text-amber-700 border-amber-200",
+                      hard: "bg-rose-100 text-rose-700 border-rose-200",
+                    };
+                    const diffColor =
+                      difficultyColors[lesson.challenge?.difficulty] ||
+                      difficultyColors.medium;
+                    return (
+                      <button
+                        type="button"
+                        key={lesson.id}
+                        aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
+                        className={`group w-full text-left bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-all p-5 ${
+                          completed
+                            ? "border-emerald-300 bg-emerald-50"
+                            : "hover:border-indigo-300"
+                        }`}
+                        onClick={() => selectLesson(lesson)}
+                      >
+                        <span className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                            {lesson.category}
+                          </span>
+                          <span
+                            className={`text-xs font-semibold border rounded-md px-2 py-0.5 ${diffColor}`}
+                          >
+                            {lesson.challenge?.difficulty}
+                          </span>
+                        </span>
+                        <span className="mb-2 block text-lg font-bold text-gray-800 group-hover:text-indigo-600 transition-colors">
+                          {lesson.title}
+                          {completed && <span className="ml-2 text-emerald-500">✅</span>}
+                        </span>
+                        <span className="mb-4 block text-sm text-gray-500 line-clamp-2">
+                          {lesson.theory?.slice(0, 100)}...
+                        </span>
+                        <span className="flex items-center justify-between pt-3 border-t border-gray-100">
+                          <span className="text-xs text-gray-400">
+                            {lesson.challenge?.type === "tutorial"
+                              ? "📘 Geführtes Tutorial"
+                              : lesson.challenge?.type === "quiz"
+                              ? "📝 Wissens-Quiz"
+                              : "🧪 Molekül-Baukasten"}
+                          </span>
+                          <span className="text-xs font-semibold text-indigo-600">
+                            {completed ? "Wiederholen" : "Starten"} ▸
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {lessons.length === 0 && (
@@ -641,6 +662,7 @@ function InnerAppContent() {
         {renderHeader()}
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
+            key={activeLesson.id}
             lesson={activeLesson}
             onComplete={handleChallengeComplete}
             onPause={() => {}}

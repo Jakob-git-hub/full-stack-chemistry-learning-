@@ -152,6 +152,32 @@ def test_validate_challenge_accepts_supported_molecule():
     validate_challenge(challenge)
 
 
+def test_validate_challenge_accepts_tutorial_steps():
+    challenge = Challenge(
+        type="tutorial",
+        question="Learn the reaction steps",
+        difficulty="easy",
+        steps=[
+            {"title": "Observe", "content": "Identify the reactants."},
+            {"title": "Apply", "content": "Predict the product."},
+        ],
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_quiz_with_unknown_correct_option():
+    challenge = Challenge(
+        type="quiz",
+        question="Which is water?",
+        difficulty="easy",
+        options=[{"id": "a", "text": "H2O"}, {"id": "b", "text": "CO2"}],
+        correct_option_id="c",
+        explanation="Water is H2O.",
+    )
+    with pytest.raises(ValueError, match="correct option"):
+        validate_challenge(challenge)
+
+
 @pytest.fixture
 def mock_llm():
     """Factory returning a mock ChatOpenAI whose chain ``ainvoke`` returns canned content.
@@ -257,6 +283,7 @@ def test_generate_agent_lesson_happy_path(mock_llm, zyte_mock, appwrite_db):
     assert data["id"] == "lesson-abc-123"
     assert data["title"] == LESSON_JSON["title"]
     assert data["category"] == LESSON_JSON["category"]
+    assert data["lesson_type"] == "molecule_builder"
     assert data["status"] == "draft"
     assert "created_at" in data
 
@@ -282,7 +309,47 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
         )
 
     assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "molecule_builder"
     assert response.json()["status"] == "draft"
+
+
+def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
+    tutorial_lesson = LessonStructure(
+        title="Säure-Base-Titration",
+        category="Analytische Chemie",
+        theory="Eine Titration bestimmt die Konzentration einer Lösung.",
+        challenge=Challenge(
+            type="tutorial",
+            question="Führe die Schritte einer Titration gedanklich durch.",
+            difficulty="easy",
+            steps=[
+                {"title": "Vorbereiten", "content": "Fülle die Bürette."},
+                {"title": "Titrieren", "content": "Gib Maßlösung tropfenweise hinzu."},
+            ],
+        ),
+    )
+    structure_mock = AsyncMock(return_value=tutorial_lesson)
+    appwrite_db.create_document.return_value = {"$id": "tutorial-lesson"}
+
+    with patch("main.plan_scraping", new=AsyncMock(return_value=[])), patch(
+        "main.fetch_with_zyte", new=AsyncMock(return_value=[])
+    ), patch("main.structure_lesson", new=structure_mock):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={
+                "topic": "Säure-Base-Titration",
+                "difficulty": "easy",
+                "lesson_type": "tutorial",
+            },
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "tutorial"
+    structure_mock.assert_awaited_once_with(
+        "Säure-Base-Titration", [], "easy", "tutorial"
+    )
+    assert appwrite_db.create_document.call_args.kwargs["data"]["challenge"]["type"] == "tutorial"
 
 
 def test_generate_agent_lesson_missing_topic_field():
@@ -364,6 +431,7 @@ def test_list_lessons_success(appwrite_db):
                 "$id": "lesson-2",
                 "title": "T2",
                 "category": "Cat",
+                "challenge": '{"type":"tutorial"}',
                 "status": "published",
                 "$createdAt": "2024-01-02T00:00:00Z",
             },
@@ -377,6 +445,7 @@ def test_list_lessons_success(appwrite_db):
     assert data[0]["id"] == "lesson-1"
     assert data[0]["status"] == "draft"
     assert data[1]["id"] == "lesson-2"
+    assert data[1]["lesson_type"] == "tutorial"
 
     appwrite_db.list_documents.assert_called_once_with(
         database_id="chemvibe",
@@ -777,6 +846,45 @@ async def test_structure_lesson_valid_json(mock_llm):
 
 
 @pytest.mark.asyncio
+async def test_structure_lesson_generates_requested_tutorial_format(mock_llm):
+    tutorial_json = {
+        "title": "SN2 Schritt für Schritt",
+        "category": "Reaktionsmechanismen",
+        "theory": "Bei SN2 greift ein Nukleophil von der Rückseite an.",
+        "challenge": {
+            "type": "tutorial",
+            "question": "Gehe den Mechanismus Schritt für Schritt durch.",
+            "difficulty": "medium",
+            "steps": [
+                {"title": "Nukleophil", "content": "Identifiziere das Elektronenpaar."},
+                {"title": "Rückseitenangriff", "content": "Greife das elektrophile Zentrum an."},
+            ],
+        },
+    }
+    llm = mock_llm(json.dumps(tutorial_json))
+
+    with patch("main.get_llm", return_value=llm):
+        lesson = await structure_lesson("SN2", [], "medium", "tutorial")
+
+    assert lesson.challenge.type == "tutorial"
+    assert len(lesson.challenge.steps) == 2
+    prompt_messages = llm.__or__.return_value.ainvoke.call_args.args[0]
+    assert "Angeforderter Lektionstyp: tutorial" in prompt_messages[0].content
+    assert 'challenge.type muss "tutorial" sein' in prompt_messages[0].content
+
+
+@pytest.mark.asyncio
+async def test_structure_lesson_rejects_mismatched_activity_type(mock_llm):
+    llm = mock_llm(LESSON_JSON_STR)
+    with patch("main.get_llm", return_value=llm):
+        with pytest.raises(HTTPException) as exc:
+            await structure_lesson("SN2", [], "medium", "tutorial")
+
+    assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert exc.value.detail == "LLM-generierte Lektion ist inhaltlich nicht valide"
+
+
+@pytest.mark.asyncio
 async def test_structure_lesson_invalid_json_raises_500(mock_llm):
     llm = mock_llm("Dies ist kein gueltiges JSON")
     with patch("main.get_llm", return_value=llm):
@@ -853,11 +961,12 @@ def test_lesson_response_required_fields():
         "id": "1",
         "title": "T",
         "category": "C",
+        "lesson_type": "molecule_builder",
         "status": "draft",
         "created_at": "2024-01-01T00:00:00Z",
     }
     LessonResponse(**base)  # all present -> OK
-    for field in ("id", "title", "category", "status", "created_at"):
+    for field in ("id", "title", "category", "lesson_type", "status", "created_at"):
         data = dict(base)
         del data[field]
         with pytest.raises(ValidationError):
