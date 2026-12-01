@@ -6,6 +6,10 @@ import App from "./App";
 // Mock appwrite module
 vi.mock("./services/appwrite", () => ({
   fetchPublishedLessons: vi.fn(),
+  tracking: {
+    pageview: vi.fn(),
+    track: vi.fn(),
+  },
   APPWRITE_CONFIG: {
     DATABASE_ID: "chemvibe",
     COLLECTION_ID: "lessons",
@@ -15,7 +19,7 @@ vi.mock("./services/appwrite", () => ({
   },
 }));
 
-import { fetchPublishedLessons } from "./services/appwrite";
+import { fetchPublishedLessons, tracking } from "./services/appwrite";
 
 describe("App", () => {
   beforeEach(() => {
@@ -39,6 +43,12 @@ describe("App", () => {
     );
 
     expect(await screen.findByText("Abschnitt 1 von 2")).toBeInTheDocument();
+    expect(tracking.pageview).toHaveBeenCalledWith(
+      `${window.location.origin}${window.location.pathname}#lesson-in-progress`
+    );
+    expect(tracking.track).toHaveBeenCalledWith("lesson_started", {
+      props: { lessonId: "demo-1", category: "Organic Chemistry" },
+    });
   });
 
   it("provides utility navigation on small screens", async () => {
