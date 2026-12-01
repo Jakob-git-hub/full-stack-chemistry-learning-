@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useRef } from "react";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -12,6 +12,10 @@ const ATOM_TYPES = {
 
 const BOND_COLOR = "#6B7280";
 const BOND_STROKE_WIDTH = 4;
+const BOND_ORDERS = [
+  { value: 1, label: "Einfachbindung" },
+  { value: 2, label: "Doppelbindung" },
+];
 const CANVAS_WIDTH = 700;
 const CANVAS_HEIGHT = 500;
 const GRID_SIZE = 40;
@@ -29,6 +33,16 @@ function countAtomsByType(atoms) {
     counts[atom.type] = (counts[atom.type] || 0) + 1;
   });
   return counts;
+}
+
+function createPreplacedAtoms(preplacedAtoms) {
+  return preplacedAtoms.map((atom, index) => ({
+    id: `pre-${index}`,
+    type: atom.type,
+    x: atom.x ?? 200 + index * 60,
+    y: atom.y ?? 200,
+    locked: true,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -59,30 +73,15 @@ export default function MoleculeBuilder({
   // -------------------------------------------------------------------------
   // State
   // -------------------------------------------------------------------------
-  const [atoms, setAtoms] = useState([]);
+  const [atoms, setAtoms] = useState(() => createPreplacedAtoms(preplaced_atoms));
   const [bonds, setBonds] = useState([]);
+  const [bondOrder, setBondOrder] = useState(1);
   const [selectedAtomId, setSelectedAtomId] = useState(null);
   const [draggingAtomId, setDraggingAtomId] = useState(null);
   const [bondMode, setBondMode] = useState(false);
   const [validationResult, setValidationResult] = useState(null); // null | "correct" | "incorrect"
   const [isValidating, setIsValidating] = useState(false);
   const [xpAwarded, setXpAwarded] = useState(false);
-
-  // -------------------------------------------------------------------------
-  // Initialisierung: Pre-placed Atome (für easy/medium Schwierigkeit)
-  // -------------------------------------------------------------------------
-  useEffect(() => {
-    if (atoms.length === 0 && preplaced_atoms && preplaced_atoms.length > 0) {
-      const initialAtoms = preplaced_atoms.map((p, index) => ({
-        id: `pre-${index}`,
-        type: p.type,
-        x: p.x ?? 200 + index * 60,
-        y: p.y ?? 200,
-        locked: true,
-      }));
-      setTimeout(() => setAtoms(initialAtoms), 0);
-    }
-  }, [preplaced_atoms]);
 
   // -------------------------------------------------------------------------
   // Atom zum Canvas hinzufügen
@@ -136,26 +135,29 @@ export default function MoleculeBuilder({
   // -------------------------------------------------------------------------
   // Bindung zwischen zwei Atomen erstellen / entfernen
   // -------------------------------------------------------------------------
-  const toggleBond = useCallback((id1, id2) => {
+  const toggleBond = useCallback((id1, id2, order) => {
     if (id1 === id2) return;
 
-    const bondExists = bonds.some(
-      (b) => (b.atom1 === id1 && b.atom2 === id2) || (b.atom1 === id2 && b.atom2 === id1)
-    );
-
-    if (bondExists) {
-      setBonds((prev) =>
-        prev.filter(
-          (b) =>
-            !((b.atom1 === id1 && b.atom2 === id2) ||
-              (b.atom1 === id2 && b.atom2 === id1))
-        )
+    setBonds((prev) => {
+      const existingIndex = prev.findIndex(
+        (bond) =>
+          (bond.atom1 === id1 && bond.atom2 === id2) ||
+          (bond.atom1 === id2 && bond.atom2 === id1)
       );
-    } else {
-      setBonds((prev) => [...prev, { atom1: id1, atom2: id2 }]);
-    }
+      if (existingIndex === -1) {
+        return [...prev, { atom1: id1, atom2: id2, order }];
+      }
+
+      if ((prev[existingIndex].order ?? 1) === order) {
+        return prev.filter((_, index) => index !== existingIndex);
+      }
+
+      return prev.map((bond, index) =>
+        index === existingIndex ? { ...bond, order } : bond
+      );
+    });
     setSelectedAtomId(null);
-  }, [bonds]);
+  }, []);
 
   // -------------------------------------------------------------------------
   // Validierung gegen Zielstruktur
@@ -167,6 +169,7 @@ export default function MoleculeBuilder({
     setTimeout(() => {
       let isCorrect = false;
       let message = "";
+      const bondOrderCount = bonds.reduce((count, bond) => count + (bond.order ?? 1), 0);
 
       if (target_smiles) {
         // Einfache SMILES-Validierung: vergleiche Atom-Typen und Bindungsanzahl
@@ -176,8 +179,7 @@ export default function MoleculeBuilder({
         const atomsMatch = Object.keys({ ...userAtomCounts, ...targetAtomCounts }).every(
           (key) => (userAtomCounts[key] || 0) === (targetAtomCounts[key] || 0)
         );
-        const bondsMatch =
-          target_bonds === null || bonds.length === target_bonds;
+        const bondsMatch = target_bonds === null || bondOrderCount === target_bonds;
 
         isCorrect = atomsMatch && bondsMatch;
         message = isCorrect
@@ -191,8 +193,7 @@ export default function MoleculeBuilder({
         const atomsMatch = Object.keys({ ...userAtomCounts, ...targetAtomCounts }).every(
           (key) => (userAtomCounts[key] || 0) === (targetAtomCounts[key] || 0)
         );
-        const bondsMatch =
-          target_bonds === null || bonds.length === target_bonds;
+        const bondsMatch = target_bonds === null || bondOrderCount === target_bonds;
 
         isCorrect = atomsMatch && bondsMatch;
         message = isCorrect
@@ -224,16 +225,10 @@ export default function MoleculeBuilder({
     setValidationResult(null);
     setXpAwarded(false);
     setBondMode(false);
+    setBondOrder(1);
 
     if (preplaced_atoms && preplaced_atoms.length > 0) {
-      const initialAtoms = preplaced_atoms.map((p, index) => ({
-        id: `pre-${index}`,
-        type: p.type,
-        x: p.x ?? 200 + index * 60,
-        y: p.y ?? 200,
-        locked: true,
-      }));
-      setAtoms(initialAtoms);
+      setAtoms(createPreplacedAtoms(preplaced_atoms));
     }
   }, [preplaced_atoms]);
 
@@ -254,7 +249,7 @@ export default function MoleculeBuilder({
           e.stopPropagation();
           if (bondMode) {
             if (selectedAtomId && selectedAtomId !== atom.id) {
-              toggleBond(selectedAtomId, atom.id);
+              toggleBond(selectedAtomId, atom.id, bondOrder);
             } else if (!selectedAtomId) {
               setSelectedAtomId(atom.id);
             }
@@ -318,18 +313,25 @@ export default function MoleculeBuilder({
       const atom2 = atoms.find((a) => a.id === bond.atom2);
       if (!atom1 || !atom2) return null;
 
-      return (
+      const dx = atom2.x - atom1.x;
+      const dy = atom2.y - atom1.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const offsetX = (-dy / length) * BOND_STROKE_WIDTH;
+      const offsetY = (dx / length) * BOND_STROKE_WIDTH;
+      const offsets = (bond.order ?? 1) === 2 ? [-1, 1] : [0];
+
+      return offsets.map((offset) => (
         <line
-          key={`bond-${index}`}
-          x1={atom1.x}
-          y1={atom1.y}
-          x2={atom2.x}
-          y2={atom2.y}
+          key={`bond-${index}-${offset}`}
+          x1={atom1.x + offsetX * offset}
+          y1={atom1.y + offsetY * offset}
+          x2={atom2.x + offsetX * offset}
+          y2={atom2.y + offsetY * offset}
           stroke={BOND_COLOR}
           strokeWidth={BOND_STROKE_WIDTH}
           strokeLinecap="round"
         />
-      );
+      ));
     });
   };
 
@@ -514,6 +516,25 @@ export default function MoleculeBuilder({
                 : "Wähle zuerst ein Atom aus."
               : "Zum Verbinden: Modus aktivieren und nacheinander zwei Atome antippen."}
           </p>
+          {bondMode && (
+            <div role="group" aria-label="Bindungsordnung" className="flex flex-wrap gap-2">
+              {BOND_ORDERS.map((bond) => (
+                <button
+                  key={bond.value}
+                  type="button"
+                  aria-pressed={bondOrder === bond.value}
+                  onClick={() => setBondOrder(bond.value)}
+                  className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold ${
+                    bondOrder === bond.value
+                      ? "border-indigo-500 bg-indigo-600 text-white"
+                      : "border-gray-200 bg-white text-gray-700"
+                  }`}
+                >
+                  {bond.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={resetMolecule}
             className="min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-red-600 bg-white border border-red-200 hover:bg-red-50"

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MoleculeBuilder from "./MoleculeBuilder";
 
@@ -10,6 +10,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.PointerEvent = nativePointerEvent;
+  vi.useRealTimers();
 });
 
 const challenge = {
@@ -77,5 +78,75 @@ describe("MoleculeBuilder mobile interactions", () => {
     expect(canvas.querySelectorAll("line")).toHaveLength(1);
     expect(bondModeButton).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Wähle zuerst ein Atom aus.")).toBeInTheDocument();
+  });
+
+  it("preserves newly added and connected atoms while loading preplaced atoms", () => {
+    vi.useFakeTimers();
+    const challengeWithPreplacedAtom = {
+      ...challenge,
+      preplaced_atoms: [{ type: "carbon", x: 200, y: 200 }],
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={challengeWithPreplacedAtom} />
+    );
+    const canvas = container.querySelector("svg");
+    const paletteButton = screen.getByRole("button", {
+      name: "Kohlenstoff hinzufügen",
+    });
+
+    fireEvent.click(paletteButton);
+    fireEvent.click(paletteButton);
+    const [firstAtom, secondAtom] = canvas.querySelectorAll("g[transform]");
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
+    expect(canvas.querySelectorAll("line")).toHaveLength(1);
+
+    act(() => {
+      vi.runOnlyPendingTimers();
+    });
+
+    expect(canvas.querySelectorAll("g[transform]")).toHaveLength(3);
+    expect(canvas.querySelectorAll("line")).toHaveLength(1);
+  });
+
+  it("creates and validates a double bond", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const doubleBondChallenge = {
+      ...challenge,
+      target_smiles: "C=C",
+      target_atoms: [{ type: "carbon" }, { type: "carbon" }],
+      target_bonds: 2,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={doubleBondChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+    const paletteButton = screen.getByRole("button", {
+      name: "Kohlenstoff hinzufügen",
+    });
+
+    fireEvent.click(paletteButton);
+    fireEvent.click(paletteButton);
+    const [firstAtom, secondAtom] = canvas.querySelectorAll("g[transform]");
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+
+    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
+    expect(canvas.querySelectorAll("line")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Doppelbindung" }));
+    fireEvent.pointerDown(firstAtom, { pointerId: 3 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 4 });
+    expect(canvas.querySelectorAll("line")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledWith(30);
   });
 });

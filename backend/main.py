@@ -293,7 +293,10 @@ class Challenge(BaseModel):
     difficulty: str
     target_smiles: Optional[str] = None
     target_atoms: Optional[list[dict[str, Any]]] = None
-    target_bonds: Optional[int] = None
+    target_bonds: Optional[int] = Field(
+        None,
+        description="Total bond order in the target molecule; double bonds count as 2.",
+    )
     preplaced_atoms: Optional[list[dict[str, Any]]] = None
     palette_atoms: list[dict[str, str]]
 
@@ -515,7 +518,7 @@ Wichtige Regeln:
 - challenge: Ein konkretes Molekül-Puzzle, das zum Thema passt.
 - target_smiles: Ein valider SMILES-String für die Zielmolekül-Struktur.
 - target_atoms: Liste von Atomen mit Typ und Position (x, y im Canvas-Koordinatensystem).
-- target_bonds: Anzahl der Bindungen in der Zielstruktur.
+- target_bonds: Summe der Bindungsordnungen; Einfachbindungen zählen 1, Doppelbindungen 2.
 - preplaced_atoms: Atome, die bereits auf dem Canvas platziert sind (bei easy/medium).
 - palette_atoms: Verfügbare Atom-Typen für den Nutzer.
 - Antworte AUSSCHLIESSLICH mit dem JSON-Objekt, kein Markdown, kein Erklärtext.

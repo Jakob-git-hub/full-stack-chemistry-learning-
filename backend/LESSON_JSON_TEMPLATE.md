@@ -37,6 +37,8 @@ Build a molecule from atoms/bonds on a canvas.
 }
 ```
 
+`target_bonds` is the sum of bond orders: single bonds count as 1 and double bonds count as 2.
+
 **Atom types**: `carbon`, `hydrogen`, `oxygen`, `nitrogen`, `sulfur`, `phosphorus`, `halogen`
 **Canvas**: 700×500, grid 40px, origin top-left
 

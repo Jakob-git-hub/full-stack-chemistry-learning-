@@ -99,7 +99,7 @@ const DEMO_LESSONS = [
         { type: "hydrogen", x: 460, y: 210 },
         { type: "hydrogen", x: 460, y: 290 },
       ],
-      target_bonds: 7,
+      target_bonds: 6,
       preplaced_atoms: [],
       palette_atoms: [
         { type: "carbon", symbol: "C", name: "Kohlenstoff" },
