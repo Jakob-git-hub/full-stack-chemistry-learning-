@@ -56,12 +56,16 @@ All commands run from the repository root unless noted.
 
 ## CI/CD (`.github/workflows/ci-cd.yml`)
 
-CI runs **testing only** on GitHub Actions; building and deploying are handled externally.
+Runs on push to `main` and pull requests targeting `main`:
 
-- **frontend job:** `npm ci` → `npm run lint` → `npm test` (no build, no deploy)
-- **backend job:** `pip install -r requirements.txt` → `ruff check main.py` → `pytest -v`
-- Note: lint/test steps in CI use `|| true`, so they do not block the build. Always run lint and tests locally before pushing; do not rely on CI to catch failures.
-- Frontend build and GitHub Pages deployment are no longer part of this workflow.
+- **frontend job:** `npm ci` → ESLint → Vitest → Vite build → upload `frontend-dist` artifact (`actions/upload-artifact`)
+- **backend job:** `pip install -r requirements.txt` → Ruff → Pytest
+- **spider job:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
+- **appwrite-deploy job:** installs the Appwrite CLI, downloads the `frontend-dist` artifact, and runs `appwrite deploy --path ./frontend/dist` to Appwrite Hosting, push to `main` only, gated on `frontend`, `backend`, and `spider`
+
+Add these repository secrets (Settings → Secrets and variables → Actions): `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`. Set up Appwrite Hosting for the project.
+
+Always run lint and tests locally before pushing; do not rely on CI to catch failures.
 
 ## Pull request workflow
 

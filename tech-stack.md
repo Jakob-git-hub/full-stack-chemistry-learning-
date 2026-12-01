@@ -167,13 +167,13 @@ Defined in `UserProfileContext.jsx` (`ACHIEVEMENT_DEFINITIONS`):
 ## 8. CI/CD (GitHub Actions)
 
 Workflow (`.github/workflows/ci-cd.yml`):
-- **frontend:** ESLint + Vitest + Vite Build + upload Pages artifact (`actions/upload-pages-artifact`)
+- **frontend:** ESLint + Vitest + Vite Build → upload `frontend-dist` artifact
 - **backend:** Ruff + Pytest
-- **deploy:** GitHub Pages (`actions/deploy-pages`, push to `main` only; waits for both frontend and backend jobs; `pages: write`, `id-token: write`)
+- **spider:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
+- **appwrite-deploy:** installs the Appwrite CLI, downloads the `frontend-dist` artifact, and deploys `./frontend/dist` to Appwrite Hosting (`appwrite deploy`), push to `main` only, gated on `frontend`, `backend`, and `spider`
 
-**Still to do (manual, not via CLI):** Activate GitHub Pages in repo settings
-(Settings → Pages → Source: GitHub Actions). The workflow is ready to deploy once
-the source is set.
+**Still to do (manual, not via CLI):** Add Appwrite secrets to the repository (Settings → Secrets and variables → Actions):
+`APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`. Set up Appwrite Hosting for the project and point it at the deployed files.
 
 ---
 
