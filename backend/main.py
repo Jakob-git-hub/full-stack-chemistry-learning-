@@ -187,12 +187,42 @@ _PRIVATE_NETWORKS = [
 ]
 
 
+def _hostname_resolves_only_to_public_ips(host: str) -> bool:
+    """Return True only if the hostname resolves and every address is public.
+
+    An unresolvable hostname is rejected rather than allowed through, so it
+    cannot bypass the SSRF filter (closes the "unresolvable hostnames pass the
+    filter" weakness).
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    if not infos:
+        return False
+    resolved_any = False
+    for info in infos:
+        try:
+            addr = ipaddress.ip_address(info[4][0])
+        except (ValueError, IndexError):
+            continue
+        resolved_any = True
+        if any(addr in net for net in _PRIVATE_NETWORKS):
+            return False
+    return resolved_any
+
+
 def is_allowed_url(url: str) -> bool:
     """Return True only for http/https URLs that resolve to public IP addresses.
 
     Blocks private/reserved ranges (RFC 1918, loopback, link-local, metadata,
     multicast, documentation ranges) to mitigate SSRF when URLs are chosen by
     the LLM or supplied by external callers.
+
+    Hostnames that cannot be resolved are rejected instead of allowed, and
+    every resolved address must be public. Re-invoke immediately before the
+    outbound request to narrow DNS rebinding / TOCTOU windows, since the
+    hostname may resolve differently by the time the remote fetcher connects.
     """
     try:
         parsed = httpx.URL(url)
@@ -206,21 +236,9 @@ def is_allowed_url(url: str) -> bool:
     try:
         addr = ipaddress.ip_address(host)
     except ValueError:
-        # Hostname: resolve via the system resolver and check each result.
-        # If the hostname cannot be resolved at all, allow it (the LLM may
-        # return valid public hostnames; Zyte will fail on unreachable ones).
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except Exception:
-            return True
-        for info in infos:
-            try:
-                addr = ipaddress.ip_address(info[4][0])
-            except (ValueError, IndexError):
-                continue
-            if any(addr in net for net in _PRIVATE_NETWORKS):
-                return False
-        return True
+        # Hostname: every resolved address must be public; an unresolvable
+        # hostname is rejected rather than allowed through.
+        return _hostname_resolves_only_to_public_ips(host)
     return not any(addr in net for net in _PRIVATE_NETWORKS)
 
 
@@ -410,6 +428,11 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         for url in urls:
+            # Validate immediately before the outbound request: the hostname
+            # may be rebound between an earlier check and the remote fetch
+            # (DNS rebinding / TOCTOU), so the connected address must be
+            # public at request time. Zyte performs the actual remote fetch,
+            # so this is the last validation point inside this process.
             if not is_allowed_url(url):
                 logger.warning("SSRF: blocked disallowed URL %s", url)
                 results.append(

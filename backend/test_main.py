@@ -21,6 +21,7 @@ mocked — no real network requests are made.
 import asyncio
 import json
 import os
+import socket
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -544,7 +545,7 @@ async def test_plan_scraping_llm_failure_raises_502():
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_success_200(zyte_mock):
+async def test_fetch_with_zyte_success_200(zyte_mock, public_dns):
     response = _json_response(200, {"extract": "Hydroxid greift an"}, "ok")
     patcher, _ = zyte_mock([response])
     with patcher:
@@ -557,7 +558,7 @@ async def test_fetch_with_zyte_success_200(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_http_error_status(zyte_mock):
+async def test_fetch_with_zyte_http_error_status(zyte_mock, public_dns):
     response = _json_response(502, text="Bad Gateway")
     patcher, _ = zyte_mock([response])
     with patcher:
@@ -568,7 +569,7 @@ async def test_fetch_with_zyte_http_error_status(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_network_exception(zyte_mock):
+async def test_fetch_with_zyte_network_exception(zyte_mock, public_dns):
     patcher, _ = zyte_mock([Exception("network unreachable")])
     with patcher:
         results = await fetch_with_zyte(["https://example.com"])
@@ -578,7 +579,7 @@ async def test_fetch_with_zyte_network_exception(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_partial_success(zyte_mock):
+async def test_fetch_with_zyte_partial_success(zyte_mock, public_dns):
     """Some URLs succeed, others fail — both are recorded, no exception."""
     r1 = _json_response(200, {"extract": "ok"})
     r2 = _json_response(500, text="fail")
@@ -590,6 +591,117 @@ async def test_fetch_with_zyte_partial_success(zyte_mock):
     assert results[0]["url"] == "https://a.com"
     assert results[1]["status"] == "error"
     assert results[1]["url"] == "https://b.com"
+
+
+# ---------------------------------------------------------------------------
+# SSRF guard: ``is_allowed_url`` (backend/main.py)
+# ---------------------------------------------------------------------------
+
+_PUBLIC_ADDR_INFO = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+
+@pytest.fixture
+def public_dns(monkeypatch):
+    """Mock ``socket.getaddrinfo`` so every hostname resolves to a public IP.
+
+    Makes ``is_allowed_url`` deterministic and independent of real DNS.
+    Tests that need a different resolution override ``main.socket.getaddrinfo``
+    again (the last ``setattr`` wins within the test).
+    """
+
+    def fake_getaddrinfo(host, port):
+        return _PUBLIC_ADDR_INFO
+
+    monkeypatch.setattr(main.socket, "getaddrinfo", fake_getaddrinfo)
+    return fake_getaddrinfo
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://10.0.0.1/",
+        "http://127.0.0.1/",
+        "http://169.254.169.254/",  # cloud metadata
+        "http://172.16.0.1/",
+        "http://192.168.1.1/",
+        "http://0.0.0.0/",
+        "http://224.0.0.1/",  # multicast
+        "http://240.0.0.1/",
+        "http://198.51.100.23/",  # documentation range (TEST-NET-2)
+    ],
+)
+def test_is_allowed_url_blocks_private_ip_literals(url):
+    assert main.is_allowed_url(url) is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://9.9.9.9/",
+        "https://1.1.1.1/path",
+        "http://example.com/",
+    ],
+)
+def test_is_allowed_url_allows_public_targets(public_dns, url):
+    assert main.is_allowed_url(url) is True
+
+
+def test_is_allowed_url_blocks_non_http_schemes():
+    assert main.is_allowed_url("ftp://9.9.9.9/") is False
+    assert main.is_allowed_url("file:///etc/passwd") is False
+    assert main.is_allowed_url("ws://9.9.9.9/") is False
+
+
+def test_is_allowed_url_blocks_private_hostname(monkeypatch):
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+    )
+    assert main.is_allowed_url("http://example.com/") is False
+
+
+def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+    """Hostnames that fail to resolve are rejected instead of allowed through."""
+
+    def boom(host, port):
+        raise socket.gaierror("Temporary failure in name resolution")
+
+    monkeypatch.setattr(main.socket, "getaddrinfo", boom)
+    assert main.is_allowed_url("http://unresolvable.example.invalid/") is False
+
+
+def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
+    """Re-invoking the guard sees the current resolution (DNS rebinding / TOCTOU)."""
+    answers = iter(
+        [
+            _PUBLIC_ADDR_INFO,
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+        ]
+    )
+    monkeypatch.setattr(
+        main.socket, "getaddrinfo", lambda host, port: next(answers)
+    )
+    assert main.is_allowed_url("http://example.com/") is True
+    assert main.is_allowed_url("http://example.com/") is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_with_zyte_blocks_private_resolving_url(zyte_mock, monkeypatch):
+    """A hostname resolving to a private IP is blocked before any request is made."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+    )
+    patcher, mock_client = zyte_mock([_json_response(200, {"extract": "x"})])
+    with patcher:
+        results = await fetch_with_zyte(["http://internal.example.local/"])
+
+    assert len(results) == 1
+    assert results[0]["status"] == "error"
+    assert "nicht erlaubt" in results[0]["error"]
+    mock_client.post.assert_not_called()
 
 
 @pytest.mark.asyncio
