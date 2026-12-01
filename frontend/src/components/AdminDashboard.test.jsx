@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { generateLesson } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
@@ -15,6 +16,10 @@ vi.mock("../services/appwrite", () => ({
     DATABASE_ID: "chemvibe",
     COLLECTION_ID: "lessons",
   },
+}));
+
+vi.mock("../services/lessonGenerator", () => ({
+  generateLesson: vi.fn(),
 }));
 
 const drafts = [
@@ -93,5 +98,59 @@ describe("AdminDashboard", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByText("C")).toBeInTheDocument();
     expect(screen.getByText("carbon (10, 20)")).toBeInTheDocument();
+  });
+
+  it("generates a draft from the entered topic and refreshes the draft list", async () => {
+    generateLesson.mockResolvedValue({ title: "SN2-Reaktionen" });
+    fetchDrafts
+      .mockResolvedValueOnce(drafts)
+      .mockResolvedValueOnce([
+        ...drafts,
+        {
+          id: "lesson-3",
+          title: "SN2-Reaktionen",
+          category: "Reaktionsmechanismen",
+          theory: "SN2-Reaktionen im Überblick.",
+          createdAt: "2026-03-12T12:00:00.000Z",
+          challenge: { question: "Ordne die Reaktion ein.", difficulty: "hard" },
+        },
+      ]);
+    render(<AdminDashboard />);
+
+    await screen.findByText("Methan aufbauen");
+    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
+      target: { value: "  Nukleophile Substitution  " },
+    });
+    fireEvent.change(screen.getByLabelText("Schwierigkeitsgrad"), {
+      target: { value: "hard" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "„SN2-Reaktionen“ wurde als Entwurf erstellt."
+    );
+    expect(
+      await screen.findByRole("heading", { name: "SN2-Reaktionen" })
+    ).toBeInTheDocument();
+    expect(generateLesson).toHaveBeenCalledWith({
+      topic: "Nukleophile Substitution",
+      difficulty: "hard",
+    });
+    expect(fetchDrafts).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a generation error from the backend", async () => {
+    generateLesson.mockRejectedValue(new Error("Admin API key required"));
+    render(<AdminDashboard />);
+
+    await screen.findByText("Methan aufbauen");
+    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
+      target: { value: "SN2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Admin API key required"
+    );
   });
 });

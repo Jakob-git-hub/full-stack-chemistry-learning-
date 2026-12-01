@@ -117,7 +117,7 @@ chem-vibe-project/
 | Lesson Result | `view="lesson-result"` | After-lesson: confetti, animated XP counter, streak, hearts, lesson summary, actions, share |
 | Profile | `view="profile"` | Profile overview with tabs: overview, history, badges, settings |
 | Auth | `view="auth"` | Login/Register modal |
-| Admin | `showAdmin=true` | Draft listing, detail modal, publish/delete (Ctrl+Shift+A) |
+| Admin | `showAdmin=true` | Appwrite-authenticated lesson generation, draft review, publish/delete (Ctrl+Shift+A) |
 
 ---
 
