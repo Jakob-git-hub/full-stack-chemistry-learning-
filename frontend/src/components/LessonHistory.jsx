@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 
 // ---------------------------------------------------------------------------
@@ -13,9 +13,15 @@ export default function LessonHistory({ allLessons = [], onRetry }) {
     ...new Set(allLessons.map((l) => l.category).filter(Boolean)),
   ];
 
+  // O(1) lesson lookup instead of O(n) `.find` per completed entry (O(n*m) → O(n+m))
+  const lessonById = useMemo(
+    () => new Map(allLessons.map((l) => [l.id, l])),
+    [allLessons]
+  );
+
   const completed = (profile?.completedLessons || [])
     .map((entry) => {
-      const lesson = allLessons.find((l) => l.id === entry.lessonId);
+      const lesson = lessonById.get(entry.lessonId);
       return { ...entry, lesson };
     })
     .filter((entry) => entry.lesson)

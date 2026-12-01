@@ -610,7 +610,7 @@ def test_ingest_scraped_data_endpoint():
     assert data["category"] == "Reaktionsmechanismen"
 
 
-def test_ingest_scraped_data_endpoint_empty_items():
+async def test_ingest_scraped_data_endpoint_empty_items():
     """POST /api/scraped-data with no items returns 400."""
     response = client.post(
         "/api/scraped-data",
@@ -754,8 +754,8 @@ def public_dns(monkeypatch):
         "http://198.51.100.23/",  # documentation range (TEST-NET-2)
     ],
 )
-def test_is_allowed_url_blocks_private_ip_literals(url):
-    assert main.is_allowed_url(url) is False
+async def test_is_allowed_url_blocks_private_ip_literals(url):
+    assert await main.is_allowed_url(url) is False
 
 
 @pytest.mark.parametrize(
@@ -766,36 +766,36 @@ def test_is_allowed_url_blocks_private_ip_literals(url):
         "http://example.com/",
     ],
 )
-def test_is_allowed_url_allows_public_targets(public_dns, url):
-    assert main.is_allowed_url(url) is True
+async def test_is_allowed_url_allows_public_targets(public_dns, url):
+    assert await main.is_allowed_url(url) is True
 
 
-def test_is_allowed_url_blocks_non_http_schemes():
-    assert main.is_allowed_url("ftp://9.9.9.9/") is False
-    assert main.is_allowed_url("file:///etc/passwd") is False
-    assert main.is_allowed_url("ws://9.9.9.9/") is False
+async def test_is_allowed_url_blocks_non_http_schemes():
+    assert await main.is_allowed_url("ftp://9.9.9.9/") is False
+    assert await main.is_allowed_url("file:///etc/passwd") is False
+    assert await main.is_allowed_url("ws://9.9.9.9/") is False
 
 
-def test_is_allowed_url_blocks_private_hostname(monkeypatch):
+async def test_is_allowed_url_blocks_private_hostname(monkeypatch):
     monkeypatch.setattr(
         main.socket,
         "getaddrinfo",
         lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
     )
-    assert main.is_allowed_url("http://example.com/") is False
+    assert await main.is_allowed_url("http://example.com/") is False
 
 
-def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+async def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
     """Hostnames that fail to resolve are rejected instead of allowed through."""
 
     def boom(host, port):
         raise socket.gaierror("Temporary failure in name resolution")
 
     monkeypatch.setattr(main.socket, "getaddrinfo", boom)
-    assert main.is_allowed_url("http://unresolvable.example.invalid/") is False
+    assert await main.is_allowed_url("http://unresolvable.example.invalid/") is False
 
 
-def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
+async def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
     """Re-invoking the guard sees the current resolution (DNS rebinding / TOCTOU)."""
     answers = iter(
         [
@@ -807,8 +807,8 @@ def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
     monkeypatch.setattr(
         main.socket, "getaddrinfo", lambda host, port: next(answers)
     )
-    assert main.is_allowed_url("http://example.com/") is True
-    assert main.is_allowed_url("http://example.com/") is False
+    assert await main.is_allowed_url("http://example.com/") is True
+    assert await main.is_allowed_url("http://example.com/") is False
 
 
 @pytest.mark.asyncio
@@ -1011,7 +1011,7 @@ def test_scraped_data_request_model():
 # ---------------------------------------------------------------------------
 # 4. Environment configuration
 # ---------------------------------------------------------------------------
-def test_missing_llm_api_key_get_llm_raises_500(monkeypatch):
+async def test_missing_llm_api_key_get_llm_raises_500(monkeypatch):
     monkeypatch.setattr(main, "LLM_API_KEY", "")
     with pytest.raises(HTTPException) as exc:
         get_llm()
@@ -1220,36 +1220,36 @@ def _fake_addrinfo(ip: str):
     return (main.socket.AF_INET, main.socket.SOCK_STREAM, 6, "", (ip, 80))
 
 
-def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+async def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
     """Hostnames that fail DNS resolution are rejected (no SSRF bypass)."""
     monkeypatch.setattr(
         main.socket,
         "getaddrinfo",
         lambda *args, **kwargs: (_ for _ in ()).throw(OSError("nodename nor servname provided")),
     )
-    assert main.is_allowed_url("http://unresolvable.invalid.chemvibe/") is False
+    assert await main.is_allowed_url("http://unresolvable.invalid.chemvibe/") is False
 
 
-def test_is_allowed_url_blocks_private_resolved_address(monkeypatch):
+async def test_is_allowed_url_blocks_private_resolved_address(monkeypatch):
     """A hostname resolving to a private/RFC1918 address is blocked."""
     monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("10.0.0.1")])
-    assert main.is_allowed_url("http://attacker.example.com/") is False
+    assert await main.is_allowed_url("http://attacker.example.com/") is False
 
 
-def test_is_allowed_url_blocks_if_any_resolved_address_is_private(monkeypatch):
+async def test_is_allowed_url_blocks_if_any_resolved_address_is_private(monkeypatch):
     """Every resolved address must be public; one private address blocks the URL."""
     monkeypatch.setattr(
         main.socket,
         "getaddrinfo",
         lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34"), _fake_addrinfo("127.0.0.1")],
     )
-    assert main.is_allowed_url("http://rebinding.example.com/") is False
+    assert await main.is_allowed_url("http://rebinding.example.com/") is False
 
 
-def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch):
+async def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch):
     """A hostname whose every resolved address is public is allowed."""
     monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34")])
-    assert main.is_allowed_url("https://example.com/") is True
+    assert await main.is_allowed_url("https://example.com/") is True
 
 
 def test_rate_limiting_allows_then_blocks(monkeypatch):
@@ -1298,54 +1298,54 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
 # ---------------------------------------------------------------------------
 # 6. SSRF / URL allowlist unit tests (is_allowed_url)
 # ---------------------------------------------------------------------------
-def test_is_allowed_url_public_https_allowed():
+async def test_is_allowed_url_public_https_allowed():
     """Public HTTPS/HTTP URLs are allowed."""
-    assert main.is_allowed_url("https://en.wikipedia.org/wiki/Chemistry") is True
-    assert main.is_allowed_url("http://example.com/page") is True
+    assert await main.is_allowed_url("https://en.wikipedia.org/wiki/Chemistry") is True
+    assert await main.is_allowed_url("http://example.com/page") is True
 
 
-def test_is_allowed_url_private_rfc1918_blocked():
+async def test_is_allowed_url_private_rfc1918_blocked():
     """RFC 1918 private IP ranges are blocked (SSRF mitigation)."""
     for url in ("http://10.0.0.1/", "https://172.16.0.1/", "http://192.168.1.1/"):
-        assert main.is_allowed_url(url) is False, url
+        assert await main.is_allowed_url(url) is False, url
 
 
-def test_is_allowed_url_loopback_linklocal_metadata_blocked():
+async def test_is_allowed_url_loopback_linklocal_metadata_blocked():
     """Loopback, link-local and instance-metadata addresses are blocked."""
     for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"):
-        assert main.is_allowed_url(url) is False, url
+        assert await main.is_allowed_url(url) is False, url
 
 
-def test_is_allowed_url_invalid_scheme_blocked():
+async def test_is_allowed_url_invalid_scheme_blocked():
     """Only http/https schemes are allowed."""
-    assert main.is_allowed_url("ftp://example.com/") is False
-    assert main.is_allowed_url("javascript:alert(1)") is False
+    assert await main.is_allowed_url("ftp://example.com/") is False
+    assert await main.is_allowed_url("javascript:alert(1)") is False
 
 
-def test_is_allowed_url_malformed_blocked():
+async def test_is_allowed_url_malformed_blocked():
     """Malformed or empty URLs are rejected."""
-    assert main.is_allowed_url("not-a-url") is False
-    assert main.is_allowed_url("") is False
+    assert await main.is_allowed_url("not-a-url") is False
+    assert await main.is_allowed_url("") is False
 
 
-def test_is_allowed_url_hostname_resolving_to_private_blocked(monkeypatch):
+async def test_is_allowed_url_hostname_resolving_to_private_blocked(monkeypatch):
     """A hostname that resolves to a private IP is blocked."""
 
     def fake_getaddrinfo(host, port):
         return [(None, None, None, None, ("10.0.0.5", 0))]
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    assert main.is_allowed_url("http://internal.example.com/") is False
+    assert await main.is_allowed_url("http://internal.example.com/") is False
 
 
-def test_is_allowed_url_unresolvable_hostname_rejected(monkeypatch):
+async def test_is_allowed_url_unresolvable_hostname_rejected(monkeypatch):
     """Unresolvable names are rejected to prevent bypassing the SSRF guard."""
 
     def fake_getaddrinfo(host, port):
         raise OSError("name or service not known")
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    assert main.is_allowed_url("http://some-public-host.example/") is False
+    assert await main.is_allowed_url("http://some-public-host.example/") is False
 
 
 def test_client_ip_uses_x_forwarded_for():
@@ -1356,7 +1356,7 @@ def test_client_ip_uses_x_forwarded_for():
     assert main._client_ip(request) == "203.0.113.5"
 
 
-def test_client_ip_falls_back_to_client_host():
+async def test_client_ip_falls_back_to_client_host():
     """Without X-Forwarded-For, the direct client host is used."""
     request = MagicMock()
     request.headers.get.return_value = None
@@ -1398,7 +1398,7 @@ def test_constant_time_compare_length_mismatch_false():
     assert main._constant_time_compare("short", "much-longer-key") is False
 
 
-def test_constant_time_compare_empty_true():
+async def test_constant_time_compare_empty_true():
     assert main._constant_time_compare("", "") is True
 
 

@@ -73,7 +73,10 @@ class ChemistrySpider(scrapy.Spider):
             title = response.css("h1::text").get(default="").strip()
 
         # Extract main text content
-        # Try common content selectors
+        # Try common content selectors in order of specificity. Use the FIRST
+        # selector that yields text instead of concatenating all of them: the
+        # general "p::text" already covers the more specific ones, so
+        # concatenating every selector duplicated the same paragraphs up to 6x.
         text_parts = []
         for selector in [
             "article p::text",
@@ -83,7 +86,10 @@ class ChemistrySpider(scrapy.Spider):
             ".mw-parser-output p::text",  # Wikipedia
             "p::text",
         ]:
-            text_parts.extend(response.css(selector).getall())
+            parts = response.css(selector).getall()
+            if parts:
+                text_parts = parts
+                break
 
         # Clean and join text
         text = " ".join(t.strip() for t in text_parts if t.strip())
@@ -96,7 +102,6 @@ class ChemistrySpider(scrapy.Spider):
         item["url"] = response.url
         item["title"] = title
         item["text"] = text
-        item["html"] = response.text
         item["language"] = language
         item["category"] = category
         item["topic"] = topic

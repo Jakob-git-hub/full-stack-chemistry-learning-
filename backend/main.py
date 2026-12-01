@@ -89,6 +89,9 @@ SPIDER_API_KEY = os.getenv("SPIDER_API_KEY", "")
 # ---------------------------------------------------------------------------
 RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "60"))  # requests per window
 RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+# Cap the number of distinct IPs tracked in memory so the dict cannot grow
+# unboundedly under a flood of unique client addresses.
+MAX_TRACKED_IPS = int(os.getenv("MAX_TRACKED_IPS", "10000"))
 _rate_limit_state: dict[str, list[float]] = {}
 
 
@@ -106,6 +109,14 @@ def rate_limit_exceeded(request: Request) -> bool:
     window_start = now - RATE_LIMIT_WINDOW_SECONDS
     ip = _client_ip(request)
     hits = [t for t in _rate_limit_state.get(ip, []) if t > window_start]
+
+    # Evict stale entries (IPs whose hits have all fallen out of the window)
+    # once the tracking cap is reached, so the dict stays bounded.
+    if len(_rate_limit_state) >= MAX_TRACKED_IPS:
+        stale = [k for k, v in _rate_limit_state.items() if not v]
+        for k in stale:
+            del _rate_limit_state[k]
+
     if len(hits) >= RATE_LIMIT_REQUESTS:
         _rate_limit_state[ip] = hits
         return True
@@ -291,7 +302,7 @@ _PRIVATE_NETWORKS = [
 ]
 
 
-def is_allowed_url(url: str) -> bool:
+async def is_allowed_url(url: str) -> bool:
     """Return whether an HTTP(S) URL resolves exclusively to public IPs."""
     try:
         parsed = httpx.URL(url)
@@ -303,12 +314,17 @@ def is_allowed_url(url: str) -> bool:
     try:
         address = ipaddress.ip_address(parsed.host)
     except ValueError:
-        return _hostname_resolves_only_to_public(parsed.host)
+        return await _hostname_resolves_only_to_public_async(parsed.host)
     return not any(address in network for network in _PRIVATE_NETWORKS)
 
 
 def _hostname_resolves_only_to_public(hostname: str) -> bool:
-    """Reject unresolved or mixed/private results and check twice for rebinding."""
+    """Reject unresolved or mixed/private results and check twice for rebinding.
+
+    The underlying :func:`socket.getaddrinfo` call is blocking; callers that run
+    on the event loop should use :func:`_hostname_resolves_only_to_public_async`
+    instead, which offloads DNS to a worker thread via :func:`asyncio.to_thread`.
+    """
     for _ in range(2):
         try:
             infos = socket.getaddrinfo(hostname, None)
@@ -329,6 +345,15 @@ def _hostname_resolves_only_to_public(hostname: str) -> bool:
         ):
             return False
     return True
+
+
+async def _hostname_resolves_only_to_public_async(hostname: str) -> bool:
+    """Async wrapper around :func:`_hostname_resolves_only_to_public`.
+
+    Runs the blocking DNS lookup off the event loop so a slow or unresponsive
+    DNS server cannot block other requests.
+    """
+    return await asyncio.to_thread(_hostname_resolves_only_to_public, hostname)
 
 
 # ---------------------------------------------------------------------------
@@ -504,6 +529,16 @@ def get_databases() -> Databases:
     return Databases(get_appwrite_client())
 
 
+async def run_appwrite(fn, *args, **kwargs):
+    """Run a blocking Appwrite SDK call off the event loop.
+
+    The Appwrite Python SDK is synchronous (blocking HTTP). Offloading each call
+    to a worker thread via :func:`asyncio.to_thread` keeps the FastAPI event
+    loop responsive while the I/O is in flight.
+    """
+    return await asyncio.to_thread(fn, *args, **kwargs)
+
+
 # ---------------------------------------------------------------------------
 # Helper: run async LLM call with a timeout
 # ---------------------------------------------------------------------------
@@ -552,6 +587,32 @@ async def plan_scraping(topic: str) -> list[str]:
     return urls or [f"https://en.wikipedia.org/wiki/{topic.replace(' ', '_')}"]
 
 
+async def _fetch_one_zyte(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
+    """Fetch a single URL through Zyte, returning a result dict."""
+    if not await is_allowed_url(url):
+        logger.warning("SSRF: blocked disallowed URL %s", url)
+        return {
+            "url": url,
+            "status": "error",
+            "error": "URL nicht erlaubt (private oder reservierte Adresse)",
+        }
+    try:
+        response = await client.post(
+            ZYTE_API_URL,
+            auth=(ZYTE_API_KEY, ""),
+            json={"url": url},
+        )
+        if response.status_code == 200:
+            return {"url": url, "status": "success", "data": response.json()}
+        return {
+            "url": url,
+            "status": "error",
+            "error": f"Zyte returned {response.status_code}: {response.text}",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"url": url, "status": "error", "error": str(exc)}
+
+
 async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
     if not ZYTE_API_KEY:
         raise HTTPException(
@@ -559,40 +620,13 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
             detail="ZYTE_API_KEY ist nicht konfiguriert",
         )
 
-    results: list[dict[str, Any]] = []
+    # URLs werden parallel abgerufen (war bisher sequenziell in einer for-Schleife).
+    # asyncio.gather bewahrt die Reihenfolge der URLs; ein httpx.AsyncClient wird
+    # wiederverwendet, sodass TCP-Verbindungen pooled werden.
     async with httpx.AsyncClient(timeout=60.0) as client:
-        for url in urls:
-            if not is_allowed_url(url):
-                logger.warning("SSRF: blocked disallowed URL %s", url)
-                results.append(
-                    {
-                        "url": url,
-                        "status": "error",
-                        "error": "URL nicht erlaubt (private oder reservierte Adresse)",
-                    }
-                )
-                continue
-            try:
-                response = await client.post(
-                    ZYTE_API_URL,
-                    auth=(ZYTE_API_KEY, ""),
-                    json={"url": url},
-                )
-                if response.status_code == 200:
-                    results.append(
-                        {"url": url, "status": "success", "data": response.json()}
-                    )
-                else:
-                    results.append(
-                        {
-                            "url": url,
-                            "status": "error",
-                            "error": f"Zyte returned {response.status_code}: {response.text}",
-                        }
-                    )
-            except Exception as exc:  # noqa: BLE001
-                results.append({"url": url, "status": "error", "error": str(exc)})
-    return results
+        return await asyncio.gather(
+            *[_fetch_one_zyte(client, url) for url in urls]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -819,8 +853,9 @@ async def generate_agent_lesson(
             topic, raw_data, request.difficulty, request.lesson_type
         )
 
-        # Schritt 4: In Appwrite als Draft speichern
-        doc_id = save_lesson_to_appwrite(lesson, topic)
+        # Schritt 4: In Appwrite als Draft speichern (blockierender SDK-Call
+        # wird über einen Worker-Thread ausgeführt, um das Event-Loop nicht zu blockieren)
+        doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
 
         return LessonResponse(
             id=doc_id,
@@ -864,7 +899,8 @@ async def complete_lesson(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
     try:
-        result = databases.list_documents(
+        result = await run_appwrite(
+            databases.list_documents,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_PROFILES_COLLECTION_ID,
             queries=[AppwriteQuery.equal("user_id", user_id)],
@@ -924,7 +960,8 @@ async def complete_lesson(
                 else 1
             )
 
-        databases.update_document(
+        await run_appwrite(
+            databases.update_document,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_PROFILES_COLLECTION_ID,
             document_id=profile["$id"],
@@ -970,7 +1007,8 @@ async def list_lessons(
         queries.append(AppwriteQuery.equal("status", status_filter))
 
     try:
-        result = databases.list_documents(
+        result = await run_appwrite(
+            databases.list_documents,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             queries=queries,
@@ -1015,7 +1053,8 @@ async def get_lesson(
     databases = get_databases()
 
     try:
-        doc = databases.get_document(
+        doc = await run_appwrite(
+            databases.get_document,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
@@ -1041,14 +1080,16 @@ async def publish_lesson(
     databases = get_databases()
 
     try:
-        document = databases.get_document(
+        document = await run_appwrite(
+            databases.get_document,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
         )
         challenge = Challenge(**document["challenge"]) if isinstance(document["challenge"], dict) else Challenge.model_validate_json(document["challenge"])
         validate_challenge(challenge)
-        doc = databases.update_document(
+        doc = await run_appwrite(
+            databases.update_document,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
@@ -1088,7 +1129,8 @@ async def delete_lesson(
 
     databases = get_databases()
     try:
-        databases.delete_document(
+        await run_appwrite(
+            databases.delete_document,
             database_id=APPWRITE_DATABASE_ID,
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
@@ -1174,8 +1216,9 @@ async def ingest_scraped_data(
         # Structure the scraped data into a lesson via LangChain LLM
         lesson = await structure_lesson(topic, raw_data, "medium")
 
-        # Save the lesson as a draft in Appwrite
-        doc_id = save_lesson_to_appwrite(lesson, topic)
+        # Save the lesson as a draft in Appwrite (blockierender SDK-Call über
+        # Worker-Thread, um das Event-Loop nicht zu blockieren)
+        doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
 
         return {
             "status": "ok",
