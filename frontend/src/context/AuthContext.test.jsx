@@ -196,4 +196,34 @@ describe("AuthContext (Demo-Modus, Appwrite nicht konfiguriert)", () => {
     expect(screen.getByTestId("user").textContent).toBe("none");
     expect(mockAccountGet).not.toHaveBeenCalled();
   });
+
+  it("login wirft einen klaren Fehler im Demo-Modus", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-login"));
+    await waitFor(() => {
+      expect(screen.getByTestId("error").textContent).toContain(
+        "Appwrite ist nicht konfiguriert"
+      );
+    });
+    expect(mockAccountCreateEmailSession).not.toHaveBeenCalled();
+  });
+
+  it("register wirft einen klaren Fehler im Demo-Modus", async () => {
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-register"));
+    await waitFor(() => {
+      expect(screen.getByTestId("error").textContent).toContain(
+        "Appwrite ist nicht konfiguriert"
+      );
+    });
+    expect(mockAccountCreate).not.toHaveBeenCalled();
+  });
 });

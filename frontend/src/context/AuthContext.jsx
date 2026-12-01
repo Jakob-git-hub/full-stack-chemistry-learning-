@@ -53,6 +53,13 @@ export function AuthProvider({ children }) {
   // -------------------------------------------------------------------------
   const register = async (email, password, name) => {
     setError(null);
+    if (!isAppwriteConfigured || !account) {
+      const err = new Error(
+        "Appwrite ist nicht konfiguriert. Registrierung ist im Demo-Modus nicht verfügbar."
+      );
+      setError(err.message);
+      throw err;
+    }
     try {
       const newUser = await account.create(ID.unique(), email, password, name);
       // Automatisch einloggen nach Registrierung
@@ -84,6 +91,13 @@ export function AuthProvider({ children }) {
   // -------------------------------------------------------------------------
   const login = async (email, password) => {
     setError(null);
+    if (!isAppwriteConfigured || !account) {
+      const err = new Error(
+        "Appwrite ist nicht konfiguriert. Login ist im Demo-Modus nicht verfügbar."
+      );
+      setError(err.message);
+      throw err;
+    }
     try {
       await account.createEmailPasswordSession({ email, password });
       const currentUser = await account.get();
