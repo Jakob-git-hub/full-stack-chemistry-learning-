@@ -1142,14 +1142,17 @@ def test_generate_lesson_rejects_invalid_appwrite_session():
 
 
 def test_generate_lesson_requires_admin_user_configuration(monkeypatch):
-    """Generation is unavailable when no Appwrite admins are configured."""
+    """No env allowlist and a non-admin profile is forbidden (not 503)."""
     monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
-    response = client.post(
-        "/generate-agent-lesson",
-        json={"topic": "Foo"},
-        headers=APPWRITE_ADMIN_HEADERS,
-    )
-    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    # Skip the profile lookup so the test stays deterministic (no network call).
+    monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
+    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 def test_admin_access_endpoint_confirms_admin_user():
@@ -1181,6 +1184,19 @@ def test_admin_access_rejects_profile_not_admin(monkeypatch):
             ]
             response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_admin_access_authorizes_profile_is_admin_without_allowlist(monkeypatch):
+    """Profile is_admin=true authorizes even when ADMIN_USER_IDS is empty."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
+    with patch("main.Account.get", return_value={"$id": "profile-admin"}):
+        with patch("main.Databases") as mock_databases:
+            mock_databases.return_value.list_documents.return_value.documents = [
+                {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
+            ]
+            response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"authorized": True}
 
 
 def test_list_lessons_requires_admin_api_key():
