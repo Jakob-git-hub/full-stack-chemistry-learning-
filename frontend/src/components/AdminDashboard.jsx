@@ -226,7 +226,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   </div>
                 </div>
                 <div>
-                  <label className="text-sm font-medium text-gray-500">Ziel-Bindungen</label>
+                  <label className="text-sm font-medium text-gray-500">Ziel-Bindungseinheiten</label>
                   <p className="text-gray-800 mt-1">{challenge.target_bonds || "—"}</p>
                 </div>
                 <div>
