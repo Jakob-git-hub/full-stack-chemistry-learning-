@@ -1,6 +1,6 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { Account, ID } from "appwrite";
-import { client, databases, APPWRITE_CONFIG } from "../services/appwrite";
+import { client, databases, APPWRITE_CONFIG, tracking } from "../services/appwrite";
 import { createProfileDocument } from "../services/profileData";
 
 // ---------------------------------------------------------------------------
@@ -16,7 +16,10 @@ export function AuthProvider({ children }) {
   // Prüfe ob Appwrite konfiguriert ist (Project ID gesetzt)
   const isAppwriteConfigured = client.config.project && client.config.project !== "";
 
-  const account = isAppwriteConfigured ? new Account(client) : null;
+  const account = useMemo(
+    () => (isAppwriteConfigured ? new Account(client) : null),
+    [isAppwriteConfigured]
+  );
 
   // -------------------------------------------------------------------------
   // Aktuellen User prüfen (Session)
@@ -66,7 +69,9 @@ export function AuthProvider({ children }) {
       } catch (profileErr) {
         console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);
       }
-      
+
+      tracking?.track("signup_completed", { props: { method: "email" } });
+
       return newUser;
     } catch (err) {
       setError(err.message || "Registrierung fehlgeschlagen");

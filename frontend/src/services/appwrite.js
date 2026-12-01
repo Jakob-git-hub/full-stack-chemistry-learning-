@@ -1,4 +1,4 @@
-import { Client, Databases, ID, Query } from "appwrite";
+import { Analytics, Client, Databases, ID, Query, Tracking } from "appwrite";
 
 // ---------------------------------------------------------------------------
 // Appwrite Web SDK Konfiguration
@@ -16,6 +16,17 @@ client.setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT);
 client.setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
 
 const databases = new Databases(client);
+
+const analyticsTrackingId = import.meta.env.VITE_APPWRITE_ANALYTICS_TRACKING_ID;
+export const tracking =
+  client.config?.endpoint && client.config.project && analyticsTrackingId
+    ? new Tracking(new Analytics(client), analyticsTrackingId)
+    : null;
+
+if (tracking) {
+  tracking.start();
+  tracking.enableAutoDownloadTracking();
+}
 
 /**
  * Testet die Appwrite-Verbindung.

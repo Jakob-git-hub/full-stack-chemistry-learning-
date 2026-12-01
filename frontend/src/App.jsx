@@ -3,7 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import UserMenu from "./components/UserMenu";
 import LoadingScreen from "./components/LoadingScreen";
-import { fetchPublishedLessons } from "./services/appwrite";
+import { fetchPublishedLessons, tracking } from "./services/appwrite";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
 const LessonResult = lazy(() => import("./components/LessonResult"));
@@ -152,8 +152,17 @@ function InnerAppContent() {
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [lessonAttempt, setLessonAttempt] = useState(0);
 
   const adminKeyRef = useRef({ ctrl: false, shift: false, a: false });
+  const previousViewRef = useRef(view);
+
+  useEffect(() => {
+    if (previousViewRef.current !== view) {
+      tracking?.pageview(`${window.location.origin}${window.location.pathname}#${view}`);
+      previousViewRef.current = view;
+    }
+  }, [view]);
 
   // -------------------------------------------------------------------------
   // Admin Dashboard mit Tastenkombination öffnen (Ctrl+Shift+A)
@@ -288,8 +297,12 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   const selectLesson = (lesson) => {
     setActiveLesson(lesson);
+    setLessonAttempt((attempt) => attempt + 1);
     setView("lesson-in-progress");
     setLessonResult(null);
+    tracking?.track("lesson_started", {
+      props: { lessonId: lesson.id, category: lesson.category },
+    });
   };
 
   // -------------------------------------------------------------------------
@@ -341,6 +354,16 @@ function InnerAppContent() {
         setLessonError("Die Lektion konnte nicht abgeschlossen werden. Bitte versuche es erneut.");
         return; // Nicht in Ergebnis-Ansicht wechseln, UI bleibt konsistent
       }
+    }
+    if (activeLesson) {
+      tracking?.track("lesson_completed", {
+        props: {
+          lessonId: activeLesson.id,
+          category: activeLesson.category,
+          xpReward,
+          score: result?.lessonEntry?.score ?? 100,
+        },
+      });
     }
     setLessonResult({
       xpReward,
@@ -662,7 +685,7 @@ function InnerAppContent() {
         {renderHeader()}
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
-            key={activeLesson.id}
+            key={`${activeLesson.id}-${lessonAttempt}`}
             lesson={activeLesson}
             onComplete={handleChallengeComplete}
             onPause={() => {}}
