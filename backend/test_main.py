@@ -1150,6 +1150,31 @@ def test_admin_access_endpoint_confirms_admin_user():
     assert response.json() == {"authorized": True}
 
 
+def test_admin_access_authorizes_profile_is_admin(monkeypatch):
+    """A profile with is_admin=true is authorized even if not in the env allowlist."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
+    with patch("main.Account.get", return_value={"$id": "profile-admin"}):
+        with patch("main.Databases") as mock_databases:
+            mock_databases.return_value.list_documents.return_value.documents = [
+                {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
+            ]
+            response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"authorized": True}
+
+
+def test_admin_access_rejects_profile_not_admin(monkeypatch):
+    """A profile without is_admin=true is forbidden when not in the env allowlist."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
+    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+        with patch("main.Databases") as mock_databases:
+            mock_databases.return_value.list_documents.return_value.documents = [
+                {"$id": "prof-1", "user_id": "regular-user", "is_admin": False}
+            ]
+            response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
 def test_list_lessons_requires_admin_api_key():
     """GET /lessons returns 401 when ADMIN_API_KEY header missing."""
     response = client.get("/lessons")
