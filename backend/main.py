@@ -192,12 +192,9 @@ async def require_admin_mutation(
 def require_appwrite_admin(
     x_appwrite_jwt: str | None = Header(None),
 ) -> None:
-    """Verify an Appwrite session and require its user ID in the admin allowlist."""
-    if not APPWRITE_ADMIN_USER_IDS:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin Appwrite users are not configured",
-        )
+    """Verify an Appwrite session and authorize via the env allowlist or the
+    user's profile is_admin flag. Profile-based admin works without configuring
+    ADMIN_USER_IDS."""
     if not x_appwrite_jwt:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
