@@ -207,21 +207,43 @@ def is_allowed_url(url: str) -> bool:
         addr = ipaddress.ip_address(host)
     except ValueError:
         # Hostname: resolve via the system resolver and check each result.
-        # If the hostname cannot be resolved at all, allow it (the LLM may
-        # return valid public hostnames; Zyte will fail on unreachable ones).
+        # Unresolvable hostnames are rejected: allowing them would let an
+        # attacker bypass the SSRF filter once DNS resolves (or rebinds) later.
+        # Every address returned by the resolver must be public, and the
+        # resolution is repeated immediately to mitigate TOCTOU / DNS rebinding
+        # between the check and the actual connection.
+        return _hostname_resolves_only_to_public(host)
+    return not any(addr in net for net in _PRIVATE_NETWORKS)
+
+
+def _hostname_resolves_only_to_public(hostname: str) -> bool:
+    """Return True only if the hostname resolves and every address is public.
+
+    An unresolvable hostname (or one without any usable address) is rejected
+    rather than allowed, so it cannot be used to bypass the SSRF filter. The
+    resolver is invoked twice in quick succession: a hostname that is rebinded
+    to a private/reserved address right after the first check is still blocked
+    (TOCTOU / DNS rebinding mitigation).
+    """
+    for _ in range(2):
         try:
-            infos = socket.getaddrinfo(host, None)
-        except Exception:
-            return True
+            infos = socket.getaddrinfo(hostname, None)
+        except OSError:
+            return False
+        if not infos:
+            return False
+        saw_address = False
         for info in infos:
             try:
                 addr = ipaddress.ip_address(info[4][0])
             except (ValueError, IndexError):
                 continue
+            saw_address = True
             if any(addr in net for net in _PRIVATE_NETWORKS):
                 return False
-        return True
-    return not any(addr in net for net in _PRIVATE_NETWORKS)
+        if not saw_address:
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
