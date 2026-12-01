@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
+import { client, databases } from "./services/appwrite";
 
 // ---------------------------------------------------------------------------
 // Test-Helfer: Komponente, die den Context konsumiert
@@ -19,6 +20,15 @@ function ContextConsumer() {
       <button data-testid="lose-heart" onClick={ctx.loseHeart}>
         ❤️ verlieren
       </button>
+      <button data-testid="regenerate-hearts" onClick={ctx.regenerateHearts}>
+        Herzen regenerieren
+      </button>
+      <button
+        data-testid="complete-lesson"
+        onClick={() => ctx.completeLesson("lesson-1", 30, 100, 3)}
+      >
+        Lektion abschließen
+      </button>
       <button data-testid="achievements" onClick={() => {}}>
         Erfolge
       </button>
@@ -30,12 +40,24 @@ function Wrapper({ children, user = { $id: "user-1", name: "Test", email: "t@tes
   return (
     <UserProfileProvider user={user}>
       {children}
+      <ProfileStatus />
     </UserProfileProvider>
   );
 }
 
+function ProfileStatus() {
+  const { loading } = useUserProfile();
+  return <span data-testid="profile-ready">{loading ? "loading" : "ready"}</span>;
+}
+
+async function waitForProfileLoad() {
+  await waitFor(() => {
+    expect(screen.getByTestId("profile-ready")).toHaveTextContent("ready");
+  });
+}
+
 // Appwrite nicht konfiguriert -> Demo-Modus (localStorage)
-vi.mock("../services/appwrite", () => ({
+vi.mock("./services/appwrite", () => ({
   client: { config: { project: "" } },
   databases: {
     listDocuments: vi.fn(),
@@ -59,12 +81,15 @@ describe("UserProfileContext (Demo-Modus)", () => {
     localStorage.removeItem("chemvibe_demo_profile");
   });
 
-  it("initialisiert ein Demo-Profil mit Standardwerten", () => {
+  it("initialisiert ein Demo-Profil mit Standardwerten", async () => {
     render(
       <Wrapper>
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
+    expect(client.config.project).toBe("");
+    expect(databases.listDocuments).not.toHaveBeenCalled();
     expect(screen.getByTestId("xp").textContent).toBe("0");
     expect(screen.getByTestId("streak").textContent).toBe("0");
     expect(screen.getByTestId("hearts").textContent).toBe("3");
@@ -77,6 +102,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
     fireEvent.click(screen.getByTestId("add-xp"));
     // addXp ist async; kurz warten
     await new Promise((r) => setTimeout(r, 0));
@@ -90,6 +116,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
     // Zwei Mal 50 XP = 100 -> Level 2
     fireEvent.click(screen.getByTestId("add-xp"));
     fireEvent.click(screen.getByTestId("add-xp"));
@@ -104,11 +131,84 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
     fireEvent.click(screen.getByTestId("lose-heart"));
     fireEvent.click(screen.getByTestId("lose-heart"));
     fireEvent.click(screen.getByTestId("lose-heart"));
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByTestId("hearts").textContent).toBe("0");
+  });
+
+  it("startet die Herzregeneration beim Verlust des ersten Herzens", async () => {
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.hearts).toBe(2);
+      expect(profile.lastHeartRegen).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("regenerate-hearts"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.hearts).toBe(2);
+    });
+  });
+
+  it("regenerates one heart per elapsed interval and keeps the remaining time", async () => {
+    const lastHeartRegen = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+    localStorage.setItem(
+      "chemvibe_demo_profile",
+      JSON.stringify({ hearts: 1, lastHeartRegen })
+    );
+
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("regenerate-hearts"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.hearts).toBe(2);
+      expect(profile.lastHeartRegen).toBe(
+        new Date(Date.parse(lastHeartRegen) + 30 * 60 * 1000).toISOString()
+      );
+    });
+  });
+
+  it("resets a streak after a missed day", async () => {
+    const missedDate = new Date();
+    missedDate.setUTCDate(missedDate.getUTCDate() - 3);
+    localStorage.setItem(
+      "chemvibe_demo_profile",
+      JSON.stringify({
+        streak: 5,
+        lastLessonDate: missedDate.toISOString().slice(0, 10),
+      })
+    );
+
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("complete-lesson"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.streak).toBe(1);
+      expect(profile.lastLessonDate).toBe(new Date().toISOString().slice(0, 10));
+    });
   });
 
   it("persistiert das Demo-Profil in localStorage", async () => {
@@ -117,6 +217,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
     fireEvent.click(screen.getByTestId("add-xp"));
     await new Promise((r) => setTimeout(r, 0));
     const stored = localStorage.getItem("chemvibe_demo_profile");
@@ -125,7 +226,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
     expect(parsed.xp).toBe(50);
   });
 
-  it("lädt ein bestehendes Demo-Profil aus localStorage", () => {
+  it("lädt ein bestehendes Demo-Profil aus localStorage", async () => {
     localStorage.setItem(
       "chemvibe_demo_profile",
       JSON.stringify({ xp: 250, streak: 5, hearts: 2, level: 3 })
@@ -135,13 +236,14 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <ContextConsumer />
       </Wrapper>
     );
+    await waitForProfileLoad();
     expect(screen.getByTestId("xp").textContent).toBe("250");
     expect(screen.getByTestId("streak").textContent).toBe("5");
     expect(screen.getByTestId("hearts").textContent).toBe("2");
     expect(screen.getByTestId("level").textContent).toBe("3");
   });
 
-  it("berechnet Erfolge mit Fortschritt", () => {
+  it("berechnet Erfolge mit Fortschritt", async () => {
     const TestAchievements = () => {
       const { getAchievements, profile } = useUserProfile();
       if (!profile) return null;
@@ -161,10 +263,11 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <TestAchievements />
       </Wrapper>
     );
+    await waitForProfileLoad();
     expect(screen.getByTestId("ach-first-molecule").textContent).toContain("Erstes Molekül:0/1");
   });
 
-  it("getDailyGoalProgress gibt Fortschritt zurück", () => {
+  it("getDailyGoalProgress gibt Fortschritt zurück", async () => {
     const TestDaily = () => {
       const { getDailyGoalProgress } = useUserProfile();
       const d = getDailyGoalProgress();
@@ -181,6 +284,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
         <TestDaily />
       </Wrapper>
     );
+    await waitForProfileLoad();
     expect(screen.getByTestId("daily-target").textContent).toBe("50");
   });
 });
