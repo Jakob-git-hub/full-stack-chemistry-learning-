@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from appwrite.exception import AppwriteException
 from appwrite.query import Query as AppwriteQuery
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -44,6 +45,7 @@ os.environ.setdefault("APPWRITE_PROJECT_ID", "test-project")
 os.environ.setdefault("APPWRITE_API_KEY", "test-key")
 os.environ.setdefault("APPWRITE_DATABASE_ID", "chemvibe")
 os.environ.setdefault("APPWRITE_COLLECTION_ID", "lessons")
+os.environ.setdefault("ADMIN_USER_IDS", "test-admin-user")
 os.environ.setdefault("ZYTE_API_KEY", "test-zyte-key")
 os.environ.setdefault("LLM_API_KEY", "test-llm-key")
 os.environ.setdefault("LLM_MODEL", "gpt-4o-mini")
@@ -52,6 +54,7 @@ os.environ.setdefault("SPIDER_API_KEY", "test-spider-key")
 
 # Headers for protected endpoints (ADMIN_API_KEY / SPIDER_API_KEY are set above).
 ADMIN_HEADERS = {"X-Admin-API-Key": "test-admin-key"}
+APPWRITE_ADMIN_HEADERS = {"X-Appwrite-JWT": "test-appwrite-jwt"}
 SPIDER_HEADERS = {"X-Spider-API-Key": "test-spider-key"}
 
 import main  # noqa: E402
@@ -118,7 +121,7 @@ URLS_JSON_STR = json.dumps(["https://en.wikipedia.org/wiki/Test", "https://examp
 
 @pytest.fixture
 def mock_llm():
-    """Factory returning a mock ChatOpenAI whose chain ``invoke`` returns canned content.
+    """Factory returning a mock ChatOpenAI whose chain ``ainvoke`` returns canned content.
 
     Usage::
 
@@ -130,9 +133,12 @@ def mock_llm():
         llm = MagicMock()
         chain = MagicMock()
         if isinstance(contents, (list, tuple)):
-            chain.invoke.side_effect = list(contents)
+            responses = list(contents)
+            chain.invoke.side_effect = responses
+            chain.ainvoke = AsyncMock(side_effect=responses.copy())
         else:
             chain.invoke.return_value = contents
+            chain.ainvoke = AsyncMock(return_value=contents)
         # ``llm | StrOutputParser()`` returns ``chain``
         llm.__or__.return_value = chain
         return llm
@@ -173,6 +179,14 @@ def appwrite_db():
         yield db
 
 
+@pytest.fixture(autouse=True)
+def mock_appwrite_session(monkeypatch):
+    """Treat the test JWT as an authenticated allowlisted Appwrite user."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"test-admin-user"})
+    with patch("main.Account.get", return_value={"$id": "test-admin-user"}):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # 1. API endpoint integration tests
 # ---------------------------------------------------------------------------
@@ -202,7 +216,7 @@ def test_generate_agent_lesson_happy_path(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Nukleophile Substitution", "difficulty": "medium"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -231,7 +245,7 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Säure-Base-Reaktion"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -241,14 +255,14 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
 def test_generate_agent_lesson_missing_topic_field():
     """Topic is required -> 422 validation error."""
     response = client.post(
-        "/generate-agent-lesson", json={}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
 def test_generate_agent_lesson_empty_topic():
     response = client.post(
-        "/generate-agent-lesson", json={"topic": ""}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={"topic": ""}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -256,7 +270,7 @@ def test_generate_agent_lesson_empty_topic():
 def test_generate_agent_lesson_whitespace_only_topic():
     """Whitespace-only topic is rejected after ``.strip()``."""
     response = client.post(
-        "/generate-agent-lesson", json={"topic": "   \t  "}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={"topic": "   \t  "}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -264,10 +278,12 @@ def test_generate_agent_lesson_whitespace_only_topic():
 def test_generate_agent_llm_failure_returns_502(appwrite_db):
     """LangChain LLM failure during planning -> 502 Bad Gateway."""
     llm = MagicMock()
-    llm.__or__.side_effect = Exception("LLM connection refused")
+    chain = MagicMock()
+    chain.ainvoke = AsyncMock(side_effect=Exception("LLM connection refused"))
+    llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_502_BAD_GATEWAY
 
@@ -279,10 +295,11 @@ def test_generate_agent_zyte_missing_key_returns_500(monkeypatch, appwrite_db):
     llm = MagicMock()
     chain = MagicMock()
     chain.invoke.return_value = URLS_JSON_STR
+    chain.ainvoke = AsyncMock(return_value=URLS_JSON_STR)
     llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -295,7 +312,7 @@ def test_generate_agent_appwrite_failure_returns_500(mock_llm, zyte_mock, appwri
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -538,7 +555,9 @@ async def test_plan_scraping_no_urls_uses_wikipedia_fallback(mock_llm):
 @pytest.mark.asyncio
 async def test_plan_scraping_llm_failure_raises_502():
     llm = MagicMock()
-    llm.__or__.side_effect = Exception("LLM connection refused")
+    llm.__or__.return_value.ainvoke = AsyncMock(
+        side_effect=Exception("LLM connection refused")
+    )
     with patch("main.get_llm", return_value=llm):
         with pytest.raises(HTTPException) as exc:
             await plan_scraping("Foo")
@@ -881,7 +900,7 @@ def test_very_long_topic(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "A" * 5000},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -898,7 +917,7 @@ def test_special_characters_in_topic(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": topic},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -922,7 +941,7 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
             return client.post(
                 "/generate-agent-lesson",
                 json={"topic": f"Topic {index}"},
-                headers=ADMIN_HEADERS,
+                headers=APPWRITE_ADMIN_HEADERS,
             )
 
         with ThreadPoolExecutor(max_workers=5) as pool:
@@ -938,22 +957,51 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
 # ---------------------------------------------------------------------------
 
 
-def test_generate_lesson_requires_admin_api_key():
-    """POST /generate-agent-lesson returns 401 when ADMIN_API_KEY header missing."""
+def test_generate_lesson_requires_appwrite_session():
+    """POST /generate-agent-lesson returns 401 when the Appwrite JWT is missing."""
     response = client.post(
         "/generate-agent-lesson", json={"topic": "Foo"}
     )
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_generate_lesson_rejects_wrong_admin_api_key():
-    """POST /generate-agent-lesson returns 401 when ADMIN_API_KEY header is wrong."""
+def test_generate_lesson_rejects_non_admin_appwrite_user():
+    """A valid session is forbidden when its account ID is not allowlisted."""
+    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_generate_lesson_rejects_invalid_appwrite_session():
+    """Invalid or expired Appwrite JWTs are rejected."""
+    with patch("main.Account.get", side_effect=AppwriteException("invalid jwt")):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_generate_lesson_requires_admin_user_configuration(monkeypatch):
+    """Generation is unavailable when no Appwrite admins are configured."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
     response = client.post(
         "/generate-agent-lesson",
         json={"topic": "Foo"},
-        headers={"X-Admin-API-Key": "wrong-key"},
+        headers=APPWRITE_ADMIN_HEADERS,
     )
-    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+def test_admin_access_endpoint_confirms_admin_user():
+    response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"authorized": True}
 
 
 def test_list_lessons_requires_admin_api_key():
@@ -1091,7 +1139,7 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
