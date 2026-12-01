@@ -145,8 +145,11 @@ function InnerAppContent() {
   const [activeLesson, setActiveLesson] = useState(null);
   const [view, setView] = useState("skilltree"); // 'skilltree' | 'lesson-in-progress' | 'lesson-result' | 'profile' | 'auth'
   const [showAdmin, setShowAdmin] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
   const [adminMode, setAdminMode] = useState("login"); // 'login' | 'dashboard'
+  // Admin-Status: Profile mit isAdmin === true betreten den Admin-Bereich direkt
+  // (ohne Login); AdminLogin ergänzt eine session-basierte Admin-Berechtigung.
+  const isAdmin = (profile?.isAdmin ?? false) || sessionIsAdmin;
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
   const [lessonError, setLessonError] = useState(null);
@@ -819,7 +822,7 @@ function InnerAppContent() {
           <AdminDashboard
             onClose={() => {
               setShowAdmin(false);
-              setIsAdmin(false);
+              setSessionIsAdmin(false);
               setAdminMode("login");
             }}
             onPublish={loadLessons}
@@ -831,7 +834,7 @@ function InnerAppContent() {
       <Suspense fallback={<LoadingScreen message="Lade Admin-Login..." />}>
         <AdminLogin
           onSuccess={() => {
-            setIsAdmin(true);
+            setSessionIsAdmin(true);
             setAdminMode("dashboard");
           }}
           onBack={() => setShowAdmin(false)}

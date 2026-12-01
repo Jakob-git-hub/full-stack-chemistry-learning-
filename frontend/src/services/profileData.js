@@ -9,6 +9,7 @@ export function createDefaultProfile(demoMode) {
     completedLessons: [],
     streakFreeze: 0,
     dailyGoal: 50,
+    isAdmin: false,
     settings: {
       sound: true,
       notifications: true,
@@ -29,6 +30,7 @@ export function createProfileDocument(userId, demoMode = false) {
     completed_lessons: profile.completedLessons,
     streak_freeze: profile.streakFreeze,
     daily_goal: profile.dailyGoal,
+    is_admin: profile.isAdmin,
     settings: profile.settings,
   };
 }
@@ -57,6 +59,7 @@ export function mapProfileDocument(doc, defaults) {
     completedLessons,
     streakFreeze: doc.streak_freeze || defaults.streakFreeze,
     dailyGoal: doc.daily_goal || defaults.dailyGoal,
+    isAdmin: doc.is_admin ?? defaults.isAdmin,
     settings: doc.settings || defaults.settings,
   };
 }
