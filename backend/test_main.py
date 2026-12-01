@@ -731,6 +731,7 @@ def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
     answers = iter(
         [
             _PUBLIC_ADDR_INFO,
+            _PUBLIC_ADDR_INFO,
             [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
         ]
     )
@@ -788,8 +789,9 @@ async def test_structure_lesson_invalid_json_raises_500(mock_llm):
 async def test_structure_lesson_missing_fields_raises_validation_error(mock_llm):
     llm = mock_llm(json.dumps({"title": "Only title"}))
     with patch("main.get_llm", return_value=llm):
-        with pytest.raises(ValidationError):
+        with pytest.raises(HTTPException) as exc:
             await structure_lesson("Foo", [], "medium")
+    assert exc.value.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
 @pytest.mark.asyncio
@@ -1227,14 +1229,14 @@ def test_is_allowed_url_hostname_resolving_to_private_blocked(monkeypatch):
     assert main.is_allowed_url("http://internal.example.com/") is False
 
 
-def test_is_allowed_url_unresolvable_hostname_allowed(monkeypatch):
-    """An unresolvable hostname is allowed (LLM may return valid public names)."""
+def test_is_allowed_url_unresolvable_hostname_rejected(monkeypatch):
+    """Unresolvable names are rejected to prevent bypassing the SSRF guard."""
 
     def fake_getaddrinfo(host, port):
         raise OSError("name or service not known")
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    assert main.is_allowed_url("http://some-public-host.example/") is True
+    assert main.is_allowed_url("http://some-public-host.example/") is False
 
 
 def test_client_ip_uses_x_forwarded_for():
