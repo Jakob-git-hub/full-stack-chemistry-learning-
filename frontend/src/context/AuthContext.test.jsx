@@ -3,20 +3,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { client, tracking } from "../services/appwrite";
 
-const {
-  mockCreateDocument,
-  mockAccountCreate,
-  mockAccountCreateEmailSession,
-  mockAccountGet,
-  mockAccountDeleteSession,
-} = vi.hoisted(() => ({
-  mockCreateDocument: vi.fn(),
-  mockAccountCreate: vi.fn(),
-  mockAccountCreateEmailSession: vi.fn(),
-  mockAccountGet: vi.fn(),
-  mockAccountDeleteSession: vi.fn(),
-}));
-
 // ---------------------------------------------------------------------------
 // Test-Helfer: konsumiert den AuthContext und gibt die Auth-Funktionen frei
 // ---------------------------------------------------------------------------
@@ -54,14 +40,14 @@ function Wrapper({ children }) {
 const {
   mockCreateDocument,
   mockAccountCreate,
-  mockAccountCreateEmailSession,
+  mockAccountCreateEmailPasswordSession,
   mockAccountGet,
   mockAccountDeleteSession,
   mockTracking,
 } = vi.hoisted(() => ({
   mockCreateDocument: vi.fn(),
   mockAccountCreate: vi.fn(),
-  mockAccountCreateEmailSession: vi.fn(),
+  mockAccountCreateEmailPasswordSession: vi.fn(),
   mockAccountGet: vi.fn(),
   mockAccountDeleteSession: vi.fn(),
   mockTracking: { track: vi.fn() },
@@ -70,7 +56,7 @@ const {
 vi.mock("appwrite", () => ({
   Account: vi.fn(() => ({
     create: mockAccountCreate,
-    createEmailSession: mockAccountCreateEmailSession,
+    createEmailPasswordSession: mockAccountCreateEmailPasswordSession,
     get: mockAccountGet,
     deleteSession: mockAccountDeleteSession,
     createRecovery: vi.fn(),
@@ -98,7 +84,7 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     client.config.project = "test-project";
     mockCreateDocument.mockResolvedValue({ $id: "profile-1" });
     mockAccountCreate.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
-    mockAccountCreateEmailSession.mockResolvedValue({});
+    mockAccountCreateEmailPasswordSession.mockResolvedValue({});
     mockAccountGet.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
     mockAccountDeleteSession.mockResolvedValue({});
   });
@@ -119,7 +105,10 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
       expect(screen.getByTestId("user").textContent).toBe("Alice");
     });
     expect(mockAccountCreate).toHaveBeenCalledWith("id-unique", "a@b.de", "pw", "A");
-    expect(mockAccountCreateEmailSession).toHaveBeenCalledWith("a@b.de", "pw");
+    expect(mockAccountCreateEmailPasswordSession).toHaveBeenCalledWith({
+      email: "a@b.de",
+      password: "pw",
+    });
     expect(mockCreateDocument).toHaveBeenCalled();
     expect(tracking.track).toHaveBeenCalledWith("signup_completed", {
       props: { method: "email" },
