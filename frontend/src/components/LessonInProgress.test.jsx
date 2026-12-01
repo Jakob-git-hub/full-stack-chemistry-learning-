@@ -53,7 +53,7 @@ describe("LessonInProgress", () => {
   it("zeigt den Fortschrittsbalken an", () => {
     render(<LessonInProgress {...defaultProps} />);
     expect(screen.getByText(/Theorie 0%/)).toBeInTheDocument();
-    expect(screen.getByText(/Challenge 0%/)).toBeInTheDocument();
+    expect(screen.getByText(/Aktivität 0%/)).toBeInTheDocument();
   });
 
   it("zeigt die Herzen-Anzeige an", () => {

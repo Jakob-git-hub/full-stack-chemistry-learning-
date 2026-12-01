@@ -56,6 +56,7 @@ chem-vibe-project/
 │   │   ├── main.jsx          # React 18 createRoot, Appwrite ping after mount
 │   │   ├── components/
 │   │   │   ├── MoleculeBuilder.jsx   # SVG molecule builder (drag-drop, bonds, validation)
+│   │   │   ├── LessonActivity.jsx    # Molecule builder, guided tutorial, and quiz activities
 │   │   │   ├── AdminDashboard.jsx    # Draft management (list, view, publish, delete)
 │   │   │   ├── AuthForm.jsx          # Login/register modal
 │   │   │   ├── UserMenu.jsx          # Header user dropdown with stats (+ profile nav)
@@ -127,7 +128,8 @@ chem-vibe-project/
 
 | Component | Path | Description |
 |-----------|------|-------------|
-| LessonInProgress | `src/components/LessonInProgress.jsx` | During-lesson screen: theory cards with chemical formulas, Did-you-know callouts, progress indicator, hearts display, pause/resume, wraps MoleculeBuilder |
+| LessonInProgress | `src/components/LessonInProgress.jsx` | During-lesson screen: theory cards, progress indicator, hearts, pause/resume, and lesson activity |
+| LessonActivity | `src/components/LessonActivity.jsx` | Renders molecule-builder, guided tutorial, and multiple-choice quiz activity payloads |
 | LessonResult | `src/components/LessonResult.jsx` | After-lesson screen: canvas confetti, animated XP counter, streak flame, hearts remaining, lesson summary, Next Lesson / Review Mistakes / Back to Skill Tree actions, share |
 | Profile | `src/components/Profile.jsx` | Profile section with tabs: overview (avatar, level, XP bar, streak, hearts, stats), history, badges, settings |
 | LessonHistory | `src/components/LessonHistory.jsx` | Completed lessons list with category filter, retry button, empty state |
@@ -157,7 +159,7 @@ Defined in `UserProfileContext.jsx` (`ACHIEVEMENT_DEFINITIONS`):
 
 1. **Plan:** LLM decides which URLs to scrape for a chemistry topic
 2. **Scrape:** Zyte Extraction API fetches raw data from URLs
-3. **Structure:** LLM structures raw data into JSON lesson (title, category, theory, challenge)
+3. **Structure:** LLM structures raw data into JSON lesson (title, category, theory, and a requested molecule-builder, tutorial, or quiz challenge)
 4. **Save:** Appwrite Python SDK saves lesson as `status: "draft"`
 
 ---
@@ -179,8 +181,15 @@ Workflow (`.github/workflows/ci-cd.yml`):
 
 ### `lessons`
 - `title` (string), `category` (string), `theory` (string)
-- `challenge` (string, JSON), `status` (string: "draft" | "published")
+- `challenge` (string, JSON; `type` is `molecule_builder`, `tutorial`, or `quiz`), `status` (string: "draft" | "published")
 - `topic` (string), `created_at` (datetime), `updated_at` (datetime)
+
+The admin generator sends the selected `lesson_type` to the Heroku
+`POST /generate-agent-lesson` endpoint. Omitted types default to
+`molecule_builder` for older clients and spider ingestion. Tutorial challenges
+contain guided `steps`; quiz challenges contain `options`, `correct_option_id`,
+and `explanation`. The frontend renders the activity from the saved
+`challenge.type` payload.
 
 ### `user_profiles`
 - `user_id` (string), `xp` (integer), `streak` (integer)

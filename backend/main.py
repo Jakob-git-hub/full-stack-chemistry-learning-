@@ -22,7 +22,7 @@ import socket
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
@@ -384,18 +384,30 @@ def get_llm(temperature: float = 0.7) -> ChatOpenAI:
 class GenerateLessonRequest(BaseModel):
     topic: str = Field(..., description="Chemie-Thema, z.B. 'Nukleophile Substitution'")
     difficulty: Optional[str] = Field("medium", description="easy | medium | hard")
+    lesson_type: Literal["molecule_builder", "tutorial", "quiz"] = "molecule_builder"
 
 
 class LessonResponse(BaseModel):
     id: str
     title: str
     category: str
+    lesson_type: Literal["molecule_builder", "tutorial", "quiz"]
     status: str
     created_at: str
 
 
+class TutorialStep(BaseModel):
+    title: str
+    content: str
+
+
+class QuizOption(BaseModel):
+    id: str
+    text: str
+
+
 class Challenge(BaseModel):
-    type: str = "molecule_builder"
+    type: Literal["molecule_builder", "tutorial", "quiz"] = "molecule_builder"
     question: str
     difficulty: str
     target_smiles: Optional[str] = None
@@ -405,7 +417,11 @@ class Challenge(BaseModel):
         description="Total bond order in the target molecule; double bonds count as 2.",
     )
     preplaced_atoms: Optional[list[dict[str, Any]]] = None
-    palette_atoms: list[dict[str, str]]
+    palette_atoms: list[dict[str, str]] = Field(default_factory=list)
+    steps: Optional[list[TutorialStep]] = None
+    options: Optional[list[QuizOption]] = None
+    correct_option_id: Optional[str] = None
+    explanation: Optional[str] = None
 
 
 class LessonStructure(BaseModel):
@@ -430,9 +446,24 @@ SUPPORTED_SMILES_PATTERN = re.compile(r"^[A-Za-z0-9()[\]=#+\-.:@/\\]+$")
 
 
 def validate_challenge(challenge: Challenge) -> None:
-    """Reject structurally inconsistent LLM-generated molecule challenges."""
-    if challenge.type != "molecule_builder":
-        raise ValueError("Unsupported challenge type")
+    """Reject generated activities that do not match their supported format."""
+    if challenge.type == "tutorial":
+        if not challenge.steps or len(challenge.steps) < 2:
+            raise ValueError("Tutorials must contain at least two guided steps")
+        return
+
+    if challenge.type == "quiz":
+        options = challenge.options or []
+        option_ids = [option.id for option in options]
+        if len(options) < 2 or len(options) > 5:
+            raise ValueError("Quizzes must contain between two and five options")
+        if len(set(option_ids)) != len(option_ids):
+            raise ValueError("Quiz option IDs must be unique")
+        if challenge.correct_option_id not in option_ids:
+            raise ValueError("Quiz correct option must match one of its options")
+        if not challenge.explanation:
+            raise ValueError("Quizzes must include an answer explanation")
+        return
 
     atoms = challenge.target_atoms or []
     atom_types = {atom.get("type") for atom in atoms}
@@ -568,12 +599,14 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
 # Step 3: LangChain LLM structures a lesson
 # ---------------------------------------------------------------------------
 async def structure_lesson(
-    topic: str, raw_data: list[dict[str, Any]], difficulty: str
+    topic: str,
+    raw_data: list[dict[str, Any]],
+    difficulty: str,
+    lesson_type: str = "molecule_builder",
 ) -> LessonStructure:
     """
     Das LangChain LLM analysiert die gescrapten Rohdaten und generiert eine
-    strukturierte JSON-Lektion mit title, category, theory und challenge
-    (Molekül-Puzzle für den React-Baukasten).
+    strukturierte JSON-Lektion mit einem zur Aktivität passenden challenge-Payload.
     """
     llm = get_llm(temperature=0.7)
 
@@ -591,51 +624,46 @@ async def structure_lesson(
         else:
             raw_summary += f"\n--- Quelle: {item['url']} (Fehler: {item.get('error', 'unbekannt')}) ---\n"
 
-    system_prompt = """
+    activity_instructions = {
+        "molecule_builder": """
+challenge.type muss "molecule_builder" sein. Erzeuge target_smiles,
+target_atoms (type, x, y), target_bonds, preplaced_atoms und palette_atoms.
+Das Molekül muss chemisch sinnvoll und im Frontend baubar sein.
+""",
+        "tutorial": """
+challenge.type muss "tutorial" sein. Erzeuge mindestens zwei steps; jeder
+Schritt enthält title und content und führt Lernende Schritt für Schritt durch
+Erklärung oder Anwendung des Themas. Verwende keine Molekülbau-Felder.
+""",
+        "quiz": """
+challenge.type muss "quiz" sein. Erzeuge 2 bis 5 options mit je id und text,
+correct_option_id (muss exakt einer option-ID entsprechen) sowie eine kurze
+explanation. Es darf genau eine richtige Antwort geben. Verwende keine
+Molekülbau-Felder.
+""",
+    }
+
+    system_prompt = f"""
 Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
-gamifizierte Lernplattform im Duolingo-Stil.
+gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
+Rohdaten ein einzelnes valides JSON-Objekt mit title, category, theory und
+challenge. challenge enthält immer type, question und difficulty.
 
-Gegeben sind gescrapten Rohdaten zu einem Chemie-Thema. Erstelle daraus eine
-strukturierte Lektion im folgenden JSON-Format:
+Thema: {topic}
+Schwierigkeitsgrad: {difficulty}
+Angeforderter Lektionstyp: {lesson_type}
 
-{
-  "title": "Titel der Lektion",
-  "category": "z.B. Reaktionsmechanismen",
-  "theory": "Kurze, verständliche Erklärung im Duolingo-Stil (freundlich, motivierend, einfach)",
-  "challenge": {
-    "type": "molecule_builder",
-    "question": "Die konkrete Fragestellung für den Nutzer (z.B. 'Baue das Produkt einer nukleophilen Substitution von Chlormethan mit Hydroxid-Ion')",
-    "difficulty": "easy | medium | hard",
-    "target_smiles": "SMILES-String der Zielstruktur, z.B. 'CO' für Methanol",
-    "target_atoms": [
-      {"type": "carbon", "x": 200, "y": 200},
-      {"type": "oxygen", "x": 280, "y": 200},
-      {"type": "hydrogen", "x": 140, "y": 160}
-    ],
-    "target_bonds": 5,
-    "preplaced_atoms": [],
-    "palette_atoms": [
-      {"type": "carbon", "symbol": "C", "name": "Kohlenstoff"},
-      {"type": "hydrogen", "symbol": "H", "name": "Wasserstoff"},
-      {"type": "oxygen", "symbol": "O", "name": "Sauerstoff"}
-    ]
-  }
-}
+{activity_instructions[lesson_type]}
 
-Wichtige Regeln:
-- theory: Maximal 3-4 Sätze, einfach und motivierend geschrieben.
-- challenge: Ein konkretes Molekül-Puzzle, das zum Thema passt.
-- target_smiles: Ein valider SMILES-String für die Zielmolekül-Struktur.
-- target_atoms: Liste von Atomen mit Typ und Position (x, y im Canvas-Koordinatensystem).
-- target_bonds: Summe der Bindungsordnungen; Einfachbindungen zählen 1, Doppelbindungen 2.
-- preplaced_atoms: Atome, die bereits auf dem Canvas platziert sind (bei easy/medium).
-- palette_atoms: Verfügbare Atom-Typen für den Nutzer.
-- Antworte AUSSCHLIESSLICH mit dem JSON-Objekt, kein Markdown, kein Erklärtext.
+theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Aktivität
+muss zum Thema und Schwierigkeitsgrad passen. Antworte ausschließlich mit dem
+JSON-Objekt, ohne Markdown oder zusätzlichen Text.
 """.strip()
 
     user_prompt = f"""
 Thema: {topic}
 Schwierigkeitsgrad: {difficulty}
+Lektionstyp: {lesson_type}
 
 Gesammelte Rohdaten:
 {raw_summary[:6000]}
@@ -679,6 +707,8 @@ Gesammelte Rohdaten:
     try:
         lesson = LessonStructure(**lesson_data)
         validate_challenge(lesson.challenge)
+        if lesson.challenge.type != lesson_type:
+            raise ValueError("LLM-generated activity does not match the requested lesson type")
         return lesson
     except ValidationError as exc:
         raise _api_error(
@@ -785,7 +815,9 @@ async def generate_agent_lesson(
         raw_data = await fetch_with_zyte(urls)
 
         # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
-        lesson = await structure_lesson(topic, raw_data, request.difficulty)
+        lesson = await structure_lesson(
+            topic, raw_data, request.difficulty, request.lesson_type
+        )
 
         # Schritt 4: In Appwrite als Draft speichern
         doc_id = save_lesson_to_appwrite(lesson, topic)
@@ -794,6 +826,7 @@ async def generate_agent_lesson(
             id=doc_id,
             title=lesson.title,
             category=lesson.category,
+            lesson_type=lesson.challenge.type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
         )
@@ -944,11 +977,15 @@ async def list_lessons(
         )
         lessons = []
         for doc in result["documents"]:
+            challenge_data = doc.get("challenge") or {}
+            if isinstance(challenge_data, str):
+                challenge_data = json.loads(challenge_data)
             lessons.append(
                 LessonResponse(
                     id=doc["$id"],
                     title=doc.get("title", ""),
                     category=doc.get("category", ""),
+                    lesson_type=challenge_data.get("type", "molecule_builder"),
                     status=doc.get("status", "draft"),
                     created_at=doc.get("$createdAt", ""),
                 )

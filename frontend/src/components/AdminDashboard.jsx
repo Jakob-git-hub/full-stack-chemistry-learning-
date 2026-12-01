@@ -19,6 +19,12 @@ const formatDate = (date) => {
 };
 
 const getCategory = (lesson) => lesson.category || "Ohne Kategorie";
+const getActivityLabel = (type) =>
+  ({
+    molecule_builder: "Molekül-Baukasten",
+    tutorial: "Geführtes Tutorial",
+    quiz: "Multiple-Choice-Quiz",
+  })[type || "molecule_builder"] || "Lernaktivität";
 
 export default function AdminDashboard({ onClose, onPublish }) {
   const [drafts, setDrafts] = useState([]);
@@ -32,6 +38,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [sortOrder, setSortOrder] = useState("newest");
   const [generationTopic, setGenerationTopic] = useState("");
   const [generationDifficulty, setGenerationDifficulty] = useState("medium");
+  const [generationType, setGenerationType] = useState("molecule_builder");
   const [generating, setGenerating] = useState(false);
   const [generationSuccess, setGenerationSuccess] = useState("");
 
@@ -169,6 +176,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
       const lesson = await generateLesson({
         topic,
         difficulty: generationDifficulty,
+        lessonType: generationType,
       });
       setGenerationTopic("");
       setGenerationSuccess(`„${lesson.title}“ wurde als Entwurf erstellt.`);
@@ -329,7 +337,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                     Übung
                   </p>
                   <h3 className="mt-1 text-lg font-bold text-stone-900">
-                    Molekül-Challenge
+                    {getActivityLabel(challenge.type)}
                   </h3>
                 </div>
                 {challenge.difficulty && (
@@ -342,48 +350,86 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 {challenge.question || "Keine Frage hinterlegt."}
               </p>
 
-              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-2xl bg-stone-100/80 p-4">
-                  <dt className="text-xs font-semibold text-stone-500">Ziel-SMILES</dt>
-                  <dd className="mt-1 break-all font-mono text-sm text-stone-800">
-                    {challenge.target_smiles || "—"}
-                  </dd>
-                </div>
-                <div className="rounded-2xl bg-stone-100/80 p-4">
-                  <dt className="text-xs font-semibold text-stone-500">
-                    Ziel-Bindungen
-                  </dt>
-                  <dd className="mt-1 text-sm font-semibold text-stone-800">
-                    {challenge.target_bonds ?? "—"}
-                  </dd>
-                </div>
-              </dl>
-
-              {[
-                ["Ziel-Atome", challenge.target_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
-                ["Palette", challenge.palette_atoms, (atom) => `${atom.symbol || atom.type} · ${atom.name || ""}`],
-                ["Vorgeplatzte Atome", challenge.preplaced_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
-              ].map(([label, atoms, describeAtom]) => (
-                <div key={label} className="mt-5">
-                  <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-stone-500">
-                    {label}
-                  </h4>
-                  {atoms?.length ? (
-                    <ul className="mt-2 flex flex-wrap gap-2">
-                      {atoms.map((atom, index) => (
-                        <li
-                          key={`${label}-${index}`}
-                          className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-700 ring-1 ring-inset ring-stone-200"
-                        >
-                          {describeAtom(atom)}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="mt-2 text-sm text-stone-400">Keine Angaben</p>
+              {challenge.type === "tutorial" ? (
+                <ol className="mt-4 space-y-3">
+                  {(challenge.steps || []).map((step, index) => (
+                    <li key={`${step.title}-${index}`} className="rounded-2xl bg-stone-100/80 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wide text-stone-500">
+                        Schritt {index + 1} · {step.title}
+                      </p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-700">
+                        {step.content}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              ) : challenge.type === "quiz" ? (
+                <div className="mt-4 space-y-3">
+                  <ul className="space-y-2">
+                    {(challenge.options || []).map((option) => (
+                      <li
+                        key={option.id}
+                        className={`rounded-xl p-3 text-sm ${
+                          option.id === challenge.correct_option_id
+                            ? "bg-emerald-50 font-semibold text-emerald-800"
+                            : "bg-stone-100 text-stone-700"
+                        }`}
+                      >
+                        {option.text}
+                      </li>
+                    ))}
+                  </ul>
+                  {challenge.explanation && (
+                    <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+                      {challenge.explanation}
+                    </p>
                   )}
                 </div>
-              ))}
+              ) : (
+                <>
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-2xl bg-stone-100/80 p-4">
+                      <dt className="text-xs font-semibold text-stone-500">Ziel-SMILES</dt>
+                      <dd className="mt-1 break-all font-mono text-sm text-stone-800">
+                        {challenge.target_smiles || "—"}
+                      </dd>
+                    </div>
+                    <div className="rounded-2xl bg-stone-100/80 p-4">
+                      <dt className="text-xs font-semibold text-stone-500">
+                        Ziel-Bindungen
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold text-stone-800">
+                        {challenge.target_bonds ?? "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                  {[
+                    ["Ziel-Atome", challenge.target_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
+                    ["Palette", challenge.palette_atoms, (atom) => `${atom.symbol || atom.type} · ${atom.name || ""}`],
+                    ["Vorgeplatzte Atome", challenge.preplaced_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
+                  ].map(([label, atoms, describeAtom]) => (
+                    <div key={label} className="mt-5">
+                      <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-stone-500">
+                        {label}
+                      </h4>
+                      {atoms?.length ? (
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {atoms.map((atom, index) => (
+                            <li
+                              key={`${label}-${index}`}
+                              className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-700 ring-1 ring-inset ring-stone-200"
+                            >
+                              {describeAtom(atom)}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 text-sm text-stone-400">Keine Angaben</p>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </div>
 
@@ -502,7 +548,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               Das Thema wird recherchiert und als Entwurf zur Prüfung gespeichert.
             </p>
           </div>
-          <form onSubmit={handleGenerate} className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_180px_auto] lg:items-end">
+          <form onSubmit={handleGenerate} className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_180px_190px_auto] lg:items-end">
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-stone-700">
                 Chemie-Thema
@@ -528,6 +574,20 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <option value="easy">Einfach</option>
                 <option value="medium">Mittel</option>
                 <option value="hard">Schwer</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Lektionstyp
+              </span>
+              <select
+                value={generationType}
+                onChange={(event) => setGenerationType(event.target.value)}
+                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+              >
+                <option value="molecule_builder">Molekül-Baukasten</option>
+                <option value="tutorial">Geführtes Tutorial</option>
+                <option value="quiz">Multiple-Choice-Quiz</option>
               </select>
             </label>
             <button

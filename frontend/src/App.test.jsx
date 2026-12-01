@@ -51,6 +51,30 @@ describe("App", () => {
     });
   });
 
+  it("keeps the base lesson tree when published lessons are available", async () => {
+    fetchPublishedLessons.mockResolvedValue([
+      {
+        id: "published-1",
+        title: "SN2-Reaktionen",
+        category: "Reaktionsmechanismen",
+        theory: "Eine veröffentlichte Lektion.",
+        challenge: { difficulty: "hard" },
+      },
+    ]);
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Lektion starten: SN2-Reaktionen" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Reaktionsmechanismen" })
+    ).toBeInTheDocument();
+  });
+
   it("provides utility navigation on small screens", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);
