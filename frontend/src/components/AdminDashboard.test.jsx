@@ -126,6 +126,9 @@ describe("AdminDashboard", () => {
     fireEvent.change(screen.getByLabelText("Schwierigkeitsgrad"), {
       target: { value: "hard" },
     });
+    fireEvent.change(screen.getByLabelText("Lektionstyp"), {
+      target: { value: "tutorial" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -137,6 +140,7 @@ describe("AdminDashboard", () => {
     expect(generateLesson).toHaveBeenCalledWith({
       topic: "Nukleophile Substitution",
       difficulty: "hard",
+      lessonType: "tutorial",
     });
     expect(fetchDrafts).toHaveBeenCalledTimes(2);
   });

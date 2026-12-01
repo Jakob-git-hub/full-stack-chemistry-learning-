@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
-import MoleculeBuilder from "./MoleculeBuilder";
+import LessonActivity from "./LessonActivity";
 
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
@@ -34,6 +34,7 @@ function buildSections(lesson) {
 
 function buildHints(challenge) {
   if (!challenge) return [];
+  if (challenge.type === "tutorial" || challenge.type === "quiz") return [];
   const hints = [];
   const counts = countAtomsByType(challenge.target_atoms);
   if (counts.carbon) {
@@ -124,7 +125,7 @@ function ProgressBar({ lessonPct, theoryPct, challengePct, currentSection, total
       </div>
       <div className="flex justify-between text-xs text-gray-500 mt-1">
         <span>Theorie {theoryPct}%</span>
-        <span>Challenge {challengePct}%</span>
+        <span>Aktivität {challengePct}%</span>
       </div>
       <div className="flex items-center gap-2 text-xs text-gray-400">
         <span className="font-semibold">{currentSection}</span>
@@ -298,13 +299,15 @@ export default function LessonInProgress({
               >
                 {isPaused ? "▶ Fortsetzen" : "⏸ Pause"}
               </button>
-              <button
-                onClick={toggleHints}
-                className="px-3 py-2 rounded-xl text-sm font-semibold bg-white/70 text-gray-700 border border-white/40 hover:bg-white/80"
-                title="Hinweis"
-              >
-                💡 Hinweis
-              </button>
+              {hints.length > 0 && (
+                <button
+                  onClick={toggleHints}
+                  className="px-3 py-2 rounded-xl text-sm font-semibold bg-white/70 text-gray-700 border border-white/40 hover:bg-white/80"
+                  title="Hinweis"
+                >
+                  💡 Hinweis
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -382,17 +385,24 @@ export default function LessonInProgress({
                 </div>
               )}
 
-              {/* Molekül-Baukasten Challenge (prominent) */}
+              {/* Activity panel */}
               <div className="p-8">
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bold text-gray-800">Molekül-Baukasten</h3>
+                  <h3 className="text-lg font-bold text-gray-800">
+                    {lesson?.challenge?.type === "tutorial"
+                      ? "Geführtes Tutorial"
+                      : lesson?.challenge?.type === "quiz"
+                      ? "Wissens-Quiz"
+                      : "Molekül-Baukasten"}
+                  </h3>
                   <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200">
-                    Challenge
+                    Aktivität
                   </span>
                 </div>
-                <MoleculeBuilder
+                <LessonActivity
                   challenge={lesson?.challenge}
                   onComplete={handleChallengeComplete}
+                  onLoseHeart={handleLoseHeart}
                   xpReward={30}
                 />
               </div>

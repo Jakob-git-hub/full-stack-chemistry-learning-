@@ -42,14 +42,23 @@ export async function verifyAdminAccess() {
   return result.authorized === true;
 }
 
-export async function generateLesson({ topic, difficulty }) {
+export async function generateLesson({
+  topic,
+  difficulty,
+  lessonType = "molecule_builder",
+}) {
   const result = await requestAdminEndpoint("/generate-agent-lesson", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic, difficulty }),
+    body: JSON.stringify({ topic, difficulty, lesson_type: lessonType }),
   });
   if (!result || typeof result.title !== "string") {
     throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  if ((result.lesson_type || "molecule_builder") !== lessonType) {
+    throw new Error(
+      "Das Backend unterstützt den ausgewählten Lektionstyp noch nicht. Bitte das Heroku-Backend aktualisieren."
+    );
   }
   return result;
 }
