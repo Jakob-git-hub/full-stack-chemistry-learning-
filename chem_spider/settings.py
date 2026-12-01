@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BOT_NAME = "chem_spider"
-load_dotenv(Path(__file__).with_name(".env"))
+load_dotenv(Path(__file__).with_name(".env.spider.example"))
 
 SPIDER_MODULES = ["chem_spider.spiders"]
 NEWSPIDER_MODULE = "chem_spider.spiders"
@@ -82,5 +82,5 @@ ZYTE_API_KEY = os.getenv("ZYTE_API_KEY")
 ZYTE_API_URL = "https://api.zyte.com/v1/extract"
 
 # Backend API endpoint (your FastAPI backend on Heroku)
-BACKEND_API_URL = os.getenv("BACKEND_API_URL", "https://chemvibe-backend.herokuapp.com")
+BACKEND_API_URL = os.getenv("BACKEND_API_URL", "")
 BACKEND_API_KEY = os.getenv("BACKEND_API_KEY")

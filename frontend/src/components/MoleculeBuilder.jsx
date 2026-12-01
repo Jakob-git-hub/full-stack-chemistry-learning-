@@ -11,6 +11,15 @@ const ATOM_TYPES = {
   nitrogen: { symbol: "N", name: "Stickstoff", color: "#4D4DFF", radius: 16 },
 };
 
+// Maximale Valenz pro Element-Typ (gebundene Elektronenpaare)
+const MAX_VALENCY = {
+  carbon: 4,
+  hydrogen: 1,
+  oxygen: 2,
+  nitrogen: 3,
+  halogen: 1,
+};
+
 const BOND_COLOR = "#6B7280";
 const BOND_STROKE_WIDTH = 4;
 const BOND_ORDERS = [
@@ -201,6 +210,58 @@ export default function MoleculeBuilder({
       let message = "";
       const bondOrderCount = bonds.reduce((count, bond) => count + (bond.order ?? 1), 0);
 
+      // --- Valenzprüfung: Gesamtbindungsordnung pro Atom darf das für den
+      //     Element-Typ zulässige Maximum nicht überschreiten ---
+      const atomBondOrder = {};
+      bonds.forEach((bond) => {
+        const order = bond.order ?? 1;
+        atomBondOrder[bond.atom1] = (atomBondOrder[bond.atom1] || 0) + order;
+        atomBondOrder[bond.atom2] = (atomBondOrder[bond.atom2] || 0) + order;
+      });
+
+      let valencyOk = true;
+      let valencyMessage = "";
+      atoms.forEach((atom) => {
+        const maxValency = MAX_VALENCY[atom.type] ?? 4;
+        const used = atomBondOrder[atom.id] || 0;
+        if (used > maxValency) {
+          valencyOk = false;
+          valencyMessage = `Das ${atom.type} hat zu viele Bindungen (${used} > ${maxValency}).`;
+        }
+      });
+
+      // --- Konnektivitätsprüfung: alle Atome müssen Teil der verbundenen
+      //     Struktur sein (außer bei Einzel-Atom-Molekülen) ---
+      let connectivityOk = true;
+      let connectivityMessage = "";
+      if (atoms.length > 1) {
+        const adjacency = {};
+        atoms.forEach((atom) => {
+          adjacency[atom.id] = [];
+        });
+        bonds.forEach((bond) => {
+          adjacency[bond.atom1].push(bond.atom2);
+          adjacency[bond.atom2].push(bond.atom1);
+        });
+        const visited = new Set([atoms[0].id]);
+        const stack = [atoms[0].id];
+        while (stack.length) {
+          const current = stack.pop();
+          for (const neighbor of adjacency[current]) {
+            if (!visited.has(neighbor)) {
+              visited.add(neighbor);
+              stack.push(neighbor);
+            }
+          }
+        }
+        if (visited.size !== atoms.length) {
+          connectivityOk = false;
+          connectivityMessage = "Alle Atome müssen miteinander verbunden sein.";
+        }
+      }
+
+      const structureOk = valencyOk && connectivityOk;
+
       if (target_smiles) {
         // Einfache SMILES-Validierung: vergleiche Atom-Typen und Bindungsanzahl
         const userAtomCounts = countAtomsByType(atoms);
@@ -211,10 +272,17 @@ export default function MoleculeBuilder({
         );
         const bondsMatch = target_bonds === null || bondOrderCount === target_bonds;
 
-        isCorrect = atomsMatch && bondsMatch;
-        message = isCorrect
-          ? "Richtig! Das Molekül wurde korrekt aufgebaut."
-          : "Noch nicht ganz richtig. Prüfe die Atom-Anzahl und Bindungen.";
+        isCorrect = atomsMatch && bondsMatch && structureOk;
+
+        if (!valencyOk) {
+          message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
+        } else if (!connectivityOk) {
+          message = connectivityMessage;
+        } else {
+          message = isCorrect
+            ? "Richtig! Das Molekül wurde korrekt aufgebaut."
+            : "Noch nicht ganz richtig. Prüfe die Atom-Anzahl und Bindungen.";
+        }
       } else if (target_atoms && target_atoms.length > 0) {
         // Validierung über target_atoms / target_bonds
         const userAtomCounts = countAtomsByType(atoms);
@@ -225,10 +293,17 @@ export default function MoleculeBuilder({
         );
         const bondsMatch = target_bonds === null || bondOrderCount === target_bonds;
 
-        isCorrect = atomsMatch && bondsMatch;
-        message = isCorrect
-          ? "Richtig! Das Molekül wurde korrekt aufgebaut."
-          : "Noch nicht ganz richtig. Prüfe die Struktur.";
+        isCorrect = atomsMatch && bondsMatch && structureOk;
+
+        if (!valencyOk) {
+          message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
+        } else if (!connectivityOk) {
+          message = connectivityMessage;
+        } else {
+          message = isCorrect
+            ? "Richtig! Das Molekül wurde korrekt aufgebaut."
+            : "Noch nicht ganz richtig. Prüfe die Struktur.";
+        }
       } else {
         isCorrect = false;
         message = "Keine Zielstruktur definiert.";
