@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Account, ID } from "appwrite";
 import { client, databases, APPWRITE_CONFIG } from "../services/appwrite";
+import { createProfileDocument } from "../services/profileData";
 
 // ---------------------------------------------------------------------------
 // Auth Context
@@ -60,22 +61,7 @@ export function AuthProvider({ children }) {
           APPWRITE_CONFIG.DATABASE_ID,
           APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
           ID.unique(),
-          {
-            user_id: newUser.$id,
-            xp: 0,
-            streak: 0,
-            hearts: 3,
-            level: 1,
-            completed_lessons: [],
-            streak_freeze: 0,
-            daily_goal: 50,
-            settings: {
-              sound: true,
-              notifications: true,
-              language: "de",
-              demoMode: false,
-            },
-          }
+          createProfileDocument(newUser.$id)
         );
       } catch (profileErr) {
         console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);

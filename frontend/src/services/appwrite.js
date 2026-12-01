@@ -59,6 +59,20 @@ function parseChallenge(challenge) {
   return challenge;
 }
 
+function mapLessonDocument(doc) {
+  return {
+    id: doc.$id,
+    title: doc.title,
+    category: doc.category,
+    theory: doc.theory,
+    challenge: parseChallenge(doc.challenge),
+    status: doc.status,
+    topic: doc.topic,
+    createdAt: doc.$createdAt,
+    updatedAt: doc.$updatedAt,
+  };
+}
+
 /**
  * Lädt alle Lektionen aus der Appwrite-Collection `lessons`.
  * Optional filterbar nach Status (z.B. "published" für den öffentlichen Lernpfad).
@@ -76,17 +90,7 @@ export async function fetchLessons(statusFilter = null) {
       queries
     );
 
-    return response.documents.map((doc) => ({
-      id: doc.$id,
-      title: doc.title,
-      category: doc.category,
-      theory: doc.theory,
-      challenge: parseChallenge(doc.challenge),
-      status: doc.status,
-      topic: doc.topic,
-      createdAt: doc.$createdAt,
-      updatedAt: doc.$updatedAt,
-    }));
+    return response.documents.map(mapLessonDocument);
   } catch (error) {
     console.error("Fehler beim Laden der Lektionen:", error);
     throw error;
@@ -104,17 +108,7 @@ export async function fetchLessonById(lessonId) {
       lessonId
     );
 
-    return {
-      id: doc.$id,
-      title: doc.title,
-      category: doc.category,
-      theory: doc.theory,
-      challenge: parseChallenge(doc.challenge),
-      status: doc.status,
-      topic: doc.topic,
-      createdAt: doc.$createdAt,
-      updatedAt: doc.$updatedAt,
-    };
+    return mapLessonDocument(doc);
   } catch (error) {
     console.error("Fehler beim Laden der Lektion:", error);
     throw error;

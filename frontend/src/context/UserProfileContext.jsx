@@ -1,6 +1,11 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Query, ID } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
+import {
+  createDefaultProfile,
+  createProfileDocument,
+  mapProfileDocument,
+} from "../services/profileData";
 
 // ---------------------------------------------------------------------------
 // User Profile Context - speichert XP, Streak, Hearts, Level, Erfolge, Lernverlauf
@@ -16,23 +21,7 @@ const isAppwriteConfigured = client.config.project && client.config.project !== 
 // ---------------------------------------------------------------------------
 // Standard-Profil (Demo-Modus / Neuanmeldung)
 // ---------------------------------------------------------------------------
-const defaultProfile = () => ({
-  xp: 0,
-  streak: 0,
-  hearts: 3,
-  level: 1,
-  lastHeartRegen: null,
-  lastLessonDate: null,
-  completedLessons: [],
-  streakFreeze: 0,
-  dailyGoal: 50,
-  settings: {
-    sound: true,
-    notifications: true,
-    language: "de",
-    demoMode: !isAppwriteConfigured,
-  },
-});
+const defaultProfile = () => createDefaultProfile(!isAppwriteConfigured);
 
 // ---------------------------------------------------------------------------
 // Erfolge / Badges (Definition + Fortschritt berechnet aus Profil)
@@ -143,59 +132,18 @@ export function UserProfileProvider({ children, user }) {
       );
 
       if (response.documents.length > 0) {
-        const doc = response.documents[0];
-        const rawCompleted = doc.completed_lessons || [];
-        // Backward-compat: alte String-Array-Formate in Objekt-Formate überführen
-        const completedLessons = rawCompleted.map((entry) => {
-          if (typeof entry === "string") {
-            return { lessonId: entry, completedAt: doc.$createdAt || new Date().toISOString() };
-          }
-          return entry;
-        });
-        setProfile({
-          id: doc.$id,
-          userId: doc.user_id,
-          xp: doc.xp || 0,
-          streak: doc.streak || 0,
-          hearts: doc.hearts || 3,
-          level: doc.level || 1,
-          lastHeartRegen: doc.last_heart_regen || null,
-          lastLessonDate: doc.last_lesson_date || null,
-          completedLessons,
-          streakFreeze: doc.streak_freeze || 0,
-          dailyGoal: doc.daily_goal || 50,
-          settings: doc.settings || defaultProfile().settings,
-        });
+        setProfile(mapProfileDocument(response.documents[0], defaultProfile()));
       } else {
         const newProfile = await databases.createDocument(
           APPWRITE_CONFIG.DATABASE_ID,
           PROFILE_COLLECTION_ID,
           ID.unique(),
-          {
-            user_id: user.$id,
-            xp: 0,
-            streak: 0,
-            hearts: 3,
-            level: 1,
-            completed_lessons: [],
-            streak_freeze: 0,
-            daily_goal: 50,
-            settings: defaultProfile().settings,
-          }
+          createProfileDocument(user.$id)
         );
         setProfile({
+          ...defaultProfile(),
           id: newProfile.$id,
           userId: newProfile.user_id,
-          xp: 0,
-          streak: 0,
-          hearts: 3,
-          level: 1,
-          lastHeartRegen: null,
-          lastLessonDate: null,
-          completedLessons: [],
-          streakFreeze: 0,
-          dailyGoal: 50,
-          settings: defaultProfile().settings,
         });
       }
       setError(null);

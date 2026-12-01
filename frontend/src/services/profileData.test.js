@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import {
+  createDefaultProfile,
+  createProfileDocument,
+  mapProfileDocument,
+} from "./profileData";
+
+describe("profile data helpers", () => {
+  it("creates defaults with the requested demo-mode setting", () => {
+    expect(createDefaultProfile(true)).toMatchObject({
+      xp: 0,
+      hearts: 3,
+      level: 1,
+      settings: { demoMode: true },
+    });
+    expect(createDefaultProfile(false).settings.demoMode).toBe(false);
+  });
+
+  it("creates the Appwrite document from shared defaults", () => {
+    expect(createProfileDocument("user-1")).toEqual({
+      user_id: "user-1",
+      xp: 0,
+      streak: 0,
+      hearts: 3,
+      level: 1,
+      completed_lessons: [],
+      streak_freeze: 0,
+      daily_goal: 50,
+      settings: {
+        sound: true,
+        notifications: true,
+        language: "de",
+        demoMode: false,
+      },
+    });
+  });
+
+  it("maps profile documents and preserves legacy completed-lesson entries", () => {
+    const mapped = mapProfileDocument(
+      {
+        $id: "profile-1",
+        $createdAt: "2026-01-01T00:00:00.000Z",
+        user_id: "user-1",
+        completed_lessons: ["lesson-1"],
+      },
+      createDefaultProfile(false)
+    );
+
+    expect(mapped).toMatchObject({
+      id: "profile-1",
+      userId: "user-1",
+      hearts: 3,
+      level: 1,
+      completedLessons: [
+        {
+          lessonId: "lesson-1",
+          completedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+  });
+});
