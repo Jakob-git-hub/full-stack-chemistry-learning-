@@ -21,11 +21,14 @@ mocked — no real network requests are made.
 import asyncio
 import json
 import os
+import socket
 from concurrent.futures import ThreadPoolExecutor
+from langchain_core.messages import HumanMessage, SystemMessage
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from appwrite.exception import AppwriteException
 from appwrite.query import Query as AppwriteQuery
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -42,6 +45,7 @@ os.environ.setdefault("APPWRITE_PROJECT_ID", "test-project")
 os.environ.setdefault("APPWRITE_API_KEY", "test-key")
 os.environ.setdefault("APPWRITE_DATABASE_ID", "chemvibe")
 os.environ.setdefault("APPWRITE_COLLECTION_ID", "lessons")
+os.environ.setdefault("ADMIN_USER_IDS", "test-admin-user")
 os.environ.setdefault("ZYTE_API_KEY", "test-zyte-key")
 os.environ.setdefault("LLM_API_KEY", "test-llm-key")
 os.environ.setdefault("LLM_MODEL", "gpt-4o-mini")
@@ -50,6 +54,7 @@ os.environ.setdefault("SPIDER_API_KEY", "test-spider-key")
 
 # Headers for protected endpoints (ADMIN_API_KEY / SPIDER_API_KEY are set above).
 ADMIN_HEADERS = {"X-Admin-API-Key": "test-admin-key"}
+APPWRITE_ADMIN_HEADERS = {"X-Appwrite-JWT": "test-appwrite-jwt"}
 SPIDER_HEADERS = {"X-Spider-API-Key": "test-spider-key"}
 
 import main  # noqa: E402
@@ -116,7 +121,7 @@ URLS_JSON_STR = json.dumps(["https://en.wikipedia.org/wiki/Test", "https://examp
 
 @pytest.fixture
 def mock_llm():
-    """Factory returning a mock ChatOpenAI whose chain ``invoke`` returns canned content.
+    """Factory returning a mock ChatOpenAI whose chain ``ainvoke`` returns canned content.
 
     Usage::
 
@@ -128,9 +133,12 @@ def mock_llm():
         llm = MagicMock()
         chain = MagicMock()
         if isinstance(contents, (list, tuple)):
-            chain.invoke.side_effect = list(contents)
+            responses = list(contents)
+            chain.invoke.side_effect = responses
+            chain.ainvoke = AsyncMock(side_effect=responses.copy())
         else:
             chain.invoke.return_value = contents
+            chain.ainvoke = AsyncMock(return_value=contents)
         # ``llm | StrOutputParser()`` returns ``chain``
         llm.__or__.return_value = chain
         return llm
@@ -171,6 +179,14 @@ def appwrite_db():
         yield db
 
 
+@pytest.fixture(autouse=True)
+def mock_appwrite_session(monkeypatch):
+    """Treat the test JWT as an authenticated allowlisted Appwrite user."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"test-admin-user"})
+    with patch("main.Account.get", return_value={"$id": "test-admin-user"}):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # 1. API endpoint integration tests
 # ---------------------------------------------------------------------------
@@ -200,7 +216,7 @@ def test_generate_agent_lesson_happy_path(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Nukleophile Substitution", "difficulty": "medium"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -229,7 +245,7 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Säure-Base-Reaktion"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -239,14 +255,14 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
 def test_generate_agent_lesson_missing_topic_field():
     """Topic is required -> 422 validation error."""
     response = client.post(
-        "/generate-agent-lesson", json={}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
 def test_generate_agent_lesson_empty_topic():
     response = client.post(
-        "/generate-agent-lesson", json={"topic": ""}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={"topic": ""}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -254,7 +270,7 @@ def test_generate_agent_lesson_empty_topic():
 def test_generate_agent_lesson_whitespace_only_topic():
     """Whitespace-only topic is rejected after ``.strip()``."""
     response = client.post(
-        "/generate-agent-lesson", json={"topic": "   \t  "}, headers=ADMIN_HEADERS
+        "/generate-agent-lesson", json={"topic": "   \t  "}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -262,10 +278,12 @@ def test_generate_agent_lesson_whitespace_only_topic():
 def test_generate_agent_llm_failure_returns_502(appwrite_db):
     """LangChain LLM failure during planning -> 502 Bad Gateway."""
     llm = MagicMock()
-    llm.__or__.side_effect = Exception("LLM connection refused")
+    chain = MagicMock()
+    chain.ainvoke = AsyncMock(side_effect=Exception("LLM connection refused"))
+    llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_502_BAD_GATEWAY
 
@@ -277,10 +295,11 @@ def test_generate_agent_zyte_missing_key_returns_500(monkeypatch, appwrite_db):
     llm = MagicMock()
     chain = MagicMock()
     chain.invoke.return_value = URLS_JSON_STR
+    chain.ainvoke = AsyncMock(return_value=URLS_JSON_STR)
     llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -293,7 +312,7 @@ def test_generate_agent_appwrite_failure_returns_500(mock_llm, zyte_mock, appwri
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
         response = client.post(
-            "/generate-agent-lesson", json={"topic": "Foo"}, headers=ADMIN_HEADERS
+            "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
@@ -380,7 +399,7 @@ def test_get_lesson_success(appwrite_db):
     }
     appwrite_db.get_document.return_value = doc
 
-    response = client.get("/lessons/lesson-1")
+    response = client.get("/lessons/lesson-1", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert response.json()["$id"] == "lesson-1"
 
@@ -393,13 +412,13 @@ def test_get_lesson_success(appwrite_db):
 
 def test_get_lesson_not_found(appwrite_db):
     appwrite_db.get_document.side_effect = Exception("not found")
-    response = client.get("/lessons/does-not-exist")
+    response = client.get("/lessons/does-not-exist", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
 def test_get_lesson_appwrite_not_configured(monkeypatch):
     monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
-    response = client.get("/lessons/lesson-1")
+    response = client.get("/lessons/lesson-1", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
@@ -536,7 +555,9 @@ async def test_plan_scraping_no_urls_uses_wikipedia_fallback(mock_llm):
 @pytest.mark.asyncio
 async def test_plan_scraping_llm_failure_raises_502():
     llm = MagicMock()
-    llm.__or__.side_effect = Exception("LLM connection refused")
+    llm.__or__.return_value.ainvoke = AsyncMock(
+        side_effect=Exception("LLM connection refused")
+    )
     with patch("main.get_llm", return_value=llm):
         with pytest.raises(HTTPException) as exc:
             await plan_scraping("Foo")
@@ -544,7 +565,7 @@ async def test_plan_scraping_llm_failure_raises_502():
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_success_200(zyte_mock):
+async def test_fetch_with_zyte_success_200(zyte_mock, public_dns):
     response = _json_response(200, {"extract": "Hydroxid greift an"}, "ok")
     patcher, _ = zyte_mock([response])
     with patcher:
@@ -557,7 +578,7 @@ async def test_fetch_with_zyte_success_200(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_http_error_status(zyte_mock):
+async def test_fetch_with_zyte_http_error_status(zyte_mock, public_dns):
     response = _json_response(502, text="Bad Gateway")
     patcher, _ = zyte_mock([response])
     with patcher:
@@ -568,7 +589,7 @@ async def test_fetch_with_zyte_http_error_status(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_network_exception(zyte_mock):
+async def test_fetch_with_zyte_network_exception(zyte_mock, public_dns):
     patcher, _ = zyte_mock([Exception("network unreachable")])
     with patcher:
         results = await fetch_with_zyte(["https://example.com"])
@@ -578,18 +599,129 @@ async def test_fetch_with_zyte_network_exception(zyte_mock):
 
 
 @pytest.mark.asyncio
-async def test_fetch_with_zyte_partial_success(zyte_mock):
+async def test_fetch_with_zyte_partial_success(zyte_mock, public_dns):
     """Some URLs succeed, others fail — both are recorded, no exception."""
     r1 = _json_response(200, {"extract": "ok"})
     r2 = _json_response(500, text="fail")
     patcher, _ = zyte_mock([r1, r2])
     with patcher:
-        results = await fetch_with_zyte(["https://a.com", "https://b.com"])
+        results = await fetch_with_zyte(["https://example.com", "https://example.org"])
 
     assert results[0]["status"] == "success"
-    assert results[0]["url"] == "https://a.com"
+    assert results[0]["url"] == "https://example.com"
     assert results[1]["status"] == "error"
-    assert results[1]["url"] == "https://b.com"
+    assert results[1]["url"] == "https://example.org"
+
+
+# ---------------------------------------------------------------------------
+# SSRF guard: ``is_allowed_url`` (backend/main.py)
+# ---------------------------------------------------------------------------
+
+_PUBLIC_ADDR_INFO = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+
+@pytest.fixture
+def public_dns(monkeypatch):
+    """Mock ``socket.getaddrinfo`` so every hostname resolves to a public IP.
+
+    Makes ``is_allowed_url`` deterministic and independent of real DNS.
+    Tests that need a different resolution override ``main.socket.getaddrinfo``
+    again (the last ``setattr`` wins within the test).
+    """
+
+    def fake_getaddrinfo(host, port):
+        return _PUBLIC_ADDR_INFO
+
+    monkeypatch.setattr(main.socket, "getaddrinfo", fake_getaddrinfo)
+    return fake_getaddrinfo
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://10.0.0.1/",
+        "http://127.0.0.1/",
+        "http://169.254.169.254/",  # cloud metadata
+        "http://172.16.0.1/",
+        "http://192.168.1.1/",
+        "http://0.0.0.0/",
+        "http://224.0.0.1/",  # multicast
+        "http://240.0.0.1/",
+        "http://198.51.100.23/",  # documentation range (TEST-NET-2)
+    ],
+)
+def test_is_allowed_url_blocks_private_ip_literals(url):
+    assert main.is_allowed_url(url) is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://9.9.9.9/",
+        "https://1.1.1.1/path",
+        "http://example.com/",
+    ],
+)
+def test_is_allowed_url_allows_public_targets(public_dns, url):
+    assert main.is_allowed_url(url) is True
+
+
+def test_is_allowed_url_blocks_non_http_schemes():
+    assert main.is_allowed_url("ftp://9.9.9.9/") is False
+    assert main.is_allowed_url("file:///etc/passwd") is False
+    assert main.is_allowed_url("ws://9.9.9.9/") is False
+
+
+def test_is_allowed_url_blocks_private_hostname(monkeypatch):
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+    )
+    assert main.is_allowed_url("http://example.com/") is False
+
+
+def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+    """Hostnames that fail to resolve are rejected instead of allowed through."""
+
+    def boom(host, port):
+        raise socket.gaierror("Temporary failure in name resolution")
+
+    monkeypatch.setattr(main.socket, "getaddrinfo", boom)
+    assert main.is_allowed_url("http://unresolvable.example.invalid/") is False
+
+
+def test_is_allowed_url_reflects_rebound_dns(monkeypatch):
+    """Re-invoking the guard sees the current resolution (DNS rebinding / TOCTOU)."""
+    answers = iter(
+        [
+            _PUBLIC_ADDR_INFO,
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+        ]
+    )
+    monkeypatch.setattr(
+        main.socket, "getaddrinfo", lambda host, port: next(answers)
+    )
+    assert main.is_allowed_url("http://example.com/") is True
+    assert main.is_allowed_url("http://example.com/") is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_with_zyte_blocks_private_resolving_url(zyte_mock, monkeypatch):
+    """A hostname resolving to a private IP is blocked before any request is made."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))],
+    )
+    patcher, mock_client = zyte_mock([_json_response(200, {"extract": "x"})])
+    with patcher:
+        results = await fetch_with_zyte(["http://internal.example.local/"])
+
+    assert len(results) == 1
+    assert results[0]["status"] == "error"
+    assert "nicht erlaubt" in results[0]["error"]
+    mock_client.post.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -768,7 +900,7 @@ def test_very_long_topic(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "A" * 5000},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -785,7 +917,7 @@ def test_special_characters_in_topic(mock_llm, zyte_mock, appwrite_db):
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": topic},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_201_CREATED
@@ -809,7 +941,7 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
             return client.post(
                 "/generate-agent-lesson",
                 json={"topic": f"Topic {index}"},
-                headers=ADMIN_HEADERS,
+                headers=APPWRITE_ADMIN_HEADERS,
             )
 
         with ThreadPoolExecutor(max_workers=5) as pool:
@@ -825,22 +957,51 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
 # ---------------------------------------------------------------------------
 
 
-def test_generate_lesson_requires_admin_api_key():
-    """POST /generate-agent-lesson returns 401 when ADMIN_API_KEY header missing."""
+def test_generate_lesson_requires_appwrite_session():
+    """POST /generate-agent-lesson returns 401 when the Appwrite JWT is missing."""
     response = client.post(
         "/generate-agent-lesson", json={"topic": "Foo"}
     )
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_generate_lesson_rejects_wrong_admin_api_key():
-    """POST /generate-agent-lesson returns 401 when ADMIN_API_KEY header is wrong."""
+def test_generate_lesson_rejects_non_admin_appwrite_user():
+    """A valid session is forbidden when its account ID is not allowlisted."""
+    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_generate_lesson_rejects_invalid_appwrite_session():
+    """Invalid or expired Appwrite JWTs are rejected."""
+    with patch("main.Account.get", side_effect=AppwriteException("invalid jwt")):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_generate_lesson_requires_admin_user_configuration(monkeypatch):
+    """Generation is unavailable when no Appwrite admins are configured."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
     response = client.post(
         "/generate-agent-lesson",
         json={"topic": "Foo"},
-        headers={"X-Admin-API-Key": "wrong-key"},
+        headers=APPWRITE_ADMIN_HEADERS,
     )
-    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+def test_admin_access_endpoint_confirms_admin_user():
+    response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"authorized": True}
 
 
 def test_list_lessons_requires_admin_api_key():
@@ -852,6 +1013,12 @@ def test_list_lessons_requires_admin_api_key():
 def test_list_drafts_requires_admin_api_key():
     """GET /lessons/drafts returns 401 when ADMIN_API_KEY header missing."""
     response = client.get("/lessons/drafts")
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_get_lesson_requires_admin_api_key():
+    """GET /lessons/{id} returns 401 when ADMIN_API_KEY header missing."""
+    response = client.get("/lessons/lesson-1")
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
@@ -902,6 +1069,43 @@ def test_ssrf_blocks_private_ip_url(zyte_mock):
     assert mock_client.post.call_count == 1
 
 
+def _fake_addrinfo(ip: str):
+    """Build a fake getaddrinfo result tuple resolving to ``ip``."""
+    return (main.socket.AF_INET, main.socket.SOCK_STREAM, 6, "", (ip, 80))
+
+
+def test_is_allowed_url_rejects_unresolvable_hostname(monkeypatch):
+    """Hostnames that fail DNS resolution are rejected (no SSRF bypass)."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("nodename nor servname provided")),
+    )
+    assert main.is_allowed_url("http://unresolvable.invalid.chemvibe/") is False
+
+
+def test_is_allowed_url_blocks_private_resolved_address(monkeypatch):
+    """A hostname resolving to a private/RFC1918 address is blocked."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("10.0.0.1")])
+    assert main.is_allowed_url("http://attacker.example.com/") is False
+
+
+def test_is_allowed_url_blocks_if_any_resolved_address_is_private(monkeypatch):
+    """Every resolved address must be public; one private address blocks the URL."""
+    monkeypatch.setattr(
+        main.socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34"), _fake_addrinfo("127.0.0.1")],
+    )
+    assert main.is_allowed_url("http://rebinding.example.com/") is False
+
+
+def test_is_allowed_url_allows_only_public_resolved_addresses(monkeypatch):
+    """A hostname whose every resolved address is public is allowed."""
+    monkeypatch.setattr(main.socket, "getaddrinfo", lambda *args, **kwargs: [_fake_addrinfo("93.184.216.34")])
+    assert main.is_allowed_url("https://example.com/") is True
+
+
 def test_rate_limiting_allows_then_blocks(monkeypatch):
     """Rate limiter allows requests up to the limit then returns 429."""
     import main as main_module
@@ -935,7 +1139,7 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
         response = client.post(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
-            headers=ADMIN_HEADERS,
+            headers=APPWRITE_ADMIN_HEADERS,
         )
 
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -943,3 +1147,161 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
     assert "detail" in body
     assert "boom" not in body["detail"]
     assert "secret internal detail" not in body["detail"]
+
+
+# ---------------------------------------------------------------------------
+# 6. SSRF / URL allowlist unit tests (is_allowed_url)
+# ---------------------------------------------------------------------------
+def test_is_allowed_url_public_https_allowed():
+    """Public HTTPS/HTTP URLs are allowed."""
+    assert main.is_allowed_url("https://en.wikipedia.org/wiki/Chemistry") is True
+    assert main.is_allowed_url("http://example.com/page") is True
+
+
+def test_is_allowed_url_private_rfc1918_blocked():
+    """RFC 1918 private IP ranges are blocked (SSRF mitigation)."""
+    for url in ("http://10.0.0.1/", "https://172.16.0.1/", "http://192.168.1.1/"):
+        assert main.is_allowed_url(url) is False, url
+
+
+def test_is_allowed_url_loopback_linklocal_metadata_blocked():
+    """Loopback, link-local and instance-metadata addresses are blocked."""
+    for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"):
+        assert main.is_allowed_url(url) is False, url
+
+
+def test_is_allowed_url_invalid_scheme_blocked():
+    """Only http/https schemes are allowed."""
+    assert main.is_allowed_url("ftp://example.com/") is False
+    assert main.is_allowed_url("javascript:alert(1)") is False
+
+
+def test_is_allowed_url_malformed_blocked():
+    """Malformed or empty URLs are rejected."""
+    assert main.is_allowed_url("not-a-url") is False
+    assert main.is_allowed_url("") is False
+
+
+def test_is_allowed_url_hostname_resolving_to_private_blocked(monkeypatch):
+    """A hostname that resolves to a private IP is blocked."""
+
+    def fake_getaddrinfo(host, port):
+        return [(None, None, None, None, ("10.0.0.5", 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    assert main.is_allowed_url("http://internal.example.com/") is False
+
+
+def test_is_allowed_url_unresolvable_hostname_allowed(monkeypatch):
+    """An unresolvable hostname is allowed (LLM may return valid public names)."""
+
+    def fake_getaddrinfo(host, port):
+        raise OSError("name or service not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    assert main.is_allowed_url("http://some-public-host.example/") is True
+
+
+def test_client_ip_uses_x_forwarded_for():
+    """Rate limiting prefers a single proxy-hop X-Forwarded-For."""
+    request = MagicMock()
+    request.headers.get.return_value = "203.0.113.5, 10.0.0.1"
+    request.client.host = "10.0.0.1"
+    assert main._client_ip(request) == "203.0.113.5"
+
+
+def test_client_ip_falls_back_to_client_host():
+    """Without X-Forwarded-For, the direct client host is used."""
+    request = MagicMock()
+    request.headers.get.return_value = None
+    request.client.host = "1.2.3.4"
+    assert main._client_ip(request) == "1.2.3.4"
+
+
+# ---------------------------------------------------------------------------
+# 7. LLM timeout, constant-time compare, auth-dep edge cases
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_run_llm_with_timeout_raises_504(monkeypatch):
+    """An LLM call exceeding the timeout raises HTTP 504."""
+
+    async def slow_invoke(messages):
+        await asyncio.sleep(10)
+        return "x"
+
+    chain = MagicMock()
+    chain.ainvoke = slow_invoke
+    monkeypatch.setattr(main, "LLM_TIMEOUT_SECONDS", 0.01)
+
+    with pytest.raises(HTTPException) as exc:
+        await main.run_llm_with_timeout(
+            chain, [HumanMessage(content="hi"), SystemMessage(content="sys")]
+        )
+    assert exc.value.status_code == status.HTTP_504_GATEWAY_TIMEOUT
+
+
+def test_constant_time_compare_equal_true():
+    assert main._constant_time_compare("secret-key", "secret-key") is True
+
+
+def test_constant_time_compare_different_false():
+    assert main._constant_time_compare("secret-key", "wrong-key") is False
+
+
+def test_constant_time_compare_length_mismatch_false():
+    assert main._constant_time_compare("short", "much-longer-key") is False
+
+
+def test_constant_time_compare_empty_true():
+    assert main._constant_time_compare("", "") is True
+
+
+@pytest.mark.asyncio
+async def test_require_admin_api_key_not_configured_allows(monkeypatch):
+    """When ADMIN_API_KEY is not set, the endpoint stays open (with a warning)."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "")
+    assert await main.require_admin_api_key(None) is None
+
+
+@pytest.mark.asyncio
+async def test_require_spider_api_key_not_configured_allows(monkeypatch):
+    """When SPIDER_API_KEY is not set, the ingestion endpoint stays open."""
+    monkeypatch.setattr(main, "SPIDER_API_KEY", "")
+    assert await main.require_spider_api_key(None) is None
+
+
+@pytest.mark.asyncio
+async def test_ingest_scraped_data_topic_fallback_to_spider_name():
+    """Items without a topic fall back to the spider name as the topic."""
+    lesson = LessonStructure(
+        title="SN2",
+        category="Reaktionsmechanismen",
+        theory="Theorie.",
+        challenge=Challenge(
+            question="Baue Methanol.",
+            difficulty="medium",
+            target_smiles="CO",
+            palette_atoms=[{"type": "carbon", "symbol": "C", "name": "Kohlenstoff"}],
+        ),
+    )
+    structure_lesson_mock = AsyncMock(return_value=lesson)
+    with patch(
+        "main.structure_lesson", new=structure_lesson_mock
+    ), patch("main.save_lesson_to_appwrite", return_value="lesson-fallback-1"):
+        response = client.post(
+            "/api/scraped-data",
+            json={
+                "spider": "chemistry",
+                "items": [{"url": "https://example.com", "text": "inhalt"}],
+            },
+            headers=SPIDER_HEADERS,
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        data = response.json()
+        assert data["lesson_id"] == "lesson-fallback-1"
+        assert data["title"] == "SN2"
+        # structure_lesson received the spider name as topic fallback
+        call_topic = structure_lesson_mock.call_args.args[0]
+        assert call_topic == "chemistry"
+    assert call_topic == "chemistry"

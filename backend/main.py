@@ -31,8 +31,10 @@ load_dotenv()
 
 import httpx
 from appwrite.client import Client
+from appwrite.exception import AppwriteException
 from appwrite.id import ID
 from appwrite.query import Query as AppwriteQuery
+from appwrite.services.account import Account
 from appwrite.services.databases import Databases
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -68,8 +70,14 @@ ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip(
 # ---------------------------------------------------------------------------
 # Authentication / authorization configuration
 # ---------------------------------------------------------------------------
-# Mutating endpoints (lesson generation, publish, draft listing) require this key.
+# Other admin-facing backend endpoints use this API key.
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
+# Appwrite user IDs allowed to generate lessons through the dashboard.
+APPWRITE_ADMIN_USER_IDS = {
+    user_id.strip()
+    for user_id in os.getenv("ADMIN_USER_IDS", "").split(",")
+    if user_id.strip()
+}
 # The Zyte spider ingestion endpoint requires this key.
 SPIDER_API_KEY = os.getenv("SPIDER_API_KEY", "")
 
@@ -124,14 +132,64 @@ async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -
         )
 
 
-async def require_spider_api_key(x_spider_api_key: Optional[str] = Header(None)) -> None:
-    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY."""
+def require_appwrite_admin(
+    x_appwrite_jwt: str | None = Header(None),
+) -> None:
+    """Verify an Appwrite session and require its user ID in the admin allowlist."""
+    if not APPWRITE_ADMIN_USER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin Appwrite users are not configured",
+        )
+    if not x_appwrite_jwt:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Appwrite session required",
+        )
+    if not APPWRITE_PROJECT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+
+    session_client = Client()
+    session_client.set_endpoint(APPWRITE_ENDPOINT)
+    session_client.set_project(APPWRITE_PROJECT_ID)
+    session_client.set_jwt(x_appwrite_jwt)
+    try:
+        user = Account(session_client).get()
+    except AppwriteException:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired Appwrite session",
+        ) from None
+
+    if user.get("$id") not in APPWRITE_ADMIN_USER_IDS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Appwrite user is not authorized to generate lessons",
+        )
+
+
+async def require_spider_api_key(
+    x_spider_api_key: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+) -> None:
+    """Protect the scraped-data ingestion endpoint with SPIDER_API_KEY.
+
+    Accepts the key either as the ``x-spider-api-key`` header or as a
+    ``Bearer`` token in the ``Authorization`` header, so the Zyte spider
+    pipeline and any other caller can use the same credential.
+    """
     if not SPIDER_API_KEY:
         logger.warning(
             "SPIDER_API_KEY is not configured; ingestion endpoint accessed without auth"
         )
         return
-    if not x_spider_api_key or not _constant_time_compare(x_spider_api_key, SPIDER_API_KEY):
+    provided = x_spider_api_key
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[len("bearer "):].strip()
+    if not provided or not _constant_time_compare(provided, SPIDER_API_KEY):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Spider API key required",
@@ -207,21 +265,43 @@ def is_allowed_url(url: str) -> bool:
         addr = ipaddress.ip_address(host)
     except ValueError:
         # Hostname: resolve via the system resolver and check each result.
-        # If the hostname cannot be resolved at all, allow it (the LLM may
-        # return valid public hostnames; Zyte will fail on unreachable ones).
+        # Unresolvable hostnames are rejected: allowing them would let an
+        # attacker bypass the SSRF filter once DNS resolves (or rebinds) later.
+        # Every address returned by the resolver must be public, and the
+        # resolution is repeated immediately to mitigate TOCTOU / DNS rebinding
+        # between the check and the actual connection.
+        return _hostname_resolves_only_to_public(host)
+    return not any(addr in net for net in _PRIVATE_NETWORKS)
+
+
+def _hostname_resolves_only_to_public(hostname: str) -> bool:
+    """Return True only if the hostname resolves and every address is public.
+
+    An unresolvable hostname (or one without any usable address) is rejected
+    rather than allowed, so it cannot be used to bypass the SSRF filter. The
+    resolver is invoked twice in quick succession: a hostname that is rebinded
+    to a private/reserved address right after the first check is still blocked
+    (TOCTOU / DNS rebinding mitigation).
+    """
+    for _ in range(2):
         try:
-            infos = socket.getaddrinfo(host, None)
-        except Exception:
-            return True
+            infos = socket.getaddrinfo(hostname, None)
+        except OSError:
+            return False
+        if not infos:
+            return False
+        saw_address = False
         for info in infos:
             try:
                 addr = ipaddress.ip_address(info[4][0])
             except (ValueError, IndexError):
                 continue
+            saw_address = True
             if any(addr in net for net in _PRIVATE_NETWORKS):
                 return False
-        return True
-    return not any(addr in net for net in _PRIVATE_NETWORKS)
+        if not saw_address:
+            return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -627,6 +707,7 @@ async def root():
         "workflow": "agent-based lesson generator (LangChain plan → Zyte → LangChain structure → Appwrite draft)",
         "endpoints": [
             "POST /generate-agent-lesson",
+            "GET /admin/access",
             "GET /lessons",
             "GET /lessons/drafts",
             "GET /lessons/{lesson_id}",
@@ -637,7 +718,7 @@ async def root():
 
 @app.post("/generate-agent-lesson", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
 async def generate_agent_lesson(
-    request: GenerateLessonRequest, _: None = Depends(require_admin_api_key)
+    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
 ):
     """
     Agentenbasierter Lektions-Generator mit LangChain.
@@ -683,6 +764,12 @@ async def generate_agent_lesson(
             "Unerwarteter Fehler bei der Lektions-Generierung",
             exc,
         )
+
+
+@app.get("/admin/access")
+async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
+    """Confirm that the authenticated Appwrite user is authorized for the dashboard."""
+    return {"authorized": True}
 
 
 @app.get("/lessons", response_model=list[LessonResponse])

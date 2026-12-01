@@ -1,13 +1,9 @@
 import { useState } from "react";
-
-// ---------------------------------------------------------------------------
-// Demo Admin-Anmeldedaten (nur für Demo-/Entwicklungszwecke.
-// In Produktion sollte die Admin-Prüfung über das Backend erfolgen.)
-// ---------------------------------------------------------------------------
-const ADMIN_EMAIL = "admin@chemvibe.de";
-const ADMIN_PASSWORD = "chemvibe-admin-2026";
+import { useAuth } from "../context/AuthContext";
+import { verifyAdminAccess } from "../services/lessonGenerator";
 
 export default function AdminLogin({ onSuccess, onBack }) {
+  const { login } = useAuth();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -16,14 +12,18 @@ export default function AdminLogin({ onSuccess, onBack }) {
     e.preventDefault();
     setError("");
     setIsLoading(true);
-
-    // Simuliere asynchrone Validierung (Backend-Call in Produktion)
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    if (formData.email === ADMIN_EMAIL && formData.password === ADMIN_PASSWORD) {
+    try {
+      await login(formData.email, formData.password);
+      const authorized = await verifyAdminAccess();
+      if (!authorized) {
+        throw new Error("Dieses Appwrite-Konto hat keinen Admin-Zugang.");
+      }
       onSuccess();
-    } else {
-      setError("Ungültige Admin-Anmeldedaten");
+    } catch (err) {
+      setError(
+        err.message || "Anmeldung fehlgeschlagen oder kein Admin-Zugang vorhanden."
+      );
+    } finally {
       setIsLoading(false);
     }
   };
@@ -36,7 +36,9 @@ export default function AdminLogin({ onSuccess, onBack }) {
             🔐
           </div>
           <h1 className="text-2xl font-bold text-gray-800">Admin-Login</h1>
-          <p className="text-gray-500 mt-2">Zugang zum Admin-Dashboard</p>
+          <p className="text-gray-500 mt-2">
+            Melde dich mit deinem freigeschalteten Appwrite-Admin-Konto an.
+          </p>
         </div>
 
         {error && (
@@ -62,7 +64,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
               required
               autoComplete="email"
               className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
-              placeholder="admin@chemvibe.de"
+              placeholder="name@example.com"
             />
           </div>
 
@@ -101,13 +103,6 @@ export default function AdminLogin({ onSuccess, onBack }) {
           >
             ← Zurück zur App
           </button>
-        </div>
-
-        <div className="mt-6 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs text-center">
-          💡 Demo-Modus: E-Mail{" "}
-          <code className="font-mono">admin@chemvibe.de</code>{" "}
-          Passwort{" "}
-          <code className="font-mono">chemvibe-admin-2026</code>
         </div>
       </div>
     </div>
