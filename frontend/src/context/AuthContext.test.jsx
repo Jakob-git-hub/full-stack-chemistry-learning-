@@ -125,7 +125,10 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("user").textContent).toBe("Alice");
     });
-    expect(mockAccountCreateEmailSession).toHaveBeenCalledWith("a@b.de", "pw");
+    expect(mockAccountCreateEmailPasswordSession).toHaveBeenCalledWith({
+      email: "a@b.de",
+      password: "pw",
+    });
     expect(mockAccountGet).toHaveBeenCalled();
   });
 
@@ -209,7 +212,7 @@ describe("AuthContext (Demo-Modus, Appwrite nicht konfiguriert)", () => {
         "Appwrite ist nicht konfiguriert"
       );
     });
-    expect(mockAccountCreateEmailSession).not.toHaveBeenCalled();
+    expect(mockAccountCreateEmailPasswordSession).not.toHaveBeenCalled();
   });
 
   it("register wirft einen klaren Fehler im Demo-Modus", async () => {
