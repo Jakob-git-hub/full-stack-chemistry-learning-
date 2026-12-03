@@ -20,7 +20,7 @@ function buildSections(lesson) {
     sections.push({ id: "theory", title: "Theorie", type: "theory", content: lesson.theory });
   }
   if (lesson?.challenge) {
-    sections.push({ id: "challenge", title: "Herausforderung", type: "challenge" });
+    sections.push({ id: "challenge", title: "Herausforderung", type: "challenge", challenge: lesson.challenge });
   }
   return sections;
 }
@@ -168,9 +168,11 @@ export default function LessonInProgress({
   const streak = profile?.streak ?? 0;
 
   const sections = useMemo(() => buildSections(lesson), [lesson]);
-  const hints = useMemo(() => buildHints(lesson?.challenge), [lesson?.challenge]);
-
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
+  const currentSection = sections[currentSectionIndex];
+  const hints = useMemo(() => buildHints(currentSection?.challenge), [
+    currentSection?.challenge,
+  ]);
   const [completedSections, setCompletedSections] = useState(new Set());
   const [theoryPct, setTheoryPct] = useState(0);
   const [challengePct, setChallengePct] = useState(0);
@@ -191,7 +193,6 @@ export default function LessonInProgress({
     prevHeartsRef.current = hearts;
   }, [hearts]);
 
-  const currentSection = sections[currentSectionIndex];
   const lessonPct =
     sections.length > 0 ? Math.round((completedSections.size / sections.length) * 100) : 0;
 
@@ -210,19 +211,21 @@ export default function LessonInProgress({
 
   const handleTheoryScroll = useCallback(() => {
     setTheoryPct(100);
+    const sectionId = sections[currentSectionIndex]?.id || "theory";
     setCompletedSections((prev) => {
       const next = new Set(prev);
-      next.add("theory");
+      next.add(sectionId);
       return next;
     });
-  }, []);
+  }, [currentSectionIndex, sections]);
 
   const handleChallengeComplete = useCallback(
     async (xpReward) => {
       setChallengePct(100);
+      const sectionId = sections[currentSectionIndex]?.id || "challenge";
       setCompletedSections((prev) => {
         const next = new Set(prev);
-        next.add("challenge");
+        next.add(sectionId);
         return next;
       });
       setXpEarnedThisLesson((prev) => prev + xpReward);
@@ -230,7 +233,7 @@ export default function LessonInProgress({
         await onComplete(xpReward);
       }
     },
-    [onComplete]
+    [onComplete, currentSectionIndex, sections]
   );
 
   const goToNextSection = useCallback(() => {
@@ -361,7 +364,7 @@ export default function LessonInProgress({
 
             <div className="bg-white/70 backdrop-blur rounded-3xl shadow-xl border border-white/40 overflow-hidden">
               {/* Theorie-Panel */}
-              {currentSection?.type !== "challenge" && lesson?.theory && (
+              {currentSection?.type === "theory" && currentSection?.content && (
                 <div className="p-8 border-b border-white/30 bg-white/40">
                   <div className="flex items-center gap-3 mb-4">
                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-600 border border-indigo-200">
@@ -370,34 +373,38 @@ export default function LessonInProgress({
                     <span className="text-xs text-gray-400">• Theorie</span>
                   </div>
                   <h2 className="text-2xl font-bold text-gray-800 mb-3">
-                    {lesson?.title}
+                    {currentSection?.title || lesson?.title}
                   </h2>
                   <div className="prose prose-sm text-gray-600 leading-relaxed max-w-none">
-                    {renderTheoryContent(lesson?.theory || "", lesson)}
+                    {renderTheoryContent(currentSection?.content || "")}
                   </div>
                 </div>
               )}
 
               {/* Activity panel */}
               <div className="p-8">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-bold text-gray-800">
-                    {lesson?.challenge?.type === "tutorial"
-                      ? "Geführtes Tutorial"
-                      : lesson?.challenge?.type === "quiz"
-                      ? "Wissens-Quiz"
-                      : "Molekül-Baukasten"}
-                  </h3>
-                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200">
-                    Aktivität
-                  </span>
-                </div>
-                <LessonActivity
-                  challenge={lesson?.challenge}
-                  onComplete={handleChallengeComplete}
-                  onLoseHeart={handleLoseHeart}
-                  xpReward={30}
-                />
+                {currentSection?.type === "challenge" && currentSection?.challenge && (
+                  <>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-bold text-gray-800">
+                        {currentSection.challenge.type === "tutorial"
+                          ? "Geführtes Tutorial"
+                          : currentSection.challenge.type === "quiz"
+                          ? "Wissens-Quiz"
+                          : "Molekül-Baukasten"}
+                      </h3>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+                        Aktivität
+                      </span>
+                    </div>
+                    <LessonActivity
+                      challenge={currentSection.challenge}
+                      onComplete={handleChallengeComplete}
+                      onLoseHeart={handleLoseHeart}
+                      xpReward={30}
+                    />
+                  </>
+                )}
               </div>
             </div>
 
@@ -431,7 +438,7 @@ export default function LessonInProgress({
 // ---------------------------------------------------------------------------
 // Theorie-Inhalt rendern: Formeln + "Wusstest du?"-Callouts
 // ---------------------------------------------------------------------------
-function renderTheoryContent(theory, lesson) {
+function renderTheoryContent(theory) {
   // Einfache Aufteilung: Absätze, wobei "💡 Wusstest du?" als Callout erkannt wird
   const paragraphs = theory.split("\n\n").filter(Boolean);
   return paragraphs.map((para, i) => {

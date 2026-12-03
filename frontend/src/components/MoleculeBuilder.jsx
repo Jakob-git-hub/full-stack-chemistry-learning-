@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { useState, useCallback, useRef, useMemo, useEffect, memo } from "react";
 import { countAtomsByType } from "../utils/formatUtils";
 
 // ---------------------------------------------------------------------------
@@ -50,6 +50,87 @@ function createPreplacedAtoms(preplacedAtoms) {
     locked: true,
   }));
 }
+
+// ---------------------------------------------------------------------------
+// Memoisiertes Atom-Item: wird nur neu gerendert, wenn sich die eigenen Props
+// ändern (Position, Auswahl, Drag-Status). Verhindert, dass beim Ziehen eines
+// Atoms alle anderen Atome und Bindungen mitrerendern.
+// ---------------------------------------------------------------------------
+const AtomItem = memo(function AtomItem({
+  atom,
+  typeInfo,
+  selectedAtomId,
+  draggingAtomId,
+  bondMode,
+  bondOrder,
+  onBondToggle,
+  onSelect,
+  onStartDrag,
+  onRemove,
+  pointerCapture,
+}) {
+  const isSelected = selectedAtomId === atom.id;
+  const isLocked = atom.locked;
+  const isDragging = draggingAtomId === atom.id;
+
+  return (
+    <g
+      key={atom.id}
+      transform={`translate(${atom.x},${atom.y})`}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (bondMode) {
+          if (selectedAtomId && selectedAtomId !== atom.id) {
+            onBondToggle(selectedAtomId, atom.id, bondOrder);
+          } else if (!selectedAtomId) {
+            onSelect(atom.id);
+          }
+          return;
+        }
+        pointerCapture(e);
+        if (!isLocked) {
+          onSelect(atom.id);
+          onStartDrag(atom.id);
+        }
+      }}
+      style={{ cursor: isLocked ? "default" : isDragging ? "grabbing" : "move" }}
+    >
+      <circle
+        r={typeInfo.radius}
+        fill={typeInfo.color}
+        stroke={isSelected ? "#FBBF24" : "#374151"}
+        strokeWidth={isSelected ? 3 : 2}
+        filter="url(#atomShadow)"
+      />
+      <text
+        x={0}
+        y={4}
+        textAnchor="middle"
+        fill={atom.type === "hydrogen" ? "#374151" : "#FFFFFF"}
+        fontSize={typeInfo.radius * 0.6}
+        fontWeight="bold"
+        fontFamily="system-ui, sans-serif"
+        pointerEvents="none"
+      >
+        {typeInfo.symbol}
+      </text>
+      {!isLocked && (
+        <circle
+          cx={typeInfo.radius - 6}
+          cy={-typeInfo.radius + 6}
+          r={6}
+          fill="#EF4444"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(atom.id);
+          }}
+          style={{ cursor: "pointer" }}
+        />
+      )}
+    </g>
+  );
+});
+AtomItem.displayName = "AtomItem";
 
 // ---------------------------------------------------------------------------
 // MoleculeBuilder Komponente
@@ -356,78 +437,6 @@ export default function MoleculeBuilder({
     }
   }, [preplaced_atoms]);
 
-  // -------------------------------------------------------------------------
-  // Render: Atom-Node (SVG Gruppe)
-  // -------------------------------------------------------------------------
-  const renderAtom = (atom) => {
-    const typeInfo = ATOM_TYPES[atom.type] || ATOM_TYPES.carbon;
-    const isSelected = selectedAtomId === atom.id;
-    const isLocked = atom.locked;
-    const isDragging = draggingAtomId === atom.id;
-
-    return (
-      <g
-        key={atom.id}
-        transform={`translate(${atom.x},${atom.y})`}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          if (bondMode) {
-            if (selectedAtomId && selectedAtomId !== atom.id) {
-              toggleBond(selectedAtomId, atom.id, bondOrder);
-            } else if (!selectedAtomId) {
-              setSelectedAtomId(atom.id);
-            }
-            setDraggingAtomId(null);
-            return;
-          }
-          if (e.pointerId != null) {
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-          }
-          if (!isLocked) {
-            setSelectedAtomId(atom.id);
-            setDraggingAtomId(atom.id);
-            setBondMode(false);
-          }
-        }}
-        style={{ cursor: isLocked ? "default" : isDragging ? "grabbing" : "move" }}
-      >
-        {/* Bindungen werden separat gerendert, hier nur Atome */}
-        <circle
-          r={typeInfo.radius}
-          fill={typeInfo.color}
-          stroke={isSelected ? "#FBBF24" : "#374151"}
-          strokeWidth={isSelected ? 3 : 2}
-          filter="url(#atomShadow)"
-        />
-        <text
-          x={0}
-          y={4}
-          textAnchor="middle"
-          fill={atom.type === "hydrogen" ? "#374151" : "#FFFFFF"}
-          fontSize={typeInfo.radius * 0.6}
-          fontWeight="bold"
-          fontFamily="system-ui, sans-serif"
-          pointerEvents="none"
-        >
-          {typeInfo.symbol}
-        </text>
-        {!isLocked && (
-          <circle
-            cx={typeInfo.radius - 6}
-            cy={-typeInfo.radius + 6}
-            r={6}
-            fill="#EF4444"
-            onClick={(e) => {
-              e.stopPropagation();
-              removeAtom(atom.id);
-            }}
-            style={{ cursor: "pointer" }}
-          />
-        )}
-      </g>
-    );
-  };
-
   // Atom-Positionen einmal pro Render als Map, statt pro Bindung ein .find()
   // über alle Atome zu laufen (O(bonds * atoms) -> O(bonds)).
   const atomPositionMap = useMemo(
@@ -436,9 +445,9 @@ export default function MoleculeBuilder({
   );
 
   // -------------------------------------------------------------------------
-  // Render: Bindungs-Linien
+  // Render: Bindungs-Linien (memoisiert, neu erstellt nur bei Bond-Änderungen)
   // -------------------------------------------------------------------------
-  const renderBonds = () => {
+  const renderBonds = useCallback(() => {
     return bonds.map((bond, index) => {
       const atom1 = atomPositionMap.get(bond.atom1);
       const atom2 = atomPositionMap.get(bond.atom2);
@@ -464,12 +473,59 @@ export default function MoleculeBuilder({
         />
       ));
     });
-  };
+  }, [bonds, atomPositionMap]);
 
   // -------------------------------------------------------------------------
-  // Template: Atom-Palette
+  // Render-Handler für einzelne Atome: delegiert an das memoisierte AtomItem.
+  // Wird per useCallback stabil gehalten, damit AtomItem nicht unnötig re-rendert.
   // -------------------------------------------------------------------------
-  const renderPalette = () => {
+  const renderAtom = useCallback(
+    (atom) => {
+      const typeInfo = ATOM_TYPES[atom.type] || ATOM_TYPES.carbon;
+      const handlePointerDown = (e) => {
+        e.stopPropagation();
+        if (bondMode) {
+          if (selectedAtomId && selectedAtomId !== atom.id) {
+            toggleBond(selectedAtomId, atom.id, bondOrder);
+          } else if (!selectedAtomId) {
+            setSelectedAtomId(atom.id);
+          }
+          setDraggingAtomId(null);
+          return;
+        }
+        if (e.pointerId != null) {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        }
+        if (!atom.locked) {
+          setSelectedAtomId(atom.id);
+          setDraggingAtomId(atom.id);
+          setBondMode(false);
+        }
+      };
+
+      return (
+        <AtomItem
+          atom={atom}
+          typeInfo={typeInfo}
+          selectedAtomId={selectedAtomId}
+          draggingAtomId={draggingAtomId}
+          bondMode={bondMode}
+          bondOrder={bondOrder}
+          onBondToggle={toggleBond}
+          onSelect={setSelectedAtomId}
+          onStartDrag={(id) => setDraggingAtomId(id)}
+          onRemove={removeAtom}
+          pointerCapture={handlePointerDown}
+        />
+      );
+    },
+    [selectedAtomId, draggingAtomId, bondMode, bondOrder, toggleBond, removeAtom]
+  );
+
+  // -------------------------------------------------------------------------
+  // Render: Atom-Palette (memoisiert)
+  // -------------------------------------------------------------------------
+  const renderPalette = useCallback(() => {
     return (
       <div className="flex gap-2 p-3 bg-white/90 backdrop-blur rounded-2xl border border-gray-200 shadow-lg">
         {palette_atoms.map((atomType) => {
@@ -502,12 +558,12 @@ export default function MoleculeBuilder({
         })}
       </div>
     );
-  };
+  }, [palette_atoms, selectedAtomId, bondMode, addAtom]);
 
   // -------------------------------------------------------------------------
-  // Render: Validierungs-Feedback
+  // Render: Validierungs-Feedback (memoisiert)
   // -------------------------------------------------------------------------
-  const renderFeedback = () => {
+  const renderFeedback = useCallback(() => {
     if (!validationResult) return null;
 
     const isCorrect = validationResult === "correct";
@@ -525,7 +581,7 @@ export default function MoleculeBuilder({
           : "Noch nicht ganz richtig. Versuche es erneut."}
       </div>
     );
-  };
+  }, [validationResult, xpReward]);
 
   // -------------------------------------------------------------------------
   // Haupt-Render

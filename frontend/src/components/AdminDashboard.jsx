@@ -28,6 +28,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [generationTopic, setGenerationTopic] = useState("");
   const [generationDifficulty, setGenerationDifficulty] = useState("medium");
   const [generationType, setGenerationType] = useState("molecule_builder");
+  const [generationFormat, setGenerationFormat] = useState("single");
+  const [generationFormats, setGenerationFormats] = useState([
+    "molecule_builder",
+  ]);
   const [generating, setGenerating] = useState(false);
   const [generationSuccess, setGenerationSuccess] = useState("");
 
@@ -166,6 +170,8 @@ export default function AdminDashboard({ onClose, onPublish }) {
         topic,
         difficulty: generationDifficulty,
         lessonType: generationType,
+        lessonFormat: generationFormat,
+        formats: generationFormats,
       });
       setGenerationTopic("");
       setGenerationSuccess(`„${lesson.title}“ wurde als Entwurf erstellt.`);
@@ -567,18 +573,79 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </label>
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold text-stone-700">
-                Lektionstyp
+                Lektionsformat
               </span>
-              <select
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenerationFormat("single")}
+                className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                  generationFormat === "single"
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-white/70 text-gray-700 border-white/40 hover:bg-white/80"
+                }`}
+                >
+                Einzelaktivität
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenerationFormat("combined")}
+                className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                  generationFormat === "combined"
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-white/70 text-gray-700 border-white/40 hover:bg-white/80"
+                }`}
+                >
+                Kombiniert
+                </button>
+              </div>
+            </label>
+            {generationFormat === "combined" ? (
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Aktivitätstypen
+                </span>
+                <div className="grid gap-2 grid-cols-3">
+                {["molecule_builder", "tutorial", "quiz"].map((type) => (
+                  <label
+                    key={type}
+                    className="flex items-center gap-2 rounded-xl border p-2 text-sm cursor-pointer transition hover:bg-amber-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={generationFormats.includes(type)}
+                      onChange={(event) => {
+                        if (event.target.checked) {
+                          setGenerationFormats((prev) => [...prev, type]);
+                        } else {
+                          setGenerationFormats((prev) =>
+                            prev.filter((t) => t !== type)
+                          );
+                        }
+                      }}
+                      className="rounded text-stone-700 focus:ring-indigo-300"
+                    />
+                    <span>{getActivityLabel(type)}</span>
+                  </label>
+                ))}
+                </div>
+              </label>
+            ) : (
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Lektionstyp
+                </span>
+                <select
                 value={generationType}
                 onChange={(event) => setGenerationType(event.target.value)}
                 className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-              >
+                >
                 <option value="molecule_builder">Molekül-Baukasten</option>
                 <option value="tutorial">Geführtes Tutorial</option>
                 <option value="quiz">Multiple-Choice-Quiz</option>
-              </select>
-            </label>
+                </select>
+              </label>
+            )}
             <button
               type="submit"
               disabled={generating}
