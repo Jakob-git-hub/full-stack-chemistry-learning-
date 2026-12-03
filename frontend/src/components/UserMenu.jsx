@@ -13,7 +13,7 @@ export default function UserMenu({ onProfile }) {
   const xp = profile?.xp || 0;
   const level = profile?.level || 1;
   const streak = profile?.streak || 0;
-  const hearts = profile?.hearts || 3;
+  const hearts = profile?.hearts ?? 3;
 
   return (
     <div className="relative">

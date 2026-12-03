@@ -222,7 +222,7 @@ export default function LessonInProgress({
   }, [currentSectionIndex, sections]);
 
   const handleChallengeComplete = useCallback(
-    async (xpReward) => {
+    async (xpReward, score, heartsRemaining) => {
       setChallengePct(100);
       const sectionId = sections[currentSectionIndex]?.id || "challenge";
       setCompletedSections((prev) => {
@@ -232,7 +232,7 @@ export default function LessonInProgress({
       });
       setXpEarnedThisLesson((prev) => prev + xpReward);
       if (onComplete) {
-        await onComplete(xpReward);
+        await onComplete(xpReward, score, heartsRemaining);
       }
     },
     [onComplete, currentSectionIndex, sections]
@@ -367,7 +367,10 @@ export default function LessonInProgress({
             <div className="bg-white/70 backdrop-blur rounded-3xl shadow-xl border border-white/40 overflow-hidden">
               {/* Theorie-Panel */}
               {currentSection?.type === "theory" && currentSection?.content && (
-                <div className="p-8 border-b border-white/30 bg-white/40">
+                <div
+                  onScroll={handleTheoryScroll}
+                  className="p-8 border-b border-white/30 bg-white/40"
+                >
                   <div className="flex items-center gap-3 mb-4">
                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-600 border border-indigo-200">
                       {lesson?.category}

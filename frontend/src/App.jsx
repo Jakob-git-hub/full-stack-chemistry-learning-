@@ -347,7 +347,7 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   // Challenge abgeschlossen (XP vergeben, Ergebnis-View öffnen)
   // -------------------------------------------------------------------------
-  const handleChallengeComplete = async (xpReward) => {
+  const handleChallengeComplete = async (xpReward, score = 100, heartsRemaining = hearts) => {
     let result = null;
     if (activeLesson) {
       try {
@@ -358,8 +358,8 @@ function InnerAppContent() {
         result = await completeLesson(
           activeLesson.id,
           xpReward,
-          100,
-          3,
+          score,
+          heartsRemaining,
           activeLesson.title,
           activeLesson.category,
           timeSpent
@@ -377,14 +377,14 @@ function InnerAppContent() {
           lessonId: activeLesson.id,
           category: activeLesson.category,
           xpReward,
-          score: result?.lessonEntry?.score ?? 100,
+          score,
         },
       });
     }
     setLessonResult({
       xpReward,
-      score: result?.lessonEntry?.score ?? 100,
-      heartsRemaining: result?.lessonEntry?.heartsRemaining ?? 3,
+      score,
+      heartsRemaining,
     });
     setView("lesson-result");
   };
