@@ -3,13 +3,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminLogin from "./AdminLogin";
 
-const { login, verifyAdminAccess } = vi.hoisted(() => ({
+const { login, logout, verifyAdminAccess } = vi.hoisted(() => ({
   login: vi.fn(),
+  logout: vi.fn(),
   verifyAdminAccess: vi.fn(),
 }));
 
 vi.mock("../context/AuthContext", () => ({
-  useAuth: () => ({ login }),
+  useAuth: () => ({ login, logout }),
 }));
 
 vi.mock("../services/lessonGenerator", () => ({
@@ -20,6 +21,7 @@ describe("AdminLogin", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     login.mockResolvedValue({ $id: "admin-user" });
+    logout.mockResolvedValue(undefined);
     verifyAdminAccess.mockResolvedValue(true);
   });
 
@@ -61,5 +63,27 @@ describe("AdminLogin", () => {
       "Appwrite user is not authorized"
     );
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("logs the user out when verifyAdminAccess denies access (no admin session left behind)", async () => {
+    verifyAdminAccess.mockResolvedValue(false);
+    const onSuccess = vi.fn();
+    render(<AdminLogin onSuccess={onSuccess} onBack={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("E-Mail"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Passwort"), {
+      target: { value: "password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Admin-Anmeldung" }));
+
+    await waitFor(() => {
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(onSuccess).not.toHaveBeenCalled();
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "keinen Admin-Zugang"
+    );
   });
 });
