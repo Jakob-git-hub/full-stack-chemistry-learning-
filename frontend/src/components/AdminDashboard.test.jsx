@@ -143,6 +143,8 @@ describe("AdminDashboard", () => {
       topic: "Nukleophile Substitution",
       difficulty: "hard",
       lessonType: "tutorial",
+      lessonFormat: "single",
+      formats: ["molecule_builder"],
     });
     expect(fetchDrafts).toHaveBeenCalledTimes(2);
   });
