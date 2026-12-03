@@ -66,6 +66,7 @@ from main import (  # noqa: E402
     LLM_API_KEY,
     LessonResponse,
     LessonStructure,
+    MAX_INGEST_ITEMS,
     ScrapedDataRequest,
     Section,
     ZYTE_API_KEY,
@@ -521,9 +522,19 @@ def test_get_lesson_success(appwrite_db):
 
 
 def test_get_lesson_not_found(appwrite_db):
-    appwrite_db.get_document.side_effect = Exception("not found")
+    """Echt fehlendes Appwrite-Dokument (code 404 / document_not_found) → 404."""
+    appwrite_db.get_document.side_effect = AppwriteException(
+        "document_not_found", 404, "document_not_found"
+    )
     response = client.get("/lessons/does-not-exist", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_get_lesson_unexpected_error_returns_502(appwrite_db):
+    """Unerwarteter Appwrite-Fehler (z.B. Verbindungsfehler) → 502, nicht 404."""
+    appwrite_db.get_document.side_effect = Exception("Verbindungsfehler")
+    response = client.get("/lessons/does-not-exist", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_502_BAD_GATEWAY
 
 
 def test_get_lesson_appwrite_not_configured(monkeypatch):
@@ -553,12 +564,25 @@ def test_publish_lesson_success(appwrite_db):
 
 
 def test_publish_lesson_not_found(appwrite_db):
+    """Echt fehlendes Dokument beim Veröffentlichen → 404."""
     appwrite_db.get_document.return_value = LESSON_JSON
-    appwrite_db.update_document.side_effect = Exception("not found")
+    appwrite_db.update_document.side_effect = AppwriteException(
+        "document_not_found", 404, "document_not_found"
+    )
     response = client.post(
         "/lessons/does-not-exist/publish", headers=ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_publish_lesson_unexpected_error_returns_502(appwrite_db):
+    """Unerwarteter Fehler beim Veröffentlichen → 502, nicht 404."""
+    appwrite_db.get_document.return_value = LESSON_JSON
+    appwrite_db.update_document.side_effect = Exception("Verbindungsfehler")
+    response = client.post(
+        "/lessons/does-not-exist/publish", headers=ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_502_BAD_GATEWAY
 
 
 def test_publish_lesson_appwrite_not_configured(monkeypatch):
@@ -1690,3 +1714,33 @@ async def test_generate_agent_lesson_combined_format(appwrite_db):
     saved_data = appwrite_db.create_document.call_args.kwargs["data"]
     assert saved_data["lesson_type"] == "combined"
     assert len(saved_data["sections"]) == 2
+
+
+def test_generate_agent_lesson_combined_without_formats_returns_422(appwrite_db):
+    """lesson_format=combined ohne leere 'formats'-Liste wird vor jeglicher
+    kostenpflichtiger Arbeit (LLM-Planung/Zyte) mit 422 abgelehnt."""
+    with patch("main.plan_scraping", new=AsyncMock()) as plan_mock:
+        response = client.post(
+            "/generate-agent-lesson",
+            json={
+                "topic": "Säuren und Basen",
+                "lesson_format": "combined",
+            },
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    plan_mock.assert_not_awaited()
+
+
+def test_ingest_scraped_data_too_many_items_returns_422():
+    """POST /scraped-data mit mehr als MAX_INGEST_ITEMS Items wird mit 422 abgelehnt."""
+    too_many = [{"url": "https://example.com", "text": "x"}] * (
+        MAX_INGEST_ITEMS + 1
+    )
+    response = client.post(
+        "/api/scraped-data",
+        json={"spider": "chemistry", "items": too_many},
+        headers=SPIDER_HEADERS,
+    )
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
