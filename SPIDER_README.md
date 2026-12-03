@@ -78,10 +78,10 @@ curl -u "YOUR_API_KEY:" \
 
 ## Integration with ChemVibe Backend
 
-The pipeline can send scraped data to your FastAPI backend. Set these env vars:
+The pipeline can send scraped data to your FastAPI backend. `BACKEND_API_URL` is required (there is no default); set these env vars:
 
 ```env
-BACKEND_API_URL=https://chemvibe-backend.herokuapp.com
+BACKEND_API_URL=https://your-backend-host.example.com
 BACKEND_API_KEY=your-backend-api-key
 ```
 

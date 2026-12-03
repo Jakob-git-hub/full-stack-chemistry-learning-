@@ -2,12 +2,23 @@
 # Scrapy settings for chem_spider project
 
 import os
+import warnings
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 BOT_NAME = "chem_spider"
-load_dotenv(Path(__file__).with_name(".env.spider.example"))
+
+# Load chem_spider/.env only. Never load .env.spider.example at runtime — it
+# only contains placeholder values and must not silently configure the spider.
+# To set up local configuration:
+#   1. cp chem_spider/.env.spider.example chem_spider/.env
+#   2. fill in real values in chem_spider/.env (gitignored)
+# A missing .env is not fatal (e.g. for `scrapy check` / CI); required
+# variables are validated below where they are used.
+_ENV_FILE = Path(__file__).with_name(".env")
+if _ENV_FILE.is_file():
+    load_dotenv(_ENV_FILE)
 
 SPIDER_MODULES = ["chem_spider.spiders"]
 NEWSPIDER_MODULE = "chem_spider.spiders"
@@ -85,6 +96,17 @@ TWISTED_REACTOR = "twisted.internet.asyncioreactor.AsyncioSelectorReactor"
 ZYTE_API_KEY = os.getenv("ZYTE_API_KEY")
 ZYTE_API_URL = "https://api.zyte.com/v1/extract"
 
-# Backend API endpoint (your FastAPI backend on Heroku)
-BACKEND_API_URL = os.getenv("BACKEND_API_URL", "")
+# Backend API endpoint (your FastAPI backend).
+# No fallback URL is provided on purpose: BACKEND_API_URL must be set to your
+# own backend. When unset, the pipeline logs a warning and skips the backend
+# POST instead of sending data to a hardcoded/default host.
+BACKEND_API_URL = os.getenv("BACKEND_API_URL")
 BACKEND_API_KEY = os.getenv("BACKEND_API_KEY")
+
+if not BACKEND_API_URL:
+    warnings.warn(
+        "BACKEND_API_URL environment variable is required; see .env.spider.example "
+        "(copy it to .env and fill in your backend URL). "
+        "The spider will scrape but skip POSTing to the backend until it is set.",
+        stacklevel=2,
+    )

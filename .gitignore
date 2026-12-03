@@ -1,7 +1,12 @@
-# Environment
+# Environment — never commit real secrets (templates like .env.example /
+# .env.spider.example are NOT matched by these patterns and stay tracked)
 .env
 .env.local
 .env.*.local
+# Explicit per-package env files (belt and braces)
+chem_spider/.env
+backend/.env
+frontend/.env
 
 # Dependencies
 node_modules/
