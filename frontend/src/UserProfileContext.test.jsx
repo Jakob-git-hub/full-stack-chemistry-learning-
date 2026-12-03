@@ -304,3 +304,72 @@ describe("UserProfileContext (Demo-Modus)", () => {
     expect(screen.getByTestId("daily-target").textContent).toBe("50");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Appwrite konfiguriert: loadProfile-Fehlerbehandlung (Issue #127)
+// ---------------------------------------------------------------------------
+describe("UserProfileContext (Appwrite konfiguriert)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "test-project";
+    localStorage.removeItem("chemvibe_demo_profile");
+  });
+
+  afterEach(() => {
+    client.config.project = "";
+    localStorage.removeItem("chemvibe_demo_profile");
+  });
+
+  it("behält das zuletzt bekannte Profil bei einem loadProfile-Fehler statt auf Defaults zurückzusetzen", async () => {
+    // Erstes Laden erfolgreich: Profil mit 250 XP
+    databases.listDocuments.mockResolvedValueOnce({
+      documents: [
+        {
+          $id: "profile-1",
+          user_id: "user-1",
+          xp: 250,
+          streak: 5,
+          hearts: 2,
+          level: 3,
+          completed_lessons: [],
+          last_heart_regen: null,
+          last_lesson_date: null,
+          streak_freeze: 0,
+          daily_goal: 50,
+          is_admin: false,
+          settings: {},
+          $createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+
+    const Capture = () => {
+      const { profile, refresh } = useUserProfile();
+      return (
+        <div>
+          <span data-testid="xp">{profile?.xp ?? 0}</span>
+          <button data-testid="refresh" onClick={refresh}>
+            Refresh
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <Wrapper>
+        <Capture />
+      </Wrapper>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("xp").textContent).toBe("250");
+    });
+
+    // Zweiter Aufruf schlägt fehl: Profil darf nicht auf Defaults (0 XP)
+    // zurückgesetzt werden, der zuletzt bekannte Stand muss erhalten bleiben.
+    databases.listDocuments.mockRejectedValueOnce(new Error("Appwrite down"));
+    fireEvent.click(screen.getByTestId("refresh"));
+    await waitFor(() => {
+      expect(screen.getByTestId("xp").textContent).toBe("250");
+    });
+  });
+});

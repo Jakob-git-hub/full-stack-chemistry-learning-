@@ -1223,6 +1223,16 @@ async def complete_lesson(
             else await _lesson_xp_reward(databases, request.lesson_id)
         )
 
+        # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
+        # Herzstand nach dem Lektionsabschluss).
+        new_hearts = int(request.hearts_remaining or 3)
+        current_hearts = int(profile.get("hearts") or 3)
+        last_heart_regen = profile.get("last_heart_regen")
+        if new_hearts >= 3:
+            last_heart_regen = None
+        elif new_hearts < current_hearts:
+            last_heart_regen = now.isoformat()
+
         entry = {
             "lessonId": request.lesson_id,
             "title": request.lesson_title,
@@ -1230,7 +1240,7 @@ async def complete_lesson(
             "completedAt": now.isoformat(),
             "score": 100,
             "xpEarned": reward,
-            "heartsRemaining": 3,
+            "heartsRemaining": new_hearts,
             "timeSpentSeconds": request.time_spent_seconds,
         }
         updated_completed = [
@@ -1266,6 +1276,8 @@ async def complete_lesson(
                 "xp": xp,
                 "level": level,
                 "streak": streak,
+                "hearts": new_hearts,
+                "last_heart_regen": last_heart_regen,
                 "last_lesson_date": today,
             },
         )
