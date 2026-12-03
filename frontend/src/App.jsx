@@ -197,6 +197,13 @@ function InnerAppContent() {
     };
   }, []);
 
+  // Admin-Profile betreten den Admin-Bereich direkt beim Laden (ohne Klick auf ⚙️ Admin).
+  useEffect(() => {
+    if (!profileLoading && profile && isAdmin && !showAdmin) {
+      setShowAdmin(true);
+    }
+  }, [profile, profileLoading, isAdmin, showAdmin]);
+
   // -------------------------------------------------------------------------
   // Lektionen laden (aus Appwrite oder Demo-Fallback)
   // -------------------------------------------------------------------------
