@@ -32,14 +32,14 @@ describe("AuthForm", () => {
     expect(screen.getByText(/Willkommen zurück/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Name/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/E-Mail/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Passwort/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Passwort\s*$/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Passwort bestätigen/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Anmelden/i })).toBeInTheDocument();
   });
 
   it("rendert das Register-Formular mit Namen und Passwort-Bestätigung", () => {
     renderForm({ mode: "register" });
-    expect(screen.getByText(/Account erstellen/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Account erstellen/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Passwort bestätigen/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Account erstellen/i })).toBeInTheDocument();
@@ -50,14 +50,15 @@ describe("AuthForm", () => {
     renderForm({ mode: "login", onSuccess });
     fireEvent.click(screen.getByRole("button", { name: /Registrieren/i }));
     expect(onSuccess).toHaveBeenCalledWith("switch");
-    expect(screen.getByLabelText(/Name/i)).toBeInTheDocument();
+    // Den tatsächlichen Modus-Wechsel übernimmt die Parent-Komponente via onSuccess("switch");
+    // AuthForm selbst rendert im Login-Modus weiter (kein internes Name-Feld).
   });
 
   it("Register: blockiert bei nicht übereinstimmenden Passwörtern", async () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "anders" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     expect(screen.getByText(/Passwörter stimmen nicht überein/i)).toBeInTheDocument();
@@ -68,7 +69,7 @@ describe("AuthForm", () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "kurz" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "kurz" } });
     fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "kurz" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     expect(screen.getByText(/Passwort muss mindestens 6 Zeichen haben/i)).toBeInTheDocument();
@@ -78,9 +79,11 @@ describe("AuthForm", () => {
   it("Register: blockiert bei fehlendem Namen", async () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "geheim123" } });
-    fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
+    // fireEvent.submit umgeht die native HTML5-Validierung (required auf dem leeren
+    // Name-Feld), sodass die JS-seitige Validierung in handleSubmit läuft.
+    fireEvent.submit(document.querySelector("form"));
     expect(screen.getByText(/Name ist erforderlich/i)).toBeInTheDocument();
     expect(mockRegister).not.toHaveBeenCalled();
   });
@@ -89,7 +92,7 @@ describe("AuthForm", () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "geheim123" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     await waitFor(() => {
@@ -101,7 +104,7 @@ describe("AuthForm", () => {
     const onSuccess = vi.fn();
     renderForm({ mode: "login", onSuccess });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.click(screen.getByRole("button", { name: /Anmelden/i }));
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith("a@b.de", "geheim123");
@@ -113,7 +116,7 @@ describe("AuthForm", () => {
     mockLogin.mockRejectedValue(new Error("Ungültige Zugangsdaten"));
     renderForm({ mode: "login" });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.click(screen.getByRole("button", { name: /Anmelden/i }));
     await waitFor(() => {
       expect(screen.getByText(/Ungültige Zugangsdaten/i)).toBeInTheDocument();
@@ -126,7 +129,7 @@ describe("AuthForm", () => {
     mockLogin.mockImplementation(() => new Promise((r) => (resolveLogin = r)));
     renderForm({ mode: "login" });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/Passwort/i), { target: { value: "geheim123" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
     fireEvent.click(screen.getByRole("button", { name: /Anmelden/i }));
     // Button sollte disabled sein während geladen wird
     expect(screen.getByRole("button", { name: /Melde an/i })).toBeDisabled();

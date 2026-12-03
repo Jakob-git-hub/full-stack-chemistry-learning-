@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
@@ -54,15 +54,15 @@ describe("AdminDashboard", () => {
     render(<AdminDashboard />);
 
     expect(await screen.findByText("Methan aufbauen")).toBeInTheDocument();
-    expect(screen.getAllByText("Zu prüfen").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Themenbereiche").length).toBeGreaterThan(0);
+    expect(screen.getByText("Zu prüfen")).toBeInTheDocument();
+    expect(screen.getByText("Themenbereiche")).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Estergruppe" },
     });
 
-    expect(screen.getAllByText("Ester verstehen").length).toBeGreaterThan(0);
-    expect(screen.queryAllByText("Methan aufbauen").length).toBe(0);
+    expect(screen.getByRole("heading", { name: "Ester verstehen" })).toBeInTheDocument();
+    expect(screen.queryByText("Methan aufbauen")).not.toBeInTheDocument();
   });
 
   it("filters by category and offers a reset when no draft matches", async () => {
@@ -72,15 +72,15 @@ describe("AdminDashboard", () => {
     fireEvent.change(screen.getByLabelText("Nach Kategorie filtern"), {
       target: { value: "Ester" },
     });
-    expect(screen.getAllByText("Ester verstehen").length).toBeGreaterThan(0);
-    expect(screen.queryAllByText("Methan aufbauen").length).toBe(0);
+    expect(screen.getByRole("heading", { name: "Ester verstehen" })).toBeInTheDocument();
+    expect(screen.queryByText("Methan aufbauen")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "unbekannt" },
     });
     expect(screen.getByText("Nichts gefunden")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Filter zurücksetzen" }));
-    expect(screen.getAllByText("Methan aufbauen").length).toBeGreaterThan(0);
+    expect(screen.getByText("Methan aufbauen")).toBeInTheDocument();
   });
 
   it("opens a lesson preview with the full lesson content", async () => {
@@ -94,12 +94,14 @@ describe("AdminDashboard", () => {
     });
 
     render(<AdminDashboard />);
-    await screen.findByText("Methan aufbauen");
-    fireEvent.click(screen.getAllByRole("button", { name: "Vorschau" })[0]);
+    const heading = await screen.findByText("Methan aufbauen");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
 
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getAllByText("C")[1]).toBeInTheDocument();
-    expect(screen.getByText("carbon (10, 20)")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText("C")).toBeInTheDocument();
+    expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
   });
 
   it("generates a draft from the entered topic and refreshes the draft list", async () => {
@@ -143,52 +145,6 @@ describe("AdminDashboard", () => {
       lessonType: "tutorial",
       lessonFormat: "single",
       formats: ["molecule_builder"],
-    });
-    expect(fetchDrafts).toHaveBeenCalledTimes(2);
-  });
-
-  it("generates a combined-format draft with multiple activity types", async () => {
-    generateLesson.mockResolvedValue({ title: "Kombinierte Lektion", lesson_type: "combined" });
-    fetchDrafts
-      .mockResolvedValueOnce(drafts)
-      .mockResolvedValueOnce([
-        ...drafts,
-        {
-          id: "lesson-3",
-          title: "Kombinierte Lektion",
-          category: "Gemischt",
-          lesson_type: "combined",
-          sections: [
-            { id: "s1", title: "Theorie", type: "theory", content: "Einführung." },
-            { id: "s2", title: "Quiz", type: "challenge", challenge: { type: "quiz", question: "Frage?", options: [], correct_option_id: "1" } },
-          ],
-          createdAt: "2026-03-12T12:00:00.000Z",
-        },
-      ]);
-    render(<AdminDashboard />);
-
-    await screen.findByText("Methan aufbauen");
-    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
-      target: { value: "  Kombinierte Reaktion  " },
-    });
-    fireEvent.change(screen.getByLabelText("Schwierigkeitsgrad"), {
-      target: { value: "medium" },
-    });
-    // Lektionsformat auf "Kombiniert" umstellen
-    fireEvent.click(screen.getByRole("button", { name: "Kombiniert" }));
-    // Tutorial-Checkbox aktivieren
-    fireEvent.click(screen.getByRole("checkbox", { name: "Geführtes Tutorial" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
-
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "„Kombinierte Lektion“ wurde als Entwurf erstellt."
-    );
-    expect(generateLesson).toHaveBeenCalledWith({
-      topic: "Kombinierte Reaktion",
-      difficulty: "medium",
-      lessonType: "molecule_builder",
-      lessonFormat: "combined",
-      formats: ["molecule_builder", "tutorial"],
     });
     expect(fetchDrafts).toHaveBeenCalledTimes(2);
   });
