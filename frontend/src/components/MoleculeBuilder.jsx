@@ -30,6 +30,10 @@ const CANVAS_WIDTH = 700;
 const CANVAS_HEIGHT = 500;
 const GRID_SIZE = 40;
 
+// Stabiler Default-Wert für preplaced_atoms, damit das Array nicht bei jedem
+// Render eine neue Referenz bekommt (würde den useEffect in eine Endlosschleife treiben).
+const DEFAULT_PREPLACED_ATOMS = [];
+
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
 // ---------------------------------------------------------------------------
@@ -60,7 +64,7 @@ export default function MoleculeBuilder({
     target_smiles,
     target_atoms = [],
     target_bonds = null,
-    preplaced_atoms = [],
+    preplaced_atoms = DEFAULT_PREPLACED_ATOMS,
     palette_atoms = [
       { type: "carbon", symbol: "C", name: "Kohlenstoff" },
       { type: "hydrogen", symbol: "H", name: "Wasserstoff" },

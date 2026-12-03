@@ -44,7 +44,7 @@ describe("LessonInProgress", () => {
 
   it("rendert die während-Lektion-Ansicht mit Theorie und Challenge", () => {
     render(<LessonInProgress {...defaultProps} />);
-    expect(screen.getByText(/Methan/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Methan/ })).toBeInTheDocument();
     expect(screen.getByText(/Organic Chemistry/i)).toBeInTheDocument();
     expect(screen.getByText(/Molekül-Baukasten/i)).toBeInTheDocument();
     expect(screen.getByTestId("molecule-builder")).toBeInTheDocument();

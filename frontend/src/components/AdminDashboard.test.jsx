@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
@@ -61,7 +61,7 @@ describe("AdminDashboard", () => {
       target: { value: "Estergruppe" },
     });
 
-    expect(screen.getByText("Ester verstehen")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ester verstehen" })).toBeInTheDocument();
     expect(screen.queryByText("Methan aufbauen")).not.toBeInTheDocument();
   });
 
@@ -72,7 +72,7 @@ describe("AdminDashboard", () => {
     fireEvent.change(screen.getByLabelText("Nach Kategorie filtern"), {
       target: { value: "Ester" },
     });
-    expect(screen.getByText("Ester verstehen")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ester verstehen" })).toBeInTheDocument();
     expect(screen.queryByText("Methan aufbauen")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("searchbox"), {
@@ -94,12 +94,14 @@ describe("AdminDashboard", () => {
     });
 
     render(<AdminDashboard />);
-    await screen.findByText("Methan aufbauen");
-    fireEvent.click(screen.getByRole("button", { name: "Vorschau" }));
+    const heading = await screen.findByText("Methan aufbauen");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
 
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("C")).toBeInTheDocument();
-    expect(screen.getByText("carbon (10, 20)")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText("C")).toBeInTheDocument();
+    expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
   });
 
   it("generates a draft from the entered topic and refreshes the draft list", async () => {

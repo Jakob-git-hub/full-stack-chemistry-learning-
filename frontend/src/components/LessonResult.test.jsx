@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import LessonResult from "./LessonResult";
 
 // Mock des UserProfileContext
@@ -37,7 +37,7 @@ describe("LessonResult", () => {
 
   it("rendert die Lektions-Ergebnis-Ansicht", () => {
     render(<LessonResult {...defaultProps} />);
-    expect(screen.getByText(/Lektion abgeschlossen/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Lektion abgeschlossen/ })).toBeInTheDocument();
     expect(screen.getByText(/Methan/i)).toBeInTheDocument();
   });
 
@@ -71,10 +71,14 @@ describe("LessonResult", () => {
     expect(defaultProps.onBackToSkillTree).toHaveBeenCalled();
   });
 
-  it("kopiert das Teilen-Ergebnis in die Zwischenablage (Fallback)", () => {
+  it("kopiert das Teilen-Ergebnis in die Zwischenablage (Fallback)", async () => {
+    // navigator.share muss nicht verfügbar sein, damit der Clipboard-Fallback greift
+    window.navigator.share = undefined;
     render(<LessonResult {...defaultProps} />);
     fireEvent.click(screen.getByText(/Ergebnis teilen/));
     expect(window.navigator.clipboard.writeText).toHaveBeenCalled();
-    expect(window.alert).toHaveBeenCalledWith("Ergebnis in die Zwischenablage kopiert!");
+    await waitFor(() => {
+      expect(window.alert).toHaveBeenCalledWith("Ergebnis in die Zwischenablage kopiert!");
+    });
   });
 });
