@@ -1,5 +1,6 @@
 import { Account } from "appwrite";
 import { client } from "./appwrite";
+import { createDefaultProfile } from "./profileData";
 
 const BACKEND_API_URL = (
   import.meta.env.VITE_BACKEND_API_URL ||
@@ -11,6 +12,39 @@ const COMPLETED_LESSONS_KEY = "chemvibe_completed_lessons";
 /** Demo-Modus: Appwrite ist nicht konfiguriert (keine VITE_APPWRITE_PROJECT_ID). */
 function isDemoMode() {
   return !import.meta.env.VITE_APPWRITE_PROJECT_ID;
+}
+
+const DEMO_PROFILE_KEY = "chemvibe_demo_profile"; // gleiche Shape wie UserProfileContext
+
+const entryLessonId = (e) => (typeof e === "string" ? e : e?.lessonId);
+
+/** Streak wie im UserProfileContext (getNextStreak) berechnen. */
+function nextStreak(streak, lastLessonDate, today) {
+  if (lastLessonDate === today) return streak;
+  const yesterday = new Date(`${today}T00:00:00.000Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return lastLessonDate === yesterday.toISOString().slice(0, 10) ? streak + 1 : 1;
+}
+
+/** Liest das Demo-Profil aus localStorage (Shape wie UserProfileContext), sonst null. */
+function readDemoProfile() {
+  try {
+    const raw = localStorage.getItem(DEMO_PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return { ...createDefaultProfile(true), ...parsed };
+  } catch (err) {
+    console.warn("Konnte Demo-Profil nicht aus localStorage lesen:", err.message);
+    return null;
+  }
+}
+
+function writeDemoProfile(profile) {
+  try {
+    localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
+  } catch (err) {
+    console.warn("Konnte Demo-Profil nicht in localStorage speichern:", err.message);
+  }
 }
 
 /** Liest den Array abgeschlossener Lektionen aus localStorage. */
@@ -116,10 +150,13 @@ export async function generateLesson({
  * Markiert eine Lektion als abgeschlossen.
  *
  * Im Demo-Modus (Appwrite nicht konfiguriert) oder wenn das Backend nicht
- * erreichbar ist, wird der Abschluss in localStorage unter
- * `chemvibe_completed_lessons` persistiert und ein backend-ähnliches Ergebnis
- * ({ xp, level, streak, leveledUp, lessonEntry }) zurückgegeben, sodass die
- * UI nicht abstürzt.
+ * erreichbar ist, wird der Abschluss in localStorage persistiert und ein
+ * backend-ähnliches Ergebnis ({ xp, level, streak, leveledUp, lessonEntry,
+ * offline: true }) zurückgegeben, sodass die UI nicht abstürzt. Der Abschluss
+ * wird sowohl unter `chemvibe_completed_lessons` (Abwärtskompatibilität) als
+ * auch – in derselben Shape, die UserProfileContext liest und schreibt – im
+ * Demo-Profil unter `chemvibe_demo_profile` gespiegelt, damit XP, Level,
+ * Streak, Herzen und Lernverlauf in der UI sichtbar sind.
  */
 export async function completeLesson({
   lessonId,
@@ -142,27 +179,85 @@ export async function completeLesson({
       heartsRemaining,
       timeSpentSeconds,
     };
-    const existingIndex = entries.findIndex((e) => e.lessonId === lessonId);
-    const updated =
+    const existingIndex = entries.findIndex((e) => entryLessonId(e) === lessonId);
+    const completedEntries =
       existingIndex >= 0
         ? entries.map((e, i) => (i === existingIndex ? entry : e))
         : [...entries, entry];
-    writeCompletedLessons(updated);
+    writeCompletedLessons(completedEntries);
 
-    const totalXp = updated.reduce((sum, e) => sum + (e.xpEarned || 0), 0);
-    const previousXp = totalXp - (xpReward || 0);
-    const level = Math.floor(totalXp / 100) + 1;
-    const previousLevel = Math.floor(previousXp / 100) + 1;
+    const totalXp = completedEntries.reduce(
+      (sum, e) => sum + (e.xpEarned || 0),
+      0
+    );
     const completedDays = new Set(
-      updated.map((e) => e.completedAt?.slice(0, 10))
+      completedEntries
+        .map((e) => (typeof e === "string" ? null : e.completedAt?.slice(0, 10)))
+        .filter(Boolean)
     ).size;
 
-    return {
-      xp: totalXp,
+    // Den Abschluss zusätzlich in das Demo-Profil (`chemvibe_demo_profile`)
+    // spiegeln – dieselbe Shape, die UserProfileContext liest und schreibt –,
+    // damit die UI XP, Level, Streak, Herzen und Lernverlauf auch ohne
+    // Backend/Appwrite widerspiegelt.
+    const today = new Date().toISOString().slice(0, 10);
+    const demoProfile = readDemoProfile();
+    const baseCompleted =
+      demoProfile && Array.isArray(demoProfile.completedLessons)
+        ? demoProfile.completedLessons
+        : completedEntries;
+    const replaced = baseCompleted.find((e) => entryLessonId(e) === lessonId);
+    const replacedXp =
+      replaced && typeof replaced !== "string" ? Number(replaced.xpEarned) || 0 : 0;
+
+    let xp;
+    let level;
+    let streak;
+    let leveledUp;
+    if (demoProfile) {
+      // Profil-basiert akkumulieren (XP kann auch aus Nicht-Lektions-Quellen stammen)
+      const prevXp = (typeof demoProfile.xp === "number" ? demoProfile.xp : 0) - replacedXp;
+      const prevLevel =
+        typeof demoProfile.level === "number"
+          ? demoProfile.level
+          : Math.floor(prevXp / 100) + 1;
+      xp = prevXp + (xpReward || 0);
+      level = Math.floor(xp / 100) + 1;
+      leveledUp = level > prevLevel;
+      streak = nextStreak(demoProfile.streak || 0, demoProfile.lastLessonDate, today);
+    } else {
+      // Kein Demo-Profil vorhanden: Werte aus den gespeicherten Abschlüssen ableiten
+      xp = totalXp;
+      level = Math.floor(xp / 100) + 1;
+      leveledUp = level > Math.floor((totalXp - (xpReward || 0)) / 100) + 1;
+      streak = completedDays;
+    }
+
+    const demoIndex = baseCompleted.findIndex(
+      (e) => entryLessonId(e) === lessonId
+    );
+    const updatedDemoCompleted =
+      demoIndex >= 0
+        ? baseCompleted.map((e, i) => (i === demoIndex ? entry : e))
+        : [...baseCompleted, entry];
+
+    writeDemoProfile({
+      ...(demoProfile ?? createDefaultProfile(true)),
+      completedLessons: updatedDemoCompleted,
+      xp,
       level,
-      streak: completedDays,
-      leveledUp: level > previousLevel,
+      streak,
+      lastLessonDate: today,
+      hearts: heartsRemaining ?? demoProfile?.hearts ?? 3,
+    });
+
+    return {
+      xp,
+      level,
+      streak,
+      leveledUp,
       lessonEntry: entry,
+      offline: true,
     };
   };
 

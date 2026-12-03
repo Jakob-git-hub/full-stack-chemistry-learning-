@@ -116,17 +116,36 @@ RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
 # Cap the number of distinct IPs tracked in memory so the dict cannot grow
 # unboundedly under a flood of unique client addresses.
 MAX_TRACKED_IPS = int(os.getenv("MAX_TRACKED_IPS", "10000"))
+# Comma-separated list of trusted reverse-proxy IPs. X-Forwarded-For is only
+# honored when the direct peer is one of these; otherwise the header is
+# ignored so clients cannot spoof their address. Empty (default) = trust none.
+TRUSTED_PROXY_IPS = {
+    ip.strip()
+    for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")
+    if ip.strip()
+}
 _rate_limit_state: dict[str, list[float]] = {}
 
 
 def _client_ip(request: Request) -> str:
     """Client IP for rate limiting.
 
-    Derives the address from the direct TCP peer (request.client.host) so a
-    client cannot spoof it via the X-Forwarded-For header. Falls back to
-    "unknown" when there is no peer info.
+    Uses the direct TCP peer (request.client.host). The X-Forwarded-For
+    header is only trusted when the peer is a configured trusted proxy
+    (TRUSTED_PROXY_IPS); the left-most forwarded entry is then used.
+    Falls back to "unknown" when there is no peer info.
     """
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else None
+    if peer and peer in TRUSTED_PROXY_IPS:
+        forwarded_for = request.headers.get("x-forwarded-for")
+        if forwarded_for:
+            candidate = forwarded_for.split(",")[0].strip()
+            try:
+                ipaddress.ip_address(candidate)
+            except ValueError:
+                return peer
+            return candidate
+    return peer or "unknown"
 
 
 def rate_limit_exceeded(request: Request) -> bool:
@@ -417,23 +436,32 @@ app = FastAPI(
     lifespan=app_lifespan,
 )
 
+# Browsers reject Access-Control-Allow-Origin: * together with credentials, so
+# when the wildcard default is in effect we must not send credentials. Set
+# ALLOWED_ORIGINS to an explicit origin list to enable credentialed CORS.
+_ALLOW_ALL_ORIGINS = "*" in ALLOWED_ORIGINS
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=not _ALLOW_ALL_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Infrastructure endpoints exempt from rate limiting.
+_RATE_LIMIT_EXEMPT_PATHS = frozenset({"/health", "/docs", "/redoc", "/openapi.json"})
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next: Callable) -> JSONResponse:
     """Simple per-IP sliding-window rate limiter.
 
-    Infrastructure endpoints such as /health are exempt so health checks
-    cannot be rate-limited into appearing unhealthy.
+    Infrastructure endpoints such as /health, /docs, /openapi.json and /redoc
+    are exempt so health checks and API docs cannot be rate-limited.
     """
-    if request.url.path == "/health":
+    if request.url.path in _RATE_LIMIT_EXEMPT_PATHS:
         return await call_next(request)
     if rate_limit_exceeded(request):
         return JSONResponse(
@@ -703,7 +731,11 @@ async def plan_scraping(topic: str) -> list[str]:
         pass
 
     urls = re.findall(r'https?://[^\s"\']+', content)
-    return urls or [f"https://en.wikipedia.org/wiki/{quote(topic)}"]
+    # Wikipedia expects underscores between words; quote each path segment
+    # safely (keeping the underscores) so unusual topic characters can't
+    # break or inject into the fallback URL.
+    safe_topic = quote(topic.replace(" ", "_"), safe="_")
+    return urls or [f"https://en.wikipedia.org/wiki/{safe_topic}"]
 
 
 async def _fetch_one_zyte(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
@@ -1075,6 +1107,66 @@ async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
     return {"authorized": True}
 
 
+# Server-side XP rewards keyed by lesson difficulty. Clients cannot be
+# trusted, so XP is always derived from the lesson stored in Appwrite.
+# (No difficulty→XP mapping existed elsewhere in the codebase; medium keeps
+# the previous flat 30 XP default.)
+XP_BY_DIFFICULTY = {"easy": 20, "medium": 30, "hard": 50}
+DEFAULT_XP_REWARD = XP_BY_DIFFICULTY["medium"]
+
+
+def _lesson_difficulty_from_doc(doc: dict[str, Any]) -> Optional[str]:
+    """Extract the difficulty from a lesson document.
+
+    Checks the top-level challenge first (single-format lessons), then the
+    per-section challenges (combined lessons). Handles the challenge field
+    being stored as a JSON string.
+    """
+
+    def _parse_challenge(raw: Any) -> Optional[dict[str, Any]]:
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                return None
+        return raw if isinstance(raw, dict) else None
+
+    challenge = _parse_challenge(doc.get("challenge"))
+    if challenge and challenge.get("difficulty"):
+        return str(challenge["difficulty"]).strip().lower()
+    for section in doc.get("sections") or []:
+        if not isinstance(section, dict):
+            continue
+        section_challenge = _parse_challenge(section.get("challenge"))
+        if section_challenge and section_challenge.get("difficulty"):
+            return str(section_challenge["difficulty"]).strip().lower()
+    return None
+
+
+async def _lesson_xp_reward(databases: Databases, lesson_id: str) -> int:
+    """Derive the XP reward for a lesson from its stored difficulty.
+
+    Falls back to the medium reward when the lesson cannot be loaded or
+    declares no difficulty — the client is never trusted to report XP.
+    """
+    try:
+        doc = await run_appwrite(
+            databases.get_document,
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "Lesson %s could not be loaded for XP derivation; using default: %s",
+            lesson_id,
+            exc,
+        )
+        return DEFAULT_XP_REWARD
+    difficulty = _lesson_difficulty_from_doc(doc)
+    return XP_BY_DIFFICULTY.get(difficulty or "", DEFAULT_XP_REWARD)
+
+
 @app.post("/lessons/complete")
 async def complete_lesson(
     request: CompleteLessonRequest,
@@ -1121,9 +1213,15 @@ async def complete_lesson(
             for existing in normalized_completed
         )
 
-        # XP serverseitig bestimmt (Client-Werte xp_reward/score/hearts_remaining
-        # werden ignoriert, damit Clients nicht mogeln konnen).
-        reward = 0 if already_completed else 30
+        # XP serverseitig bestimmt: anhand der Schwierigkeit der in Appwrite
+        # gespeicherten Lektion. Client-Werte (xp_reward/score/hearts_remaining)
+        # werden ignoriert, damit Clients nicht mogeln konnen. Wiederholtes
+        # Abschließen derselben Lektion gibt 0 XP.
+        reward = (
+            0
+            if already_completed
+            else await _lesson_xp_reward(databases, request.lesson_id)
+        )
 
         entry = {
             "lessonId": request.lesson_id,

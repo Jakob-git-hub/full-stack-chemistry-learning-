@@ -19,6 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   localStorage.removeItem("chemvibe_completed_lessons");
+  localStorage.removeItem("chemvibe_demo_profile");
 });
 
 describe("generateLesson", () => {
@@ -285,5 +286,78 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(JSON.parse(localStorage.getItem("chemvibe_completed_lessons"))).toHaveLength(
       2
     );
+  });
+});
+
+describe("completeLesson (Demo-Profil-Spiegelung)", () => {
+  const lessonArgs = {
+    lessonId: "lesson-mirror",
+    xpReward: 30,
+    score: 100,
+    heartsRemaining: 2,
+    lessonTitle: "Methanol",
+    lessonCategory: "Alcohols",
+    timeSpentSeconds: 42,
+  };
+
+  it("spiegelt den Abschluss ins Demo-Profil (chemvibe_demo_profile)", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+
+    const result = await completeLesson(lessonArgs);
+
+    const demoProfile = JSON.parse(
+      localStorage.getItem("chemvibe_demo_profile")
+    );
+    expect(demoProfile).toBeTruthy();
+    expect(demoProfile.xp).toBe(30);
+    expect(demoProfile.level).toBe(1);
+    expect(demoProfile.streak).toBe(1);
+    expect(demoProfile.hearts).toBe(2);
+    expect(demoProfile.lastLessonDate).toBe(
+      new Date().toISOString().slice(0, 10)
+    );
+    expect(demoProfile.completedLessons).toHaveLength(1);
+    expect(demoProfile.completedLessons[0]).toMatchObject({
+      lessonId: "lesson-mirror",
+      xpEarned: 30,
+      heartsRemaining: 2,
+      title: "Methanol",
+      category: "Alcohols",
+    });
+    expect(result).toMatchObject({ xp: 30, level: 1, streak: 1, offline: true });
+  });
+
+  it("akkumuliert XP auf einem bestehenden Demo-Profil statt es zu überschreiben", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+    localStorage.setItem(
+      "chemvibe_demo_profile",
+      JSON.stringify({
+        xp: 90,
+        level: 1,
+        streak: 1,
+        hearts: 3,
+        lastLessonDate: "2000-01-01",
+        completedLessons: [
+          {
+            lessonId: "old-lesson",
+            title: "Alt",
+            category: "Alkane",
+            completedAt: "2000-01-01T00:00:00.000Z",
+            xpEarned: 90,
+            heartsRemaining: 3,
+          },
+        ],
+      })
+    );
+
+    const result = await completeLesson(lessonArgs);
+
+    const demoProfile = JSON.parse(
+      localStorage.getItem("chemvibe_demo_profile")
+    );
+    expect(demoProfile.xp).toBe(120);
+    expect(demoProfile.level).toBe(2);
+    expect(demoProfile.completedLessons).toHaveLength(2);
+    expect(result).toMatchObject({ xp: 120, level: 2, leveledUp: true });
   });
 });
