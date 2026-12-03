@@ -88,6 +88,6 @@ describe("LessonInProgress", () => {
     fireEvent.click(screen.getByText("Nächste ▶"));
     fireEvent.click(screen.getByTestId("challenge-complete"));
     await new Promise((r) => setTimeout(r, 0));
-    expect(defaultProps.onComplete).toHaveBeenCalledWith(30);
+    expect(defaultProps.onComplete).toHaveBeenCalledWith(30, undefined, undefined);
   });
 });

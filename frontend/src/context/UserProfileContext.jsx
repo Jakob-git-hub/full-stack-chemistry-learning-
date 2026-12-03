@@ -542,6 +542,7 @@ export function UserProfileProvider({ children, user }) {
     loseHeart,
     regenerateHearts,
     completeLesson,
+    updateProfile,
     isLessonCompleted,
     getLessonResult,
     getAchievements,

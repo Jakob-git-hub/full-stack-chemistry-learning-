@@ -282,10 +282,44 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(result.xp).toBe(110);
     expect(result.level).toBe(2);
     expect(result.leveledUp).toBe(true);
-    expect(result.streak).toBe(2);
+    // Streak zählt aufeinanderfolgende Tage rückwärts ab heute.
+    // Die alte Lektion liegt am 2026-01-01 (nicht aufeinanderfolgend mit heute),
+    // daher ist der Streak 1 (nur heute), nicht 2 distinct days.
+    expect(result.streak).toBe(1);
     expect(JSON.parse(localStorage.getItem("chemvibe_completed_lessons"))).toHaveLength(
       2
     );
+  });
+
+  it("countet einen aufeinanderfolgenden Streak für gestern + heute", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
+
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    localStorage.setItem(
+      "chemvibe_completed_lessons",
+      JSON.stringify([
+        {
+          lessonId: "old-lesson",
+          title: "Gestern",
+          category: "Alkanes",
+          completedAt: yesterday,
+          score: 100,
+          xpEarned: 50,
+          heartsRemaining: 3,
+          timeSpentSeconds: 10,
+        },
+      ])
+    );
+
+    const result = await completeLesson({
+      ...lessonArgs,
+      xpReward: 20,
+      lessonId: "lesson-2",
+    });
+
+    expect(result.streak).toBe(2);
+    expect(result.xp).toBe(70);
   });
 });
 

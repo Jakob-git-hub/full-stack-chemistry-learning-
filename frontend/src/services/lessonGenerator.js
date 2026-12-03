@@ -190,11 +190,11 @@ export async function completeLesson({
       (sum, e) => sum + (e.xpEarned || 0),
       0
     );
-    const completedDays = new Set(
+    const completedDaysSet = new Set(
       completedEntries
         .map((e) => (typeof e === "string" ? null : e.completedAt?.slice(0, 10)))
         .filter(Boolean)
-    ).size;
+    );
 
     // Den Abschluss zusätzlich in das Demo-Profil (`chemvibe_demo_profile`)
     // spiegeln – dieselbe Shape, die UserProfileContext liest und schreibt –,
@@ -230,7 +230,16 @@ export async function completeLesson({
       xp = totalXp;
       level = Math.floor(xp / 100) + 1;
       leveledUp = level > Math.floor((totalXp - (xpReward || 0)) / 100) + 1;
-      streak = completedDays;
+      // Streak = aufeinanderfolgende Tage rückwärts ab heute (nicht: distinct days ever)
+      let streakCount = 0;
+      let cursor = today;
+      while (completedDaysSet.has(cursor)) {
+        streakCount++;
+        const day = new Date(`${cursor}T00:00:00.000Z`);
+        day.setUTCDate(day.getUTCDate() - 1);
+        cursor = day.toISOString().slice(0, 10);
+      }
+      streak = streakCount;
     }
 
     const demoIndex = baseCompleted.findIndex(
