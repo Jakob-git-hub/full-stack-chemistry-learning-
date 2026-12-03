@@ -78,6 +78,68 @@ function getNextStreak(streak, lastLessonDate, today) {
   return lastLessonDate === yesterday.toISOString().slice(0, 10) ? streak + 1 : 1;
 }
 
+// Lokale Abschluss-Logik (Demo-Modus und Fallback bei nicht erreichbarem
+// Backend): berechnet XP, Level, Streak, Herzen und den Lernverlauf-Eintrag
+// aus dem aktuellen Profil, ohne externe Aufrufe. Wird sowohl im Demo-Zweig
+// (mit Persistierung nach localStorage) als auch im Appwrite-Zweig (nur
+// lokaler State) verwendet, damit die UI im Offline-Fall den Abschluss
+// sofort widerspiegelt.
+function computeLocalCompletion(
+  profile,
+  { lessonId, xpReward, score, heartsRemaining, lessonTitle, lessonCategory, timeSpent }
+) {
+  const completed = Array.isArray(profile?.completedLessons)
+    ? profile.completedLessons
+    : [];
+  const entryId = (e) => (typeof e === "string" ? e : e?.lessonId);
+  const already = completed.some((e) => entryId(e) === lessonId);
+  const entry = {
+    lessonId,
+    title: lessonTitle,
+    category: lessonCategory,
+    completedAt: new Date().toISOString(),
+    score,
+    xpEarned: xpReward,
+    heartsRemaining,
+    timeSpentSeconds: timeSpent,
+  };
+  const updatedCompleted = already
+    ? completed.map((e) => (entryId(e) === lessonId ? entry : e))
+    : [...completed, entry];
+
+  const replaced = completed.find((e) => entryId(e) === lessonId);
+  const replacedXp =
+    replaced && typeof replaced !== "string" ? Number(replaced.xpEarned) || 0 : 0;
+
+  const prevXp = (profile?.xp || 0) - replacedXp;
+  const prevLevel = Math.floor(prevXp / 100) + 1;
+  const newXp = prevXp + xpReward;
+  const newLevel = Math.floor(newXp / 100) + 1;
+  const leveledUp = newLevel > prevLevel;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const newStreak = getNextStreak(
+    profile?.streak || 0,
+    profile?.lastLessonDate,
+    today
+  );
+
+  return {
+    updates: {
+      completedLessons: updatedCompleted,
+      xp: newXp,
+      level: newLevel,
+      streak: newStreak,
+      lastLessonDate: today,
+      hearts: heartsRemaining,
+    },
+    lessonEntry: entry,
+    newXp,
+    newLevel,
+    leveledUp,
+  };
+}
+
 export function UserProfileProvider({ children, user }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -306,6 +368,30 @@ export function UserProfileProvider({ children, user }) {
           lessonCategory,
           timeSpentSeconds: timeSpent,
         });
+        if (result?.offline) {
+          // Backend war nicht erreichbar: Abschluss nur lokal spiegeln, damit
+          // die UI XP/Level/Streak/Herzen/Lernverlauf zeigt. Es wird bewusst
+          // NICHT nach Appwrite geschrieben – das Backend ist die Quelle der
+          // Wahrheit; der lokale Stand wird beim nächsten erfolgreichen
+          // loadProfile() überschrieben.
+          const local = computeLocalCompletion(profile, {
+            lessonId,
+            xpReward,
+            score,
+            heartsRemaining,
+            lessonTitle,
+            lessonCategory,
+            timeSpent,
+          });
+          setProfile((prev) => ({ ...(prev || profile), ...local.updates }));
+          return {
+            newXp: local.newXp,
+            newLevel: local.newLevel,
+            leveledUp: local.leveledUp,
+            lessonEntry: result.lessonEntry ?? local.lessonEntry,
+            offline: true,
+          };
+        }
         await loadProfile();
         return {
           newXp: result.xp,
@@ -315,46 +401,22 @@ export function UserProfileProvider({ children, user }) {
         };
       }
 
-      const completed = profile.completedLessons || [];
-      const already = completed.find((e) => e.lessonId === lessonId);
-      const entry = {
-        lessonId,
-        title: lessonTitle,
-        category: lessonCategory,
-        completedAt: new Date().toISOString(),
-        score,
-        xpEarned: xpReward,
-        heartsRemaining,
-        timeSpentSeconds: timeSpent,
-      };
-      const updatedCompleted = already
-        ? completed.map((e) => (e.lessonId === lessonId ? entry : e))
-        : [...completed, entry];
+      // Ein einziger lokaler Schreibvorgang mit allen Feldern auf einmal
+      // (vermeidet mehrere Zwischenzustände und spiegelt XP/Level/Streak/
+      // Herzen/Lernverlauf ins Demo-Profil).
+      const { updates, lessonEntry, newXp, newLevel, leveledUp } =
+        computeLocalCompletion(profile, {
+          lessonId,
+          xpReward,
+          score,
+          heartsRemaining,
+          lessonTitle,
+          lessonCategory,
+          timeSpent,
+        });
+      await updateProfile(updates);
 
-      // XP + Level lokal berechnen (wie addXp, aber ohne separaten Schreibvorgang)
-      const newXp = (profile.xp || 0) + xpReward;
-      const newLevel = Math.floor(newXp / 100) + 1;
-      const leveledUp = newLevel > (profile.level || 1);
-
-      // Streak lokal berechnen (wie incrementStreak, aber ohne separaten Schreibvorgang)
-      const today = new Date().toISOString().slice(0, 10);
-      const newStreak = getNextStreak(
-        profile.streak || 0,
-        profile.lastLessonDate,
-        today
-      );
-
-      // Ein einziger Appwrite-Schreibvorgang mit allen Feldern auf einmal
-      // (vermeidet 3 sequentielle Netzwerkaufrufe und Zwischenzustände)
-      await updateProfile({
-        completedLessons: updatedCompleted,
-        xp: newXp,
-        level: newLevel,
-        streak: newStreak,
-        lastLessonDate: today,
-      });
-
-      return { newXp, newLevel, leveledUp, lessonEntry: entry };
+      return { newXp, newLevel, leveledUp, lessonEntry };
     },
     [profile, updateProfile, loadProfile]
   );

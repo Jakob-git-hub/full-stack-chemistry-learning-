@@ -166,4 +166,50 @@ describe("MoleculeBuilder mobile interactions", () => {
     expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
     expect(onComplete).toHaveBeenCalledWith(30);
   });
+
+  it("lehnt ein übervalentes Molekül ab (Kohlenstoff mit 5 Einfachbindungen)", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const overvalentChallenge = {
+      question: "Baue die Zielstruktur.",
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "hydrogen", symbol: "H", name: "Wasserstoff" },
+      ],
+      target_atoms: [
+        { type: "carbon" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+      ],
+      target_bonds: 5,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={overvalentChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    for (let i = 0; i < 5; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Wasserstoff hinzufügen" }));
+    }
+    const atoms = canvas.querySelectorAll("g[transform]");
+    const carbon = atoms[0];
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    for (let i = 1; i <= 5; i++) {
+      fireEvent.pointerDown(carbon, { pointerId: i * 2 - 1 });
+      fireEvent.pointerDown(atoms[i], { pointerId: i * 2 });
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.getByText(/Noch nicht ganz richtig/)).toBeInTheDocument();
+  });
 });

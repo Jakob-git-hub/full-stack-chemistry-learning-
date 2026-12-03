@@ -295,13 +295,59 @@ export default function MoleculeBuilder({
       let message = "";
       const bondOrderCount = bonds.reduce((count, bond) => count + (bond.order ?? 1), 0);
 
+      // --- Bindungsprüfung: jede Bindung muss zwei verschiedene, existierende
+      //     Atome verbinden; die Summe der Bindungsordnungen zwischen zwei
+      //     Atomen darf deren maximale Mehrfachbindung (max. 3, begrenzt durch
+      //     die kleinere Element-Valenz) nicht überschreiten ---
+      const atomById = new Map(atoms.map((atom) => [atom.id, atom]));
+      let bondsOk = true;
+      let bondsMessage = "";
+      const failsBonds = (msg) => {
+        if (bondsOk) bondsMessage = msg;
+        bondsOk = false;
+      };
+      const pairBondOrder = new Map();
+      const validBonds = [];
+      bonds.forEach((bond) => {
+        const order = bond.order ?? 1;
+        const a = bond.atom1;
+        const b = bond.atom2;
+        if (!atomById.has(a) || !atomById.has(b)) {
+          failsBonds("Eine Bindung verweist auf ein Atom, das nicht mehr existiert.");
+          return;
+        }
+        if (a === b) {
+          failsBonds("Ein Atom kann nicht mit sich selbst verbunden werden.");
+          return;
+        }
+        if (!Number.isInteger(order) || order < 1 || order > 3) {
+          failsBonds("Ungültige Bindungsart (nur Einfach-, Doppel- oder Dreifachbindungen).");
+          return;
+        }
+        const pairKey = a < b ? `${a}::${b}` : `${b}::${a}`;
+        pairBondOrder.set(pairKey, (pairBondOrder.get(pairKey) || 0) + order);
+        validBonds.push({ a, b, order });
+      });
+      pairBondOrder.forEach((total, pairKey) => {
+        const [a, b] = pairKey.split("::");
+        const maxPairOrder = Math.min(
+          3,
+          MAX_VALENCY[atomById.get(a)?.type] ?? 4,
+          MAX_VALENCY[atomById.get(b)?.type] ?? 4
+        );
+        if (total > maxPairOrder) {
+          failsBonds(
+            `Zwischen zwei Atomen sind höchstens ${maxPairOrder} Bindungsordnungen möglich (gefunden: ${total}).`
+          );
+        }
+      });
+
       // --- Valenzprüfung: Gesamtbindungsordnung pro Atom darf das für den
       //     Element-Typ zulässige Maximum nicht überschreiten ---
       const atomBondOrder = {};
-      bonds.forEach((bond) => {
-        const order = bond.order ?? 1;
-        atomBondOrder[bond.atom1] = (atomBondOrder[bond.atom1] || 0) + order;
-        atomBondOrder[bond.atom2] = (atomBondOrder[bond.atom2] || 0) + order;
+      validBonds.forEach(({ a, b, order }) => {
+        atomBondOrder[a] = (atomBondOrder[a] || 0) + order;
+        atomBondOrder[b] = (atomBondOrder[b] || 0) + order;
       });
 
       let valencyOk = true;
@@ -319,14 +365,14 @@ export default function MoleculeBuilder({
       //     Struktur sein (außer bei Einzel-Atom-Molekülen) ---
       let connectivityOk = true;
       let connectivityMessage = "";
-      if (atoms.length > 1) {
+      if (bondsOk && atoms.length > 1) {
         const adjacency = {};
         atoms.forEach((atom) => {
           adjacency[atom.id] = [];
         });
-        bonds.forEach((bond) => {
-          adjacency[bond.atom1].push(bond.atom2);
-          adjacency[bond.atom2].push(bond.atom1);
+        validBonds.forEach(({ a, b }) => {
+          adjacency[a].push(b);
+          adjacency[b].push(a);
         });
         const visited = new Set([atoms[0].id]);
         const stack = [atoms[0].id];
@@ -345,7 +391,7 @@ export default function MoleculeBuilder({
         }
       }
 
-      const structureOk = valencyOk && connectivityOk;
+      const structureOk = bondsOk && valencyOk && connectivityOk;
 
       if (target_smiles) {
         // Einfache SMILES-Validierung: vergleiche Atom-Typen und Bindungsanzahl
@@ -359,7 +405,9 @@ export default function MoleculeBuilder({
 
         isCorrect = atomsMatch && bondsMatch && structureOk;
 
-        if (!valencyOk) {
+        if (!bondsOk) {
+          message = bondsMessage;
+        } else if (!valencyOk) {
           message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
         } else if (!connectivityOk) {
           message = connectivityMessage;
@@ -380,7 +428,9 @@ export default function MoleculeBuilder({
 
         isCorrect = atomsMatch && bondsMatch && structureOk;
 
-        if (!valencyOk) {
+        if (!bondsOk) {
+          message = bondsMessage;
+        } else if (!valencyOk) {
           message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
         } else if (!connectivityOk) {
           message = connectivityMessage;
