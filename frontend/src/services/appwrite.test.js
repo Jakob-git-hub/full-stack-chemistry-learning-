@@ -79,7 +79,8 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
   });
 
   it("fetchDrafts ruft fetchLessons mit 'draft' auf", async () => {
-    mockListDocuments.mockResolvedValue({ documents: [lessonDoc] });
+    const draftDoc = { ...lessonDoc, status: "draft" };
+    mockListDocuments.mockResolvedValue({ documents: [draftDoc] });
     const result = await fetchDrafts();
     expect(mockListDocuments).toHaveBeenCalledWith(
       APPWRITE_CONFIG.DATABASE_ID,

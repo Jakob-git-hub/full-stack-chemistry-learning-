@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import Profile from "./Profile";
 
 // LessonHistory, Badges, AchievementBadge mocken
@@ -64,15 +64,15 @@ describe("Profile", () => {
   it("rendert die Profil-Übersicht mit Avatar, Level, XP, Streak, Herzen", () => {
     render(<Profile {...defaultProps} />);
     expect(screen.getByText(/Testnutzer/i)).toBeInTheDocument();
-    expect(screen.getByText(/Level 2/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Level 2/i)).toHaveLength(2);
     expect(screen.getByText(/⚡ 150/)).toBeInTheDocument();
     expect(screen.getByText(/🔥 5/)).toBeInTheDocument();
-    expect(screen.getByText(/❤️ 3/)).toBeInTheDocument();
+    expect(screen.getAllByText(/❤️ 3/)).toHaveLength(2);
   });
 
   it("zeigt die XP-Bar und Fortschritt zum nächsten Level an", () => {
     render(<Profile {...defaultProps} />);
-    expect(screen.getByText(/150 XP bis Level 3/i)).toBeInTheDocument();
+    expect(screen.getByText(/50 XP bis Level 3/i)).toBeInTheDocument();
     expect(screen.getByText(/50% zum nächsten Level/i)).toBeInTheDocument();
   });
 
@@ -85,18 +85,18 @@ describe("Profile", () => {
   it("wechselt zwischen Tabs (Übersicht, Verlauf, Erfolge, Einstellungen)", () => {
     render(<Profile {...defaultProps} />);
     expect(screen.getByText(/Übersicht/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Verlauf/i));
+    fireEvent.click(screen.getAllByText(/Verlauf/i)[0]);
     expect(screen.getByTestId("lesson-history")).toBeInTheDocument();
     fireEvent.click(screen.getByText(/Erfolge/i));
     expect(screen.getByTestId("badge-first-molecule")).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Einstellungen/i));
-    expect(screen.getByText(/Einstellungen/i)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
+    expect(screen.getAllByText(/Einstellungen/i)[1]).toBeInTheDocument();
   });
 
   it("zeigt Kurz-Statistiken an", () => {
     render(<Profile {...defaultProps} />);
-    expect(screen.getByText(/1/i)).toBeInTheDocument(); // abgeschlossene Lektionen
-    expect(screen.getByText(/150/i)).toBeInTheDocument(); // Gesamt-XP
+    expect(screen.getByText(/^1$/)).toBeInTheDocument(); // abgeschlossene Lektionen
+    expect(screen.getAllByText(/150/)).toHaveLength(2);
   });
 
   it("regeneriert Herzen beim Klick", () => {
@@ -105,9 +105,16 @@ describe("Profile", () => {
     // regenerateHearts ist gemockt, nur prüfen dass kein Fehler auftritt
   });
 
-  it("schaltet Demo-Modus um", () => {
+  it("schaltet Demo-Modus um", async () => {
     render(<Profile {...defaultProps} />);
-    fireEvent.click(screen.getByText(/Zum Demo-Modus wechseln/));
+    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
+    await act(async () => {
+      fireEvent.click(screen.getByText(/Zum Appwrite-Modus wechseln/));
+    });
+    expect(screen.getByText(/Zum Demo-Modus wechseln/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByText(/Zum Demo-Modus wechseln/));
+    });
     // updateSettings ist gemockt
   });
 

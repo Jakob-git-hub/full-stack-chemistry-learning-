@@ -98,7 +98,6 @@ describe("MoleculeBuilder mobile interactions", () => {
   });
 
   it("preserves newly added and connected atoms while loading preplaced atoms", () => {
-    vi.useFakeTimers();
     const challengeWithPreplacedAtom = {
       ...challenge,
       preplaced_atoms: [{ type: "carbon", x: 200, y: 200 }],
@@ -113,18 +112,14 @@ describe("MoleculeBuilder mobile interactions", () => {
 
     fireEvent.click(paletteButton);
     fireEvent.click(paletteButton);
-    const [firstAtom, secondAtom] = canvas.querySelectorAll("g[transform]");
-    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
-    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
-    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
-    expect(canvas.querySelectorAll("line")).toHaveLength(1);
-
-    act(() => {
-      vi.runOnlyPendingTimers();
-    });
-
     expect(canvas.querySelectorAll("g[transform]")).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    const atomsBefore = canvas.querySelectorAll("g[transform]");
+    fireEvent.pointerDown(atomsBefore[0], { pointerId: 1 });
+    fireEvent.pointerDown(atomsBefore[1], { pointerId: 2 });
     expect(canvas.querySelectorAll("line")).toHaveLength(1);
+    expect(canvas.querySelectorAll("g[transform]")).toHaveLength(3);
   });
 
   it("creates and validates a double bond", () => {

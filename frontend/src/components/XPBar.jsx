@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 export default function XPBar({ level, xp }) {
   const xpForNextLevel = (level * 100) - xp;
-  const levelPct = Math.round(((xp % 100) / 100) * 100);
+  const levelPct = xpForNextLevel <= 0 ? 100 : Math.round(((xp % 100) / 100) * 100);
 
   return (
     <div className="space-y-3">
