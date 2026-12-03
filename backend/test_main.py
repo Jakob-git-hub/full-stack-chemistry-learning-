@@ -661,7 +661,7 @@ async def test_plan_scraping_no_urls_uses_wikipedia_fallback(mock_llm):
     llm = mock_llm("Keine passenden URLs gefunden.")
     with patch("main.get_llm", return_value=llm):
         urls = await plan_scraping("Nukleophile Substitution")
-    assert urls == ["https://en.wikipedia.org/wiki/Nukleophile%20Substitution"]
+    assert urls == ["https://en.wikipedia.org/wiki/Nukleophile_Substitution"]
 
 
 @pytest.mark.asyncio
