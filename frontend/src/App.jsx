@@ -150,6 +150,13 @@ function InnerAppContent() {
   // Admin-Status: Profile mit isAdmin === true betreten den Admin-Bereich direkt
   // (ohne Login); AdminLogin ergänzt eine session-basierte Admin-Berechtigung.
   const isAdmin = (profile?.isAdmin ?? false) || sessionIsAdmin;
+  // isAdminRef hält den aktuellen Admin-Status für den []-deps Tastatur-Listener,
+  // damit dieser nicht den initialen (stale) Wert einfängt (#112). Wird außerhalb
+  // des Renders synchronisiert (siehe Effekt unten).
+  const isAdminRef = useRef(isAdmin);
+  useEffect(() => {
+    isAdminRef.current = isAdmin;
+  }, [isAdmin]);
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
   const [lessonError, setLessonError] = useState(null);
@@ -176,7 +183,7 @@ function InnerAppContent() {
       if (e.key === "Shift") adminKeyRef.current.shift = true;
       if (e.key.toLowerCase() === "a") adminKeyRef.current.a = true;
       if (adminKeyRef.current.ctrl && adminKeyRef.current.shift && adminKeyRef.current.a) {
-        if (isAdmin) {
+        if (isAdminRef.current) {
           setShowAdmin(true);
         } else {
           setAdminMode("login");
@@ -198,8 +205,18 @@ function InnerAppContent() {
   }, []);
 
   // Admin-Profile betreten den Admin-Bereich direkt beim Laden (ohne Klick auf ⚙️ Admin).
+  // adminAutoOpenedRef macht das Auto-Open einmalig (#113): nach einem manuellen
+  // Schließen (onClose) öffnet sich die Ansicht nicht bei jedem Rendern neu.
+  const adminAutoOpenedRef = useRef(false);
   useEffect(() => {
-    if (!profileLoading && profile && isAdmin && !showAdmin) {
+    if (
+      !profileLoading &&
+      profile &&
+      isAdmin &&
+      !showAdmin &&
+      !adminAutoOpenedRef.current
+    ) {
+      adminAutoOpenedRef.current = true;
       const id = requestAnimationFrame(() => {
         setShowAdmin(true);
       });

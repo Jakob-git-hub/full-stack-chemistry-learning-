@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import { verifyAdminAccess } from "../services/lessonGenerator";
 
 export default function AdminLogin({ onSuccess, onBack }) {
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -16,6 +16,8 @@ export default function AdminLogin({ onSuccess, onBack }) {
       await login(formData.email, formData.password);
       const authorized = await verifyAdminAccess();
       if (!authorized) {
+        // Nicht-Admins dürfen keine angemeldete Session hinterlassen.
+        await logout();
         throw new Error("Dieses Appwrite-Konto hat keinen Admin-Zugang.");
       }
       onSuccess();

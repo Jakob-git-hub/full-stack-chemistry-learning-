@@ -104,6 +104,29 @@ describe("AdminDashboard", () => {
     expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
   });
 
+  it("does not crash when sorting drafts without a title by title", async () => {
+    fetchDrafts.mockResolvedValue([
+      ...drafts,
+      {
+        id: "lesson-untitled",
+        category: "Alkane",
+        topic: "Kohlenwasserstoffe",
+        createdAt: "2026-03-12T12:00:00.000Z",
+        challenge: { question: "Baue etwas.", difficulty: "easy" },
+      },
+    ]);
+    render(<AdminDashboard />);
+
+    await screen.findByText("Methan aufbauen");
+    fireEvent.change(screen.getByLabelText(/Entwürfe sortieren/i), {
+      target: { value: "title" },
+    });
+
+    // Untitled draft is rendered with the fallback instead of crashing the comparator.
+    expect(screen.getByText("Unbenannte Lektion")).toBeInTheDocument();
+    expect(screen.getByText("Methan aufbauen")).toBeInTheDocument();
+  });
+
   it("generates a draft from the entered topic and refreshes the draft list", async () => {
     generateLesson.mockResolvedValue({ title: "SN2-Reaktionen" });
     fetchDrafts

@@ -87,7 +87,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
         return matchesCategory && (!query || searchableText.includes(query));
       })
       .sort((a, b) => {
-        if (sortOrder === "title") return a.title.localeCompare(b.title);
+        if (sortOrder === "title") return (a.title ?? "").localeCompare(b.title ?? "");
         const dateDifference =
           new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
         return sortOrder === "oldest" ? dateDifference : -dateDifference;
