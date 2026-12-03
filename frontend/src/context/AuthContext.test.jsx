@@ -132,6 +132,42 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     expect(mockAccountGet).toHaveBeenCalled();
   });
 
+  it("beendet eine aktive Session und wiederholt den Login, wenn Appwrite den Wechsel ablehnt", async () => {
+    mockAccountCreateEmailPasswordSession
+      .mockRejectedValueOnce(
+        new Error("Creation of a session is prohibited when a session is active.")
+      )
+      .mockResolvedValueOnce({});
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-login"));
+    await waitFor(() => {
+      expect(screen.getByTestId("user").textContent).toBe("Alice");
+    });
+    expect(mockAccountDeleteSession).toHaveBeenCalledWith("current");
+    expect(mockAccountCreateEmailPasswordSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("wirft den Fehler unverändert, wenn er kein Session-Konflikt ist", async () => {
+    mockAccountCreateEmailPasswordSession.mockRejectedValue(
+      new Error("Invalid credentials")
+    );
+    render(
+      <Wrapper>
+        <AuthConsumer />
+      </Wrapper>
+    );
+    fireEvent.click(screen.getByTestId("btn-login"));
+    await waitFor(() => {
+      expect(screen.getByTestId("error").textContent).toBe("Invalid credentials");
+    });
+    expect(mockAccountDeleteSession).not.toHaveBeenCalled();
+    expect(mockAccountCreateEmailPasswordSession).toHaveBeenCalledTimes(1);
+  });
+
   it("loggt aus und setzt den User auf null", async () => {
     render(
       <Wrapper>
