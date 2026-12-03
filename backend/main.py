@@ -116,6 +116,11 @@ RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
 # Cap the number of distinct IPs tracked in memory so the dict cannot grow
 # unboundedly under a flood of unique client addresses.
 MAX_TRACKED_IPS = int(os.getenv("MAX_TRACKED_IPS", "10000"))
+# Obergrenze für die von der LLM geplanten URLs, damit der Zyte-Fan-out
+# (jeder URL ein kostenpflichtiger Request) nicht unbegrenzt wachsen kann.
+MAX_PLANNED_URLS = int(os.getenv("MAX_PLANNED_URLS", "5"))
+# Obergrenze für die Item-Anzahl pro /scraped-data-Aufruf (422 darüber).
+MAX_INGEST_ITEMS = int(os.getenv("MAX_INGEST_ITEMS", "100"))
 # Comma-separated list of trusted reverse-proxy IPs. X-Forwarded-For is only
 # honored when the direct peer is one of these; otherwise the header is
 # ignored so clients cannot spoof their address. Empty (default) = trust none.
@@ -686,6 +691,19 @@ async def run_appwrite(fn, *args, **kwargs):
     return await asyncio.to_thread(fn, *args, **kwargs)
 
 
+def _is_appwrite_not_found(exc: Exception) -> bool:
+    """Return True if an AppwriteException signals a genuinely missing document.
+
+    Only Appwrite 404s of type ``document_not_found`` are treated as
+    "not found"; everything else (connection errors, rate limits, permission
+    errors, ...) is an unexpected backend failure that must not be disguised
+    as a 404.
+    """
+    if not isinstance(exc, AppwriteException):
+        return False
+    return getattr(exc, "code", None) == 404 or getattr(exc, "type", None) == "document_not_found"
+
+
 # ---------------------------------------------------------------------------
 # Helper: run async LLM call with a timeout
 # ---------------------------------------------------------------------------
@@ -711,6 +729,23 @@ async def run_llm_with_timeout(chain, messages) -> str:
 # ---------------------------------------------------------------------------
 # Step 1: plan and fetch source material through Zyte
 # ---------------------------------------------------------------------------
+def _cap_planned_urls(urls: list[str]) -> list[str]:
+    """Begrenze die von der LLM geplanten URLs auf MAX_PLANNED_URLS.
+
+    Schützt vor Kostenexplosion durch LLM-Halluzinationen oder Prompt-Injection,
+    die eine große Anzahl von (jeder einzelne kostenpflichtigen) Zyte-Requests
+    auslösen würden.
+    """
+    if len(urls) > MAX_PLANNED_URLS:
+        logger.warning(
+            "LLM plante %d URLs, wird auf %d gekürzt",
+            len(urls),
+            MAX_PLANNED_URLS,
+        )
+        return urls[:MAX_PLANNED_URLS]
+    return urls
+
+
 async def plan_scraping(topic: str) -> list[str]:
     llm = get_llm(temperature=0.3)
     messages = [
@@ -726,7 +761,7 @@ async def plan_scraping(topic: str) -> list[str]:
     try:
         urls = json.loads(content)
         if isinstance(urls, list) and all(isinstance(url, str) for url in urls):
-            return urls
+            return _cap_planned_urls(urls)
     except (json.JSONDecodeError, TypeError):
         pass
 
@@ -735,7 +770,7 @@ async def plan_scraping(topic: str) -> list[str]:
     # safely (keeping the underscores) so unusual topic characters can't
     # break or inject into the fallback URL.
     safe_topic = quote(topic.replace(" ", "_"), safe="_")
-    return urls or [f"https://en.wikipedia.org/wiki/{safe_topic}"]
+    return _cap_planned_urls(urls or [f"https://en.wikipedia.org/wiki/{safe_topic}"])
 
 
 async def _fetch_one_zyte(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
@@ -1048,6 +1083,15 @@ async def generate_agent_lesson(
             detail="Topic darf nicht leer sein",
         )
 
+    # lesson_format="combined" braucht eine nicht-leere Formats-Liste. Das wird
+    # vor jeder kostenpflichtigen Arbeit (LLM-Planung, Zyte-Abruf) geprüft,
+    # sodass die Anfrage sofort mit 422 abgelehnt wird statt nach dem Bezahlvorgang.
+    if request.lesson_format == "combined" and not request.formats:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="lesson_format='combined' erfordert eine nicht leere 'formats'-Liste",
+        )
+
     try:
         # Schritt 1: LangChain LLM plant das Scraping
         urls = await plan_scraping(topic)
@@ -1286,7 +1330,7 @@ async def complete_lesson(
         )
 @app.get("/lessons", response_model=list[LessonResponse])
 async def list_lessons(
-    status_filter: Optional[str] = None, _: None = Depends(require_admin_api_key)
+    status_filter: Optional[str] = None, _: None = Depends(require_admin_mutation)
 ):
     """Listet alle Lektionen auf, optional gefiltert nach Status."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
@@ -1334,14 +1378,14 @@ async def list_lessons(
 
 
 @app.get("/lessons/drafts", response_model=list[LessonResponse])
-async def list_drafts(_: None = Depends(require_admin_api_key)):
+async def list_drafts(_: None = Depends(require_admin_mutation)):
     """Listet alle Lektionen mit Status 'draft' (für das Admin-Dashboard)."""
     return await list_lessons(status_filter="draft")
 
 
 @app.get("/lessons/{lesson_id}")
 async def get_lesson(
-    lesson_id: str, _: None = Depends(require_admin_api_key)
+    lesson_id: str, _: None = Depends(require_admin_mutation)
 ):
     """Gibt eine einzelne Lektion mit allen Details zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
@@ -1360,10 +1404,15 @@ async def get_lesson(
             document_id=lesson_id,
         )
         return doc
+    except AppwriteException as exc:
+        if _is_appwrite_not_found(exc):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lektion nicht gefunden",
+            )
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
     except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_404_NOT_FOUND, "Lektion nicht gefunden", exc
-        )
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
 
 
 @app.post("/lessons/{lesson_id}/publish")
@@ -1408,12 +1457,15 @@ async def publish_lesson(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Lektionen mit einem invaliden Molekül-Puzzle können nicht veröffentlicht werden",
         ) from exc
+    except AppwriteException as exc:
+        if _is_appwrite_not_found(exc):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lektion nicht gefunden",
+            )
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
     except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_404_NOT_FOUND,
-            "Lektion nicht gefunden oder konnte nicht veröffentlicht werden",
-            exc,
-        )
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
 
 
 @app.delete("/lessons/{lesson_id}")
@@ -1436,11 +1488,18 @@ async def delete_lesson(
             document_id=lesson_id,
         )
         return {"id": lesson_id, "deleted": True}
+    except AppwriteException as exc:
+        if _is_appwrite_not_found(exc):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lektion nicht gefunden",
+            )
+        raise _api_error(
+            status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler beim Löschen", exc
+        )
     except Exception as exc:  # noqa: BLE001
         raise _api_error(
-            status.HTTP_404_NOT_FOUND,
-            "Lektion nicht gefunden oder konnte nicht gelöscht werden",
-            exc,
+            status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler beim Löschen", exc
         )
 
 
@@ -1454,7 +1513,9 @@ async def health():
 # ---------------------------------------------------------------------------
 class ScrapedDataRequest(BaseModel):
     spider: str = Field(..., description="Name of the spider that produced the items")
-    items: list[dict[str, Any]] = Field(..., description="Scraped items")
+    items: list[dict[str, Any]] = Field(
+        ..., description="Scraped items", max_length=MAX_INGEST_ITEMS
+    )
     scraped_at: Optional[str] = Field(None, description="ISO timestamp when scraping occurred")
 
 
