@@ -200,7 +200,10 @@ function InnerAppContent() {
   // Admin-Profile betreten den Admin-Bereich direkt beim Laden (ohne Klick auf ⚙️ Admin).
   useEffect(() => {
     if (!profileLoading && profile && isAdmin && !showAdmin) {
-      setShowAdmin(true);
+      const id = requestAnimationFrame(() => {
+        setShowAdmin(true);
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, [profile, profileLoading, isAdmin, showAdmin]);
 
@@ -235,7 +238,10 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   useEffect(() => {
     if (activeLesson) {
-      setLessonStartedAt(Date.now());
+      const id = requestAnimationFrame(() => {
+        setLessonStartedAt(Date.now());
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, [activeLesson]);
 

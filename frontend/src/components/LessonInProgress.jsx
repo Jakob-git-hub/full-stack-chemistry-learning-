@@ -73,8 +73,10 @@ function AnimatedXPCounter({ xp }) {
   const [displayed, setDisplayed] = useState(0);
   useEffect(() => {
     if (xp <= 0) {
-      setDisplayed(0);
-      return;
+      const id = requestAnimationFrame(() => {
+        setDisplayed(0);
+      });
+      return () => cancelAnimationFrame(id);
     }
     const startTime = performance.now();
     const duration = 900;

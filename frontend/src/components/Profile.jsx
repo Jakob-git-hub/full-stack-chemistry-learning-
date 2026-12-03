@@ -34,7 +34,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
 
   useEffect(() => {
     if (profile) {
-      setSettings((prev) => ({ ...prev, ...(profile.settings || {}) }));
+      const id = requestAnimationFrame(() => {
+        setSettings((prev) => ({ ...prev, ...(profile.settings || {}) }));
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, [profile]);
 
