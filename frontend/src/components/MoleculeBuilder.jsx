@@ -411,13 +411,16 @@ export default function MoleculeBuilder({
   // SVG-DOM und Event-Listener jedes Mal zerstört und neu aufgebaut).
   // -------------------------------------------------------------------------
   useEffect(() => {
-    setAtoms(createPreplacedAtoms(preplaced_atoms));
-    setBonds([]);
-    setSelectedAtomId(null);
-    setValidationResult(null);
-    setXpAwarded(false);
-    setBondMode(false);
-    setBondOrder(1);
+    const id = requestAnimationFrame(() => {
+      setAtoms(createPreplacedAtoms(preplaced_atoms));
+      setBonds([]);
+      setSelectedAtomId(null);
+      setValidationResult(null);
+      setXpAwarded(false);
+      setBondMode(false);
+      setBondOrder(1);
+    });
+    return () => cancelAnimationFrame(id);
   }, [challenge?.target_smiles, preplaced_atoms]);
 
   // -------------------------------------------------------------------------

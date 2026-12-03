@@ -171,13 +171,21 @@ export default function LessonResult({
 
   useEffect(() => {
     if (didLevelUp) {
-      setLeveledUp(true);
-      setConfettiTrigger((k) => k + 1);
+      const id = requestAnimationFrame(() => {
+        setLeveledUp(true);
+        setConfettiTrigger((k) => k + 1);
+      });
+      return () => cancelAnimationFrame(id);
     }
   }, [didLevelUp]);
 
   useEffect(() => {
-    if (score === 100) setConfettiTrigger((k) => k + 1);
+    if (score === 100) {
+      const id = requestAnimationFrame(() => {
+        setConfettiTrigger((k) => k + 1);
+      });
+      return () => cancelAnimationFrame(id);
+    }
   }, [score]);
 
   // Neue Erfolge ermitteln und einmalig pro Sitzung ankündigen
