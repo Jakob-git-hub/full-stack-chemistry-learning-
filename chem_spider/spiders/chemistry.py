@@ -21,11 +21,9 @@ class ChemistrySpider(scrapy.Spider):
         urls: Comma-separated list of URLs to scrape
         topic: Chemistry topic name (e.g. "SN2-Reaktion")
         category: Category (e.g. "Reaktionsmechanismen")
-        difficulty: Difficulty level (easy, medium, hard)
     """
 
     name = "chemistry"
-    allowed_domains = []
 
     custom_settings = {
         "ROBOTSTXT_OBEY": True,
@@ -33,16 +31,18 @@ class ChemistrySpider(scrapy.Spider):
         "CONCURRENT_REQUESTS_PER_DOMAIN": 4,
     }
 
-    def __init__(self, urls="", topic="", category="", difficulty="medium", *args, **kwargs):
+    def __init__(self, urls="", topic="", category="", *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         # Parse URLs from comma-separated string
         self.start_urls = [u.strip() for u in urls.split(",") if u.strip()]
         self.topic = topic
         self.category = category
-        self.difficulty = difficulty
 
-        # Extract allowed domains from start URLs
+        # Extract allowed domains from start URLs. Kept as an instance attribute
+        # (not a shared class attribute) so domains don't leak across spider
+        # instances running in the same process.
+        self.allowed_domains = []
         for url in self.start_urls:
             from urllib.parse import urlparse
             domain = urlparse(url).netloc
@@ -58,14 +58,13 @@ class ChemistrySpider(scrapy.Spider):
                 url=url,
                 callback=self.parse,
                 errback=self.handle_error,
-                meta={"topic": self.topic, "category": self.category, "difficulty": self.difficulty},
+                meta={"topic": self.topic, "category": self.category},
             )
 
     def parse(self, response):
         """Parse a chemistry educational page and extract content."""
         topic = response.meta.get("topic", "")
         category = response.meta.get("category", "")
-        difficulty = response.meta.get("difficulty", "medium")
 
         # Extract title
         title = response.css("title::text").get(default="").strip()

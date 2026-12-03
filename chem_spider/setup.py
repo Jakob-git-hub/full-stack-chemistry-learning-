@@ -6,7 +6,7 @@ setup(
     description="ChemVibe chemistry content Scrapy spider for Zyte Scrapy Cloud",
     packages=find_packages(),
     install_requires=[
-        "scrapy>=2.11.0",
+        "scrapy>=2.20.0",
         "httpx>=0.25.0",
         "itemadapter>=0.8.0",
     ],

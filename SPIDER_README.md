@@ -7,7 +7,7 @@ Scrapy spider project for scraping chemistry educational content. Deployed to Zy
 ```
 zyte-spider/
 ├── scrapy.cfg              # Scrapy project config + Zyte deploy settings
-├── requirements.txt        # Python dependencies
+├── spider-requirements.txt  # Python dependencies
 ├── chem_spider/
 │   ├── __init__.py
 │   ├── settings.py         # Scrapy settings
@@ -23,8 +23,7 @@ zyte-spider/
 
 ### Install dependencies
 ```bash
-cd zyte-spider
-pip install -r requirements.txt
+pip install -r spider-requirements.txt
 ```
 
 ### Run the spider locally
