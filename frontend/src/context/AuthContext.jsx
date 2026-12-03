@@ -8,6 +8,18 @@ import { createProfileDocument } from "../services/profileData";
 // ---------------------------------------------------------------------------
 const AuthContext = createContext(null);
 
+// Appwrite lehnt das Erstellen einer zweiten Session ab, solange eine aktiv ist.
+const isSessionActiveError = (err) => {
+  const message = (err?.message || "").toLowerCase();
+  return (
+    err?.type === "user_session_already_exists" ||
+    (message.includes("session") &&
+      (message.includes("active") ||
+        message.includes("already") ||
+        message.includes("prohibited")))
+  );
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -99,7 +111,19 @@ export function AuthProvider({ children }) {
       throw err;
     }
     try {
-      await account.createEmailPasswordSession({ email, password });
+      try {
+        await account.createEmailPasswordSession({ email, password });
+      } catch (createErr) {
+        // Ist bereits eine Session aktiv (z. B. normaler User, der sich als Admin einloggt),
+        // bestehende Session beenden und den Login einmalig wiederholen.
+        if (!isSessionActiveError(createErr)) throw createErr;
+        try {
+          await account.deleteSession("current");
+        } catch (deleteErr) {
+          console.warn("Vorhandene Session konnte nicht beendet werden:", deleteErr);
+        }
+        await account.createEmailPasswordSession({ email, password });
+      }
       const currentUser = await account.get();
       setUser(currentUser);
       return currentUser;
