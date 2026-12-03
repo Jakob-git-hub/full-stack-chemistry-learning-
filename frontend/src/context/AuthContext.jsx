@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
-import { Account, ID } from "appwrite";
+import { Account, ID, Query } from "appwrite";
 import { client, databases, APPWRITE_CONFIG, tracking } from "../services/appwrite";
 import { createProfileDocument } from "../services/profileData";
 
@@ -76,17 +76,27 @@ export function AuthProvider({ children }) {
       const newUser = await account.create(ID.unique(), email, password, name);
       // Automatisch einloggen nach Registrierung
       await login(email, password);
-      
-      // Erstelle Benutzerprofil in der user_profiles Collection
-      try {
-        await databases.createDocument(
-          APPWRITE_CONFIG.DATABASE_ID,
-          APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
-          ID.unique(),
-          createProfileDocument(newUser.$id)
-        );
-      } catch (profileErr) {
-        console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);
+
+      // Erstelle Benutzerprofil in der user_profiles Collection. Vorher
+      // prüfen, ob bereits ein Profil existiert (loadProfile während des
+      // Logins kann bereits eines anlegen), um Duplikate zu vermeiden
+      // (Issue #127).
+      const existing = await databases.listDocuments(
+        APPWRITE_CONFIG.DATABASE_ID,
+        APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
+        [Query.equal("user_id", newUser.$id)]
+      );
+      if (existing.documents.length === 0) {
+        try {
+          await databases.createDocument(
+            APPWRITE_CONFIG.DATABASE_ID,
+            APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
+            ID.unique(),
+            createProfileDocument(newUser.$id)
+          );
+        } catch (profileErr) {
+          console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);
+        }
       }
 
       tracking?.track("signup_completed", { props: { method: "email" } });

@@ -16,13 +16,14 @@ const UserProfileContext = createContext(null);
 const PROFILE_COLLECTION_ID = APPWRITE_CONFIG.PROFILES_COLLECTION_ID;
 const DEMO_STORAGE_KEY = "chemvibe_demo_profile";
 
-// Prüfe ob Appwrite konfiguriert ist
-const isAppwriteConfigured = client.config.project && client.config.project !== "";
+// Prüfe ob Appwrite konfiguriert ist (Project ID gesetzt)
+const isAppwriteConfigured = () =>
+  Boolean(client.config.project && client.config.project !== "");
 
 // ---------------------------------------------------------------------------
 // Standard-Profil (Demo-Modus / Neuanmeldung)
 // ---------------------------------------------------------------------------
-const defaultProfile = () => createDefaultProfile(!isAppwriteConfigured);
+const defaultProfile = () => createDefaultProfile(!isAppwriteConfigured());
 
 // ---------------------------------------------------------------------------
 // Erfolge / Badges (Definition + Fortschritt berechnet aus Profil)
@@ -174,7 +175,7 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   const loadProfile = useCallback(async () => {
     // Demo mode keeps a local profile even when no account is signed in.
-    if (!isAppwriteConfigured) {
+    if (!isAppwriteConfigured()) {
       setProfile(loadDemoProfile());
       setLoading(false);
       return;
@@ -191,7 +192,7 @@ export function UserProfileProvider({ children, user }) {
       const response = await databases.listDocuments(
         APPWRITE_CONFIG.DATABASE_ID,
         PROFILE_COLLECTION_ID,
-        [Query.equal("user_id", user.$id)]
+        [Query.equal("user_id", user.$id), Query.orderDesc("$createdAt")]
       );
 
       if (response.documents.length > 0) {
@@ -213,7 +214,13 @@ export function UserProfileProvider({ children, user }) {
     } catch (err) {
       console.error("Fehler beim Laden des Profils:", err);
       setError("Profil konnte nicht geladen werden");
-      setProfile(isAppwriteConfigured ? defaultProfile() : loadDemoProfile());
+      // Letzten bekannten Zustand beibehalten statt auf Defaults zurückzusetzen,
+      // damit Fortschritt (XP, Herzen, Streak, abgeschlossene Lektionen) bei
+      // einem vorübergehenden Appwrite-Fehler nicht verloren geht.
+      setProfile((prev) =>
+        prev ??
+        (isAppwriteConfigured() ? defaultProfile() : loadDemoProfile())
+      );
     } finally {
       setLoading(false);
     }
@@ -233,7 +240,7 @@ export function UserProfileProvider({ children, user }) {
     const next = { ...profile, ...updates };
 
     // Demo-Modus: lokal speichern
-    if (!isAppwriteConfigured) {
+    if (!isAppwriteConfigured()) {
       saveDemoProfile(next);
       setProfile(next);
       return next;
@@ -358,7 +365,7 @@ export function UserProfileProvider({ children, user }) {
     ) => {
       if (!profile) return;
 
-      if (isAppwriteConfigured) {
+      if (isAppwriteConfigured()) {
         const result = await completeLessonOnServer({
           lessonId,
           xpReward,
@@ -383,7 +390,21 @@ export function UserProfileProvider({ children, user }) {
             lessonCategory,
             timeSpent,
           });
-          setProfile((prev) => ({ ...(prev || profile), ...local.updates }));
+          setProfile((prev) => {
+            const next = { ...(prev || profile), ...local.updates };
+            // Offline-Fortschritt in localStorage sichern, damit er einen
+            // Reload übersteht, solange das Backend nicht erreichbar ist
+            // (Issue #127).
+            try {
+              localStorage.setItem(
+                "chemvibe_offline_profile",
+                JSON.stringify(next)
+              );
+            } catch (err) {
+              console.warn("Konnte Offline-Fortschritt nicht speichern:", err);
+            }
+            return next;
+          });
           return {
             newXp: local.newXp,
             newLevel: local.newLevel,
@@ -391,6 +412,11 @@ export function UserProfileProvider({ children, user }) {
             lessonEntry: result.lessonEntry ?? local.lessonEntry,
             offline: true,
           };
+        }
+        // Herzen mit dem Server-Ergebnis synchronisieren, damit die UI sofort
+        // den aktuellen Herzstand anzeigt und nichts beim Reload verloren geht.
+        if (result?.lessonEntry?.heartsRemaining != null) {
+          await updateProfile({ hearts: result.lessonEntry.heartsRemaining });
         }
         await loadProfile();
         return {
