@@ -22,7 +22,7 @@ class ChemSpiderPipeline:
         self.items = []
         self.output_dir = os.getenv("SCRAPY_OUTPUT_DIR", "./output")
         self.backend_url = os.getenv("BACKEND_API_URL", "")
-        self.backend_api_key = os.getenv("BACKEND_API_KEY", "")
+        self.spider_api_key = os.getenv("SPIDER_API_KEY", "")
 
         os.makedirs(self.output_dir, exist_ok=True)
 
@@ -56,9 +56,9 @@ class ChemSpiderPipeline:
         """Send scraped items to the FastAPI backend."""
         try:
             headers = {"Content-Type": "application/json"}
-            if self.backend_api_key:
-                headers["X-Spider-Api-Key"] = self.backend_api_key
-                headers["Authorization"] = f"Bearer {self.backend_api_key}"
+            if self.spider_api_key:
+                headers["X-Spider-Api-Key"] = self.spider_api_key
+                headers["Authorization"] = f"Bearer {self.spider_api_key}"
 
             payload = {
                 "spider": spider.name,
@@ -81,4 +81,7 @@ class ChemSpiderPipeline:
                         f"Backend API returned {response.status_code}: {response.text}"
                     )
         except Exception as exc:
-            spider.logger.error(f"Failed to send items to backend: {exc}")
+            spider.logger.error(
+                f"Failed to send items to backend: {exc}", exc_info=True
+            )
+            raise
