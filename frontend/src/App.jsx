@@ -19,8 +19,13 @@ const AuthForm = lazy(() => import("./components/AuthForm"));
 // Gespeichertes Farbthema sofort anwenden (vor dem ersten Rendern,
 // um einen Blend-Effekt beim Thema-Wechsel zu vermeiden)
 // ---------------------------------------------------------------------------
-const savedTheme = localStorage.getItem("chemvibe_theme");
-if (savedTheme) {
+let savedTheme = "light";
+try {
+  savedTheme = localStorage.getItem("chemvibe_theme") || "light";
+} catch {
+  // localStorage nicht verfügbar (z. B. privater Modus) → Standardthema
+}
+if (typeof document !== "undefined" && document.documentElement) {
   document.documentElement.dataset.theme = savedTheme;
 }
 

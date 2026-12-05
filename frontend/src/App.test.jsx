@@ -94,4 +94,14 @@ describe("App", () => {
     render(<App />);
     expect(screen.getByText(/Prüfe Anmeldung/i)).toBeInTheDocument();
   });
+
+  it("#119 setzt data-theme auf das Standardthema und wirft nicht beim lokalen Speicher", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    localStorage.removeItem("chemvibe_theme");
+    render(<App />);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(
+      await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
+    ).toBeInTheDocument();
+  });
 });
