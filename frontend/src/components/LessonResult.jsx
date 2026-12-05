@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 
 // ---------------------------------------------------------------------------
+// Ankündigte Erfolge über Komponenten-Remounts hinweg merken (einmal pro Sitzung)
+// ---------------------------------------------------------------------------
+const announcedBadgeIdsModule = new Set();
+
+// ---------------------------------------------------------------------------
 // Confetti-Partikel-Animation (Canvas, keine externen Dependencies)
 // Löst bei jedem Wechsel von `trigger` einen neuen Feuerwerk-Ausbruch aus.
 // ---------------------------------------------------------------------------
@@ -130,7 +135,8 @@ export default function LessonResult({
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const [leveledUp, setLeveledUp] = useState(false);
   const [newBadges, setNewBadges] = useState([]);
-  const announcedBadgeIds = useRef(new Set());
+  // Ankündigte Erfolge über Komponenten-Remounts hinweg merken (einmal pro Sitzung)
+  const announcedBadgeIds = announcedBadgeIdsModule;
 
   const xp = profile?.xp ?? 0;
   const streak = profile?.streak ?? 0;
@@ -163,11 +169,21 @@ export default function LessonResult({
   };
   const grade = getGrade(score);
 
-  // Confetti: beim Start, bei Levelaufstieg und bei perfekter Punktzahl
+  // Explizite, statisch scannbare Tailwind-Klassen pro Note (keine Template-Literale,
+  // damit der JIT-Compiler die Klassen generiert; bg- Präfix ergänzt).
+  const GRADE_STYLES = {
+    emerald: { tile: "bg-emerald-100 border-emerald-200 shadow-emerald-200/40", text: "text-emerald-600" },
+    indigo: { tile: "bg-indigo-100 border-indigo-200 shadow-indigo-200/40", text: "text-indigo-600" },
+    amber: { tile: "bg-amber-100 border-amber-200 shadow-amber-200/40", text: "text-amber-600" },
+    rose: { tile: "bg-rose-100 border-rose-200 shadow-rose-200/40", text: "text-rose-600" },
+  };
+  const style = GRADE_STYLES[grade.color] ?? GRADE_STYLES.rose;
+
+  // Confetti: beim Start, bei Lektionswechsel, bei Levelaufstieg und bei perfekter Punktzahl
   useEffect(() => {
     const timer = setTimeout(() => setConfettiTrigger((k) => k + 1), 0);
     return () => clearTimeout(timer);
-  }, []);
+  }, [lesson?.id]);
 
   useEffect(() => {
     if (didLevelUp) {
@@ -191,10 +207,14 @@ export default function LessonResult({
   // Neue Erfolge ermitteln und einmalig pro Sitzung ankündigen
   useEffect(() => {
     if (!getAchievements) return;
-    const unlocked = getAchievements().filter((a) => a.unlocked);
-    const newly = unlocked.filter((a) => !announcedBadgeIds.current.has(a.id));
-    newly.forEach((a) => announcedBadgeIds.current.add(a.id));
-    if (newly.length > 0) setNewBadges(newly);
+    const unlocked = (getAchievements() ?? []).filter((a) => a.unlocked);
+    const newly = unlocked.filter((a) => !announcedBadgeIds.has(a.id));
+    newly.forEach((a) => announcedBadgeIds.add(a.id));
+    if (newly.length > 0) {
+      // setState außerhalb des synchronischen Effekt-Körpers, um
+      // react-hooks/set-state-in-effect zu vermeiden
+      setTimeout(() => setNewBadges(newly), 0);
+    }
   }, [getAchievements]);
 
   const handleShare = useCallback(() => {
@@ -258,7 +278,7 @@ export default function LessonResult({
           <div className="rounded-3xl p-6 md:p-8 shadow-xl border border-white/60 bg-white/80 backdrop-blur-sm">
             <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 text-center md:text-left">
               <div
-                className={`text-6xl font-black rounded-2xl p-4 md:p-6 ${grade.color}-100 border border-${grade.color}-200 shadow-${grade.color}-200/40`}
+                className={`text-6xl font-black rounded-2xl p-4 md:p-6 ${style.tile}`}
               >
                 {grade.letter}
               </div>
@@ -266,7 +286,7 @@ export default function LessonResult({
                 <p className="text-sm font-semibold text-gray-600 uppercase tracking-wider">
                   {score}% Punktzahl
                 </p>
-                <p className={`text-2xl font-bold ${grade.color}-600`}>{grade.label}</p>
+                <p className={`text-2xl font-bold ${style.text}`}>{grade.label}</p>
               </div>
             </div>
           </div>

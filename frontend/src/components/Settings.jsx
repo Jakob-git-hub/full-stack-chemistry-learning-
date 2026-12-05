@@ -37,7 +37,9 @@ export default function Settings({ onBack }) {
   );
   const demoModeDefault = !isAppwriteConfigured;
 
-  const [theme, setTheme] = useState(profile?.settings?.theme || "light");
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("chemvibe_theme") ?? profile?.settings?.theme ?? "light"
+  );
   const [sound, setSound] = useState(profile?.settings?.sound ?? true);
   const [notifications, setNotifications] = useState(
     profile?.settings?.notifications ?? true
@@ -48,10 +50,14 @@ export default function Settings({ onBack }) {
   );
   const [saving, setSaving] = useState(false);
 
-  // Theme sofort anwenden (data-theme + localStorage)
+  // Theme sofort anwenden (data-theme), ohne localStorage zu überschreiben.
+  // localStorage wird nur bei aktiver Thema-Wahl weiter unten persistiert.
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("chemvibe_theme", theme);
+    if (theme === "light") {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = theme;
+    }
   }, [theme]);
 
   const isDemo = demoMode || !isAppwriteConfigured;
@@ -191,6 +197,7 @@ export default function Settings({ onBack }) {
                   key={t.id}
                   onClick={() => {
                     setTheme(t.id);
+                    localStorage.setItem("chemvibe_theme", t.id);
                     handleSettingChange("theme", t.id);
                   }}
                   className={`rounded-2xl p-4 border transition-all ${

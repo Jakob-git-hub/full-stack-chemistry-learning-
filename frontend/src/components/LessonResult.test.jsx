@@ -3,12 +3,14 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import LessonResult from "./LessonResult";
 
 // Mock des UserProfileContext
+const getAchievementsMock = vi.fn().mockReturnValue([]);
 vi.mock("../context/UserProfileContext", () => ({
   useUserProfile: () => ({
     profile: { xp: 100, streak: 3, hearts: 2, level: 2 },
     addXp: vi.fn().mockResolvedValue({ newXp: 130, newLevel: 2, leveledUp: false }),
     incrementStreak: vi.fn(),
     loseHeart: vi.fn(),
+    getAchievements: getAchievementsMock,
   }),
 }));
 
@@ -25,6 +27,7 @@ const defaultProps = {
 describe("LessonResult", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getAchievementsMock.mockReturnValue([]);
     // navigator.share mocken (nicht in jsdom vorhanden)
     window.navigator.share = vi.fn();
     window.navigator.clipboard = { writeText: vi.fn().mockResolvedValue() };
@@ -79,6 +82,32 @@ describe("LessonResult", () => {
     expect(window.navigator.clipboard.writeText).toHaveBeenCalled();
     await waitFor(() => {
       expect(window.alert).toHaveBeenCalledWith("Ergebnis in die Zwischenablage kopiert!");
+    });
+  });
+
+  it("#124 verwendet statische Tailwind-Klassen für die Noten-Kachel (keine dynamischen Template-Literale)", () => {
+    render(<LessonResult {...defaultProps} score={96} lesson={{ id: "lesson-1", title: "Methan", category: "Organic Chemistry" }} />);
+    // Note "Exzellent!" (emerald) → literal bg-emerald-100, kein dynamisches ${grade.color}-100
+    expect(screen.getByText("A+")).toHaveClass("bg-emerald-100");
+    expect(screen.getByText("A+")).toHaveClass("border-emerald-200");
+    expect(screen.getByText("A+")).toHaveClass("shadow-emerald-200/40");
+    expect(screen.getByText("Exzellent!")).toHaveClass("text-emerald-600");
+  });
+
+  it("#121 kündigt jeden Erfolg nur einmal pro Sitzung an (überlebt Remount)", async () => {
+    const badge = { id: "badge-1", name: "Erster Schritt", icon: "🎖️", description: "Beschreibung" };
+    getAchievementsMock.mockReturnValue([{ ...badge, unlocked: true }]);
+
+    const { unmount } = render(<LessonResult {...defaultProps} />);
+    // Die Ankündigung erfolgt asynchron (setState außerhalb des Effekt-Körpers)
+    await waitFor(() => expect(screen.getByText(/Neue Erfolge freigeschaltet/)).toBeInTheDocument());
+    expect(screen.getByText("Erster Schritt")).toBeInTheDocument();
+    unmount();
+
+    // Remount mit demselben freigeschalteten Erfolg → darf nicht erneut angekündigt werden
+    render(<LessonResult {...defaultProps} />);
+    await waitFor(() => {
+      expect(screen.queryByText(/Neue Erfolge freigeschaltet/)).not.toBeInTheDocument();
     });
   });
 });
