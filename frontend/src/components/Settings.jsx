@@ -117,6 +117,7 @@ export default function Settings({ onBack }) {
     try {
       localStorage.removeItem("chemvibe_demo_profile");
       localStorage.removeItem("chemvibe_theme");
+      localStorage.removeItem("chemvibe_completed_lessons");
       setDemoMode(false);
       setTheme("light");
       setSound(true);
