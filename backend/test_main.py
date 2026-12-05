@@ -22,6 +22,7 @@ import asyncio
 import json
 import os
 import socket
+import time
 from concurrent.futures import ThreadPoolExecutor
 from langchain_core.messages import HumanMessage, SystemMessage
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -1488,17 +1489,21 @@ async def test_constant_time_compare_empty_true():
 
 
 @pytest.mark.asyncio
-async def test_require_admin_api_key_not_configured_allows(monkeypatch):
-    """When ADMIN_API_KEY is not set, the endpoint stays open (with a warning)."""
+async def test_require_admin_api_key_not_configured_raises_503(monkeypatch):
+    """When ADMIN_API_KEY is not set, require_admin_api_key raises 503."""
     monkeypatch.setattr(main, "ADMIN_API_KEY", "")
-    assert await main.require_admin_api_key(None) is None
+    with pytest.raises(HTTPException) as exc:
+        await main.require_admin_api_key(None)
+    assert exc.value.status_code == 503
 
 
 @pytest.mark.asyncio
-async def test_require_spider_api_key_not_configured_allows(monkeypatch):
-    """When SPIDER_API_KEY is not set, the ingestion endpoint stays open."""
+async def test_require_spider_api_key_not_configured_raises_503(monkeypatch):
+    """When SPIDER_API_KEY is not set, require_spider_api_key raises 503."""
     monkeypatch.setattr(main, "SPIDER_API_KEY", "")
-    assert await main.require_spider_api_key(None) is None
+    with pytest.raises(HTTPException) as exc:
+        await main.require_spider_api_key(None)
+    assert exc.value.status_code == 503
 
 
 @pytest.mark.asyncio
@@ -1744,3 +1749,229 @@ def test_ingest_scraped_data_too_many_items_returns_422():
         headers=SPIDER_HEADERS,
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+# ---------------------------------------------------------------------------
+# #94 — list_lessons: map stored "single" to challenge type; keep "combined"
+# ---------------------------------------------------------------------------
+def test_list_lessons_maps_single_to_challenge_type(appwrite_db):
+    """Stored lesson_type "single" maps to the challenge's type; "combined"
+    stays combined; missing lesson_type falls back to challenge type/default."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            {
+                "$id": "lesson-single",
+                "title": "Single",
+                "category": "Cat",
+                "lesson_type": "single",
+                "challenge": json.dumps({"type": "quiz"}),
+                "status": "draft",
+                "$createdAt": "2024-01-01T00:00:00Z",
+            },
+            {
+                "$id": "lesson-combined",
+                "title": "Combined",
+                "category": "Cat",
+                "lesson_type": "combined",
+                "challenge": None,
+                "status": "draft",
+                "$createdAt": "2024-01-02T00:00:00Z",
+            },
+            {
+                "$id": "lesson-no-format",
+                "title": "NoFormat",
+                "category": "Cat",
+                "challenge": {"type": "tutorial"},
+                "status": "draft",
+                "$createdAt": "2024-01-03T00:00:00Z",
+            },
+        ]
+    }
+
+    response = client.get("/lessons", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data[0]["lesson_type"] == "quiz"
+    assert data[1]["lesson_type"] == "combined"
+    assert data[2]["lesson_type"] == "tutorial"
+
+
+# ---------------------------------------------------------------------------
+# #93 — publish combined lesson: skip challenge validation
+# ---------------------------------------------------------------------------
+def test_publish_combined_lesson_without_challenge(appwrite_db):
+    """Kombinierte Lektionen (lesson_type=combined, challenge=None) werden
+    veröffentlicht, ohne das (nicht existente) challenge zu validieren."""
+    document = {
+        "$id": "combined-1",
+        "title": "Kombiniert",
+        "category": "Cat",
+        "lesson_type": "combined",
+        "challenge": None,
+        "status": "draft",
+    }
+    appwrite_db.get_document.return_value = document
+    appwrite_db.update_document.return_value = {"$id": "combined-1", "status": "published"}
+
+    response = client.post(
+        "/lessons/combined-1/publish", headers=ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["status"] == "published"
+    appwrite_db.update_document.assert_called_once()
+    kwargs = appwrite_db.update_document.call_args.kwargs
+    assert kwargs["data"]["status"] == "published"
+
+
+# ---------------------------------------------------------------------------
+# #97 — complete_lesson: per-user lock serializes concurrent completions
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_complete_lesson_uses_per_user_lock(monkeypatch):
+    """_get_completion_lock returns the same lock for the same user_id and a
+    different lock for a different user_id (per-user serialization)."""
+    lock_a = main._get_completion_lock("user-1")
+    lock_b = main._get_completion_lock("user-1")
+    lock_c = main._get_completion_lock("user-2")
+    assert lock_a is lock_b
+    assert lock_a is not lock_c
+
+
+# ---------------------------------------------------------------------------
+# #98 / #101 — admin & spider API key auth when key missing or wrong
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_require_admin_api_key_wrong_key_401(monkeypatch):
+    """A non-empty but wrong admin key raises 401."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
+    with pytest.raises(HTTPException) as exc:
+        await main.require_admin_api_key("wrong-key")
+    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_require_admin_api_key_empty_provided_401(monkeypatch):
+    """An empty provided admin key raises 401 when the key is configured."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
+    with pytest.raises(HTTPException) as exc:
+        await main.require_admin_api_key("")
+    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_require_admin_mutation_wrong_admin_key_falls_through_to_jwt(monkeypatch):
+    """A wrong admin API key falls through to require_appwrite_admin
+    (403 for non-admin JWT), instead of being accepted."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
+    with patch("main.require_appwrite_admin") as mock_jwt:
+        mock_jwt.side_effect = HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="forbidden"
+        )
+        with pytest.raises(HTTPException) as exc:
+            await main.require_admin_mutation("wrong-key", None)
+        assert exc.value.status_code == status.HTTP_403_FORBIDDEN
+        mock_jwt.assert_called_once_with(None)
+
+
+@pytest.mark.asyncio
+async def test_require_admin_mutation_no_admin_key_uses_jwt_path(monkeypatch):
+    """No admin API key provided falls through to require_appwrite_admin."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
+    with patch("main.require_appwrite_admin") as mock_jwt:
+        mock_jwt.return_value = None
+        await main.require_admin_mutation(None, "some-jwt")
+        mock_jwt.assert_called_once_with("some-jwt")
+
+
+@pytest.mark.asyncio
+async def test_require_admin_mutation_correct_admin_key_short_circuits(monkeypatch):
+    """A matching admin API key short-circuits and never calls require_appwrite_admin."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
+    with patch("main.require_appwrite_admin") as mock_jwt:
+        await main.require_admin_mutation("correct-key", None)
+        mock_jwt.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_require_spider_api_key_wrong_key_401(monkeypatch):
+    """A wrong spider key raises 401."""
+    monkeypatch.setattr(main, "SPIDER_API_KEY", "correct-key")
+    with pytest.raises(HTTPException) as exc:
+        await main.require_spider_api_key("wrong-key")
+    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+# ---------------------------------------------------------------------------
+# #100 — SSRF guard blocks IPv4-mapped IPv6 literals (::ffff:127.0.0.1)
+# ---------------------------------------------------------------------------
+async def test_is_allowed_url_blocks_ipv4_mapped_ipv6_loopback():
+    """::ffff:127.0.0.1 is normalized to 127.0.0.1 and blocked as loopback."""
+    assert await main.is_allowed_url("http://[::ffff:127.0.0.1]/") is False
+
+
+async def test_is_allowed_url_blocks_ipv4_mapped_ipv6_private():
+    """::ffff:10.0.0.1 is normalized to 10.0.0.1 and blocked as private."""
+    assert await main.is_allowed_url("http://[::ffff:10.0.0.1]/") is False
+
+
+async def test_is_allowed_url_blocks_ipv4_mapped_ipv6_metadata():
+    """::ffff:169.254.169.254 is normalized and blocked (instance metadata)."""
+    assert await main.is_allowed_url("http://[::ffff:169.254.169.254]/") is False
+
+
+# ---------------------------------------------------------------------------
+# #99 — rate limiter proactively evicts stale entries
+# ---------------------------------------------------------------------------
+def test_rate_limit_evicts_stale_entries(monkeypatch):
+    """Entries whose latest hit is outside the window are evicted proactively,
+    so state stays bounded even under a flood of unique IPs."""
+    import main as main_module
+
+    monkeypatch.setattr(main_module, "RATE_LIMIT_REQUESTS", 5)
+    monkeypatch.setattr(main_module, "RATE_LIMIT_WINDOW_SECONDS", 60)
+    main_module._rate_limit_state = {}
+    try:
+        now = time.time()
+        # Seed an IP whose hits are all outside the window (stale).
+        main_module._rate_limit_state["stale-ip"] = [now - 120, now - 110]
+        # Seed an IP with a recent hit (fresh).
+        main_module._rate_limit_state["fresh-ip"] = [now - 5]
+
+        # Calling rate_limit_exceeded for a NEW IP should evict the stale entry.
+        request = MagicMock()
+        request.headers.get.return_value = None
+        request.client.host = "new-ip"
+        result = main_module.rate_limit_exceeded(request)
+        assert result is False
+        assert "stale-ip" not in main_module._rate_limit_state
+        assert "fresh-ip" in main_module._rate_limit_state
+    finally:
+        main_module._rate_limit_state = {}
+
+
+def test_rate_limit_hard_cap_evicts_least_recent(monkeypatch):
+    """When MAX_TRACKED_IPS is reached, the least-recently tracked IP is
+    evicted before adding a new one (bounded state growth)."""
+    import main as main_module
+
+    monkeypatch.setattr(main_module, "RATE_LIMIT_REQUESTS", 5)
+    monkeypatch.setattr(main_module, "RATE_LIMIT_WINDOW_SECONDS", 60)
+    monkeypatch.setattr(main_module, "MAX_TRACKED_IPS", 3)
+    main_module._rate_limit_state = {}
+    try:
+        now = time.time()
+        # Fill up to cap with fresh IPs.
+        for ip in ["ip-1", "ip-2", "ip-3"]:
+            main_module._rate_limit_state[ip] = [now - 1]
+
+        # ip-1 is the least recent (all equal, min picks ip-1 by order).
+        request = MagicMock()
+        request.headers.get.return_value = None
+        request.client.host = "ip-new"
+        result = main_module.rate_limit_exceeded(request)
+        assert result is False
+        assert "ip-1" not in main_module._rate_limit_state
+        assert "ip-new" in main_module._rate_limit_state
+        assert len(main_module._rate_limit_state) <= 3
+    finally:
+        main_module._rate_limit_state = {}

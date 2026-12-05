@@ -124,12 +124,26 @@ MAX_INGEST_ITEMS = int(os.getenv("MAX_INGEST_ITEMS", "100"))
 # Comma-separated list of trusted reverse-proxy IPs. X-Forwarded-For is only
 # honored when the direct peer is one of these; otherwise the header is
 # ignored so clients cannot spoof their address. Empty (default) = trust none.
+# NOTE: Behind Heroku's router the direct peer is the router IP, so
+# TRUSTED_PROXY_IPS must be set to that IP for X-Forwarded-For-based client IP
+# detection to work; otherwise every request is attributed to the router IP and
+# shares a single rate-limit bucket.
 TRUSTED_PROXY_IPS = {
     ip.strip()
     for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")
     if ip.strip()
 }
 _rate_limit_state: dict[str, list[float]] = {}
+# Per-user Locks, um die kritische Sektion in /lessons/complete zu serialisieren
+# und doppelte Einträge bei gleichzeitigen Abschlüssen derselben Lektion zu vermeiden.
+_completion_locks: dict[str, asyncio.Lock] = {}
+
+
+def _get_completion_lock(user_id: str) -> asyncio.Lock:
+    """Gibt (oder erstellt bei Bedarf) einen per-user Lock für Lesson-Completion."""
+    if user_id not in _completion_locks:
+        _completion_locks[user_id] = asyncio.Lock()
+    return _completion_locks[user_id]
 
 
 def _client_ip(request: Request) -> str:
@@ -158,15 +172,24 @@ def rate_limit_exceeded(request: Request) -> bool:
     now = time.time()
     window_start = now - RATE_LIMIT_WINDOW_SECONDS
     ip = _client_ip(request)
-    hits = [t for t in _rate_limit_state.get(ip, []) if t > window_start]
 
-    # Evict stale entries (IPs whose hits have all fallen out of the window)
-    # once the tracking cap is reached, so the dict stays bounded.
-    if len(_rate_limit_state) >= MAX_TRACKED_IPS:
-        stale = [k for k, v in _rate_limit_state.items() if not v]
-        for k in stale:
+    # Proactively evict entries whose latest hit is outside the window so the
+    # tracking dict stays bounded even under a flood of unique client addresses.
+    for k in list(_rate_limit_state.keys()):
+        hits_k = _rate_limit_state[k]
+        if not hits_k or all(t <= window_start for t in hits_k):
             del _rate_limit_state[k]
 
+    # Hard cap on distinct IPs: evict the least-recently tracked IP (excluding the
+    # current client) when the cap would be exceeded.
+    if ip not in _rate_limit_state and len(_rate_limit_state) >= MAX_TRACKED_IPS:
+        oldest = min(
+            _rate_limit_state.items(),
+            key=lambda kv: kv[1][-1] if kv[1] else 0,
+        )[0]
+        del _rate_limit_state[oldest]
+
+    hits = [t for t in _rate_limit_state.get(ip, []) if t > window_start]
     if len(hits) >= RATE_LIMIT_REQUESTS:
         _rate_limit_state[ip] = hits
         return True
@@ -210,14 +233,15 @@ def get_authenticated_appwrite_user(
 async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -> None:
     """Protect admin-facing mutating endpoints with ADMIN_API_KEY.
 
-    When ADMIN_API_KEY is not configured (local dev / demo), the endpoint stays
-    open but a warning is logged so the misconfiguration is visible.
+    When ADMIN_API_KEY is not configured, the endpoint is unavailable (503)
+    rather than failing open. This prevents accidental unauthenticated access
+    when the key is missing in production.
     """
     if not ADMIN_API_KEY:
-        logger.warning(
-            "ADMIN_API_KEY is not configured; admin endpoint accessed without auth"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin API key not configured",
         )
-        return
     if not x_admin_api_key or not _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -229,9 +253,13 @@ async def require_admin_mutation(
     x_admin_api_key: Optional[str] = Header(None),
     x_appwrite_jwt: Optional[str] = Header(None),
 ) -> None:
-    """Accept either the legacy admin API key or an authorized Appwrite JWT."""
-    if x_admin_api_key:
-        await require_admin_api_key(x_admin_api_key)
+    """Accept either the legacy admin API key or an authorized Appwrite JWT.
+
+    The admin API key path is only taken when a key is provided AND it matches
+    ADMIN_API_KEY. Any other case (wrong key, missing key, key configured but
+    not matching) falls through to the Appwrite-JWT authorization path.
+    """
+    if x_admin_api_key and _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
         return
     require_appwrite_admin(x_appwrite_jwt)
 
@@ -311,10 +339,10 @@ async def require_spider_api_key(
     pipeline and any other caller can use the same credential.
     """
     if not SPIDER_API_KEY:
-        logger.warning(
-            "SPIDER_API_KEY is not configured; ingestion endpoint accessed without auth"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Spider API key not configured",
         )
-        return
     provided = x_spider_api_key
     if not provided and authorization and authorization.lower().startswith("bearer "):
         provided = authorization[len("bearer "):].strip()
@@ -390,6 +418,11 @@ async def is_allowed_url(url: str) -> bool:
         address = ipaddress.ip_address(parsed.host)
     except ValueError:
         return await _hostname_resolves_only_to_public_async(parsed.host)
+    # IPv4-mapped IPv6 (z. B. ::ffff:127.0.0.1) auf die IPv4-Form normalisieren,
+    # bevor die Private-Netzwerk-Prüfung erfolgt, damit SSRF über IPv6-Umgehung
+    # verhindert wird.
+    if address.version == 6 and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
     return not any(address in network for network in _PRIVATE_NETWORKS)
 
 
@@ -410,9 +443,14 @@ def _hostname_resolves_only_to_public(hostname: str) -> bool:
         addresses = []
         for info in infos:
             try:
-                addresses.append(ipaddress.ip_address(info[4][0]))
+                address = ipaddress.ip_address(info[4][0])
             except (ValueError, IndexError):
                 continue
+            # IPv4-mapped IPv6 (::ffff:a.b.c.d) auf IPv4 normalisieren, bevor
+            # die Private-Netzwerk-Prüfung erfolgt.
+            if address.version == 6 and address.ipv4_mapped is not None:
+                address = address.ipv4_mapped
+            addresses.append(address)
         if not addresses or any(
             address in network
             for address in addresses
@@ -1228,118 +1266,123 @@ async def complete_lesson(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
-    try:
-        result = await run_appwrite(
-            databases.list_documents,
-            database_id=APPWRITE_DATABASE_ID,
-            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-            queries=[AppwriteQuery.equal("user_id", user_id)],
-        )
-        documents = result["documents"]
-        if not documents:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User profile not found",
+    async with _get_completion_lock(user_id):
+        try:
+            result = await run_appwrite(
+                databases.list_documents,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                queries=[AppwriteQuery.equal("user_id", user_id)],
+            )
+            documents = result["documents"]
+            if not documents:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="User profile not found",
+                )
+
+            profile = documents[0]
+            completed = profile.get("completed_lessons") or []
+            normalized_completed = [
+                entry if isinstance(entry, dict) else {"lessonId": entry}
+                for entry in completed
+            ]
+
+            now = datetime.now(timezone.utc)
+            today = now.date().isoformat()
+            already_completed = any(
+                isinstance(existing, dict)
+                and existing.get("lessonId") == request.lesson_id
+                or isinstance(existing, str)
+                and existing == request.lesson_id
+                for existing in normalized_completed
             )
 
-        profile = documents[0]
-        completed = profile.get("completed_lessons") or []
-        normalized_completed = [
-            entry if isinstance(entry, dict) else {"lessonId": entry}
-            for entry in completed
-        ]
-
-        now = datetime.now(timezone.utc)
-        today = now.date().isoformat()
-        already_completed = any(
-            isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
-            or isinstance(existing, str) and existing == request.lesson_id
-            for existing in normalized_completed
-        )
-
-        # XP serverseitig bestimmt: anhand der Schwierigkeit der in Appwrite
-        # gespeicherten Lektion. Client-Werte (xp_reward/score/hearts_remaining)
-        # werden ignoriert, damit Clients nicht mogeln konnen. Wiederholtes
-        # Abschließen derselben Lektion gibt 0 XP.
-        reward = (
-            0
-            if already_completed
-            else await _lesson_xp_reward(databases, request.lesson_id)
-        )
-
-        # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
-        # Herzstand nach dem Lektionsabschluss).
-        new_hearts = int(request.hearts_remaining or 3)
-        current_hearts = int(profile.get("hearts") or 3)
-        last_heart_regen = profile.get("last_heart_regen")
-        if new_hearts >= 3:
-            last_heart_regen = None
-        elif new_hearts < current_hearts:
-            last_heart_regen = now.isoformat()
-
-        entry = {
-            "lessonId": request.lesson_id,
-            "title": request.lesson_title,
-            "category": request.lesson_category,
-            "completedAt": now.isoformat(),
-            "score": 100,
-            "xpEarned": reward,
-            "heartsRemaining": new_hearts,
-            "timeSpentSeconds": request.time_spent_seconds,
-        }
-        updated_completed = [
-            entry if isinstance(existing, dict) and existing.get("lessonId") == request.lesson_id
-            else existing
-            for existing in normalized_completed
-        ]
-        if not already_completed:
-            updated_completed.append(entry)
-
-        xp = int(profile.get("xp") or 0) + reward
-        level = xp // 100 + 1
-        last_lesson_date = profile.get("last_lesson_date")
-        if already_completed or last_lesson_date == today:
-            streak = int(profile.get("streak") or 0)
-        else:
-            from datetime import timedelta
-
-            yesterday = (now.date() - timedelta(days=1)).isoformat()
-            streak = (
-                int(profile.get("streak") or 0) + 1
-                if last_lesson_date == yesterday
-                else 1
+            # XP serverseitig bestimmt: anhand der Schwierigkeit der in Appwrite
+            # gespeicherten Lektion. Client-Werte (xp_reward/score/hearts_remaining)
+            # werden ignoriert, damit Clients nicht mogeln konnen. Wiederholtes
+            # Abschließen derselben Lektion gibt 0 XP.
+            reward = (
+                0
+                if already_completed
+                else await _lesson_xp_reward(databases, request.lesson_id)
             )
 
-        await run_appwrite(
-            databases.update_document,
-            database_id=APPWRITE_DATABASE_ID,
-            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-            document_id=profile["$id"],
-            data={
-                "completed_lessons": updated_completed,
+            # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
+            # Herzstand nach dem Lektionsabschluss).
+            new_hearts = int(request.hearts_remaining or 3)
+            current_hearts = int(profile.get("hearts") or 3)
+            last_heart_regen = profile.get("last_heart_regen")
+            if new_hearts >= 3:
+                last_heart_regen = None
+            elif new_hearts < current_hearts:
+                last_heart_regen = now.isoformat()
+
+            entry = {
+                "lessonId": request.lesson_id,
+                "title": request.lesson_title,
+                "category": request.lesson_category,
+                "completedAt": now.isoformat(),
+                "score": 100,
+                "xpEarned": reward,
+                "heartsRemaining": new_hearts,
+                "timeSpentSeconds": request.time_spent_seconds,
+            }
+            updated_completed = [
+                entry
+                if isinstance(existing, dict)
+                and existing.get("lessonId") == request.lesson_id
+                else existing
+                for existing in normalized_completed
+            ]
+            if not already_completed:
+                updated_completed.append(entry)
+
+            xp = int(profile.get("xp") or 0) + reward
+            level = xp // 100 + 1
+            last_lesson_date = profile.get("last_lesson_date")
+            if already_completed or last_lesson_date == today:
+                streak = int(profile.get("streak") or 0)
+            else:
+                from datetime import timedelta
+
+                yesterday = (now.date() - timedelta(days=1)).isoformat()
+                streak = (
+                    int(profile.get("streak") or 0) + 1
+                    if last_lesson_date == yesterday
+                    else 1
+                )
+
+            await run_appwrite(
+                databases.update_document,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                document_id=profile["$id"],
+                data={
+                    "completed_lessons": updated_completed,
+                    "xp": xp,
+                    "level": level,
+                    "streak": streak,
+                    "hearts": new_hearts,
+                    "last_heart_regen": last_heart_regen,
+                    "last_lesson_date": today,
+                },
+            )
+            return {
                 "xp": xp,
                 "level": level,
                 "streak": streak,
-                "hearts": new_hearts,
-                "last_heart_regen": last_heart_regen,
-                "last_lesson_date": today,
-            },
-        )
-        return {
-            "xp": xp,
-            "level": level,
-            "streak": streak,
-            "leveledUp": level > int(profile.get("level") or 1),
-            "lessonEntry": entry,
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            "Appwrite-Fehler beim Abschließen der Lektion",
-            exc,
-        )
+                "leveledUp": level > int(profile.get("level") or 1),
+                "lessonEntry": entry,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _api_error(
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "Appwrite-Fehler beim Abschließen der Lektion",
+                exc,
+            )
 @app.get("/lessons", response_model=list[LessonResponse])
 async def list_lessons(
     status_filter: Optional[str] = None, _: None = Depends(require_admin_mutation)
@@ -1369,11 +1412,19 @@ async def list_lessons(
             challenge_data = doc.get("challenge") or {}
             if isinstance(challenge_data, str):
                 challenge_data = json.loads(challenge_data)
-            # Kombinierte Lektionen speichern den Typ auf der Dokumentebene;
-            # sonst fällt man auf den challenge-Typ zurück.
-            lesson_type = doc.get("lesson_type") or challenge_data.get(
-                "type", "molecule_builder"
-            )
+            # lesson_type im Dokument ist "single" oder "combined" (aus
+            # lesson_format gespeichert). "single" ist kein valider
+            # LessonResponse-Wert, daher auf den Challenge-Typ abbilden;
+            # "combined" beibehalten; fallback auf Challenge-Typ/Default.
+            stored_lesson_type = doc.get("lesson_type")
+            if stored_lesson_type == "single":
+                lesson_type = challenge_data.get("type", "molecule_builder")
+            elif stored_lesson_type == "combined":
+                lesson_type = "combined"
+            else:
+                lesson_type = stored_lesson_type or challenge_data.get(
+                    "type", "molecule_builder"
+                )
             lessons.append(
                 LessonResponse(
                     id=doc["$id"],
@@ -1447,8 +1498,15 @@ async def publish_lesson(
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
         )
-        challenge = Challenge(**document["challenge"]) if isinstance(document["challenge"], dict) else Challenge.model_validate_json(document["challenge"])
-        validate_challenge(challenge)
+        # Kombinierte Lektionen haben kein einzelnes challenge-Feld (challenge
+        # ist None, die Aufgaben stecken in sections) – Validierung überspringen.
+        if document.get("lesson_type") != "combined":
+            challenge = (
+                Challenge(**document["challenge"])
+                if isinstance(document["challenge"], dict)
+                else Challenge.model_validate_json(document["challenge"])
+            )
+            validate_challenge(challenge)
         doc = await run_appwrite(
             databases.update_document,
             database_id=APPWRITE_DATABASE_ID,
