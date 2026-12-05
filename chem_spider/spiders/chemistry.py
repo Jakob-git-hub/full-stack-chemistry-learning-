@@ -9,6 +9,8 @@
 #   POST https://app.zyte.com/api/runspider.json
 #   Body: {"project": "chem", "spider": "chemistry", "start_urls": [...]}
 
+from datetime import datetime, timezone
+
 import scrapy
 from chem_spider.items import ChemistryPageItem
 
@@ -62,7 +64,15 @@ class ChemistrySpider(scrapy.Spider):
             )
 
     def parse(self, response):
-        """Parse a chemistry educational page and extract content."""
+        """Parse a chemistry educational page and extract content.
+
+        @url https://en.wikipedia.org/wiki/Nucleophilic_substitution
+        @returns item 1 1
+        @scrapes url title text language category topic source scraped_at
+
+        Args:
+            response: The scraped page response.
+        """
         topic = response.meta.get("topic", "")
         category = response.meta.get("category", "")
 
@@ -105,7 +115,7 @@ class ChemistrySpider(scrapy.Spider):
         item["category"] = category
         item["topic"] = topic
         item["source"] = response.url.split("/")[2] if response.url else ""
-        item["scraped_at"] = scrapy.utils.misc.utcnow().isoformat()
+        item["scraped_at"] = datetime.now(timezone.utc).isoformat()
 
         self.logger.info(
             f"Scraped: {response.url} | title={title[:50]} | text_len={len(text)}"

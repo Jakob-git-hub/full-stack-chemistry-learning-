@@ -70,7 +70,7 @@ ITEM_PIPELINES = {
 HTTPCACHE_ENABLED = True
 HTTPCACHE_EXPIRATION_SECONDS = 86400  # Cache responses for 24 hours
 HTTPCACHE_DIR = "httpcache"
-HTTPCACHE_IGNORE_HTTP_CODES = []
+HTTPCACHE_IGNORE_HTTP_CODES = [500, 502, 503, 504, 400, 403, 404]
 HTTPCACHE_STORAGE = "scrapy.extensions.httpcache.FilesystemCacheStorage"
 
 # Logging
@@ -101,7 +101,7 @@ ZYTE_API_URL = "https://api.zyte.com/v1/extract"
 # own backend. When unset, the pipeline logs a warning and skips the backend
 # POST instead of sending data to a hardcoded/default host.
 BACKEND_API_URL = os.getenv("BACKEND_API_URL")
-BACKEND_API_KEY = os.getenv("BACKEND_API_KEY")
+SPIDER_API_KEY = os.getenv("SPIDER_API_KEY")
 
 if not BACKEND_API_URL:
     warnings.warn(
