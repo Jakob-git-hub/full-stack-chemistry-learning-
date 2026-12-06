@@ -264,7 +264,10 @@ export function UserProfileProvider({ children, user }) {
           : key === "dailyGoal" ? "daily_goal"
           : key === "settings" ? "settings"
           : key;
-        mapped[dbKey] = value;
+        // Text-Attribute in Appwrite: JSON serialisieren
+        if (key === "completedLessons") mapped[dbKey] = JSON.stringify(value ?? []);
+        else if (key === "settings") mapped[dbKey] = JSON.stringify(value ?? {});
+        else mapped[dbKey] = value;
       }
       const updated = await databases.updateDocument(
         APPWRITE_CONFIG.DATABASE_ID,

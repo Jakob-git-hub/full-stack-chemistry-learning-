@@ -27,16 +27,28 @@ export function createProfileDocument(userId, demoMode = false) {
     streak: profile.streak,
     hearts: profile.hearts,
     level: profile.level,
-    completed_lessons: profile.completedLessons,
+    // Text-Attribute in Appwrite: JSON serialisieren (siehe mapProfileDocument)
+    completed_lessons: JSON.stringify(profile.completedLessons),
     streak_freeze: profile.streakFreeze,
     daily_goal: profile.dailyGoal,
     is_admin: profile.isAdmin,
-    settings: profile.settings,
+    settings: JSON.stringify(profile.settings),
   };
 }
 
+function parseJsonAttribute(value, fallback) {
+  if (value == null) return fallback;
+  if (typeof value !== "string") return value; // already parsed (z.B. Legacy/Demo)
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
 export function mapProfileDocument(doc, defaults) {
-  const rawCompleted = doc.completed_lessons || [];
+  const parsedCompleted = parseJsonAttribute(doc.completed_lessons, []);
+  const rawCompleted = Array.isArray(parsedCompleted) ? parsedCompleted : [];
   const completedLessons = rawCompleted.map((entry) => {
     if (typeof entry === "string") {
       return {
@@ -46,6 +58,7 @@ export function mapProfileDocument(doc, defaults) {
     }
     return entry;
   });
+  const parsedSettings = parseJsonAttribute(doc.settings, defaults.settings);
 
   return {
     id: doc.$id,
@@ -60,6 +73,6 @@ export function mapProfileDocument(doc, defaults) {
     dailyGoal: doc.daily_goal ?? defaults.dailyGoal,
     completedLessons,
     isAdmin: doc.is_admin ?? defaults.isAdmin,
-    settings: doc.settings || defaults.settings,
+    settings: parsedSettings && typeof parsedSettings === "object" ? { ...defaults.settings, ...parsedSettings } : defaults.settings,
   };
 }
