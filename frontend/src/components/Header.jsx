@@ -1,0 +1,204 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useMotionValue, useTransform, useSpring, motion } from "framer-motion";
+import UserMenu from "./UserMenu";
+
+// ---------------------------------------------------------------------------
+// Header – Fluid & Contextual Navigation
+//
+// Sticky header that hides on scroll down and reveals on scroll up.
+// Glassmorphism backdrop, magnetic-adjacent nav buttons, mobile drawer.
+// ---------------------------------------------------------------------------
+export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const scrollY = useMotionValue(0);
+  const lastScrollY = useRef(0);
+  const ticking = useRef(false);
+
+  const [scrolled, setScrolled] = useState(false);
+
+  // Hide-on-scroll-down / reveal-on-scroll-up via a spring-bound translateY.
+  const scrollProgress = useTransform(scrollY, [0, 1], [0, 1]);
+  const headerShift = useSpring(scrollProgress, { stiffness: 300, damping: 30 });
+
+  const handleScroll = useCallback(() => {
+    const y = window.scrollY;
+    if (!ticking.current) {
+      window.requestAnimationFrame(() => {
+        const direction = y > lastScrollY.current && y > 60 ? "down" : "up";
+        if (direction === "down" && y > lastScrollY.current) {
+          scrollY.set(y);
+        } else if (direction === "up") {
+          scrollY.set(y);
+        } else {
+          scrollY.set(y);
+        }
+        lastScrollY.current = y;
+        setScrolled(y > 10);
+        ticking.current = false;
+      });
+      ticking.current = true;
+    }
+  }, [scrollY]);
+
+  useEffect(() => {
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [handleScroll]);
+
+  // When transform hits a threshold, fully hide the header on scroll-down.
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    const unsub = scrollY.on("change", (latest) => {
+      const goingDown = latest > lastScrollY.current;
+      setHidden(goingDown && latest > 120);
+      lastScrollY.current = latest;
+    });
+    return () => unsub();
+  }, [scrollY]);
+
+  const navigationItems = [
+    { id: "badges", label: "Erfolge", onClick: () => onMenuItem("badges") },
+    { id: "settings", label: "Einstellungen", onClick: () => onMenuItem("settings") },
+    { id: "history", label: "Verlauf", onClick: () => onMenuItem("history") },
+  ];
+
+  return (
+    <motion.header
+      initial={false}
+      animate={{
+        y: hidden ? -60 : 0,
+      }}
+      transition={{ type: "spring", stiffness: 400, damping: 28, duration: 0.25 }}
+      className={`sticky top-0 z-40 ${
+        scrolled ? "glass-strong" : "bg-white/80 backdrop-blur-md"
+      } border-b border-white/60`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
+        {/* Brand */}
+        <div
+          onClick={() => onMenuItem("skilltree")}
+          className="flex items-center gap-2 sm:gap-3 cursor-pointer select-none"
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => e.key === "Enter" && onMenuItem("skilltree")}
+          aria-label="Zurück zum Lernpfad"
+        >
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-indigo-400 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-rose-200/40">
+            C
+          </div>
+          <div className="hidden sm:block">
+            <h1 className="font-bold text-gray-800 tracking-tight">ChemVibe</h1>
+            <p className="text-[var(--chemvibe-muted)] text-xs">Organische Chemie – Lernpfad</p>
+          </div>
+        </div>
+
+        {/* Navigation + Actions */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <nav aria-label="Hauptnavigation" className="hidden md:flex items-center gap-1">
+            {navigationItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                aria-current={view === item.id ? "page" : undefined}
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
+                  view === item.id
+                    ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/30"
+                    : "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            {!isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  onMenuItem("admin");
+                }}
+                className="text-gray-500 hover:text-indigo-600 hover:bg-gray-100 px-3 py-1.5 rounded-xl transition-colors"
+                title="Admin Dashboard (Ctrl+Shift+A)"
+              >
+                ⚙️
+              </button>
+            )}
+          </nav>
+
+          <div className="relative md:hidden">
+            <button
+              type="button"
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-navigation"
+              aria-label={mobileNavOpen ? "Menü schließen" : "Menü öffnen"}
+              onClick={() => setMobileNavOpen((open) => !open)}
+              className="px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200"
+            >
+              Menü
+            </button>
+            {mobileNavOpen && (
+              <motion.nav
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                id="mobile-navigation"
+                aria-label="Mobile-Navigation"
+                className="absolute right-0 mt-2 w-52 rounded-2xl border border-white/60 bg-white/90 backdrop-blur p-2 shadow-xl z-50"
+              >
+                {navigationItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      item.onClick();
+                      setMobileNavOpen(false);
+                    }}
+                    aria-current={view === item.id ? "page" : undefined}
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onProfile();
+                    setMobileNavOpen(false);
+                  }}
+                  aria-current={view === "profile" ? "page" : undefined}
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                >
+                  👤 Profil
+                </button>
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onLogin();
+                      setMobileNavOpen(false);
+                    }}
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-indigo-600 bg-indigo-50"
+                  >
+                    Anmelden
+                  </button>
+                )}
+              </motion.nav>
+            )}
+          </div>
+
+          <UserMenu onProfile={onProfile} />
+
+          {!user && (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="px-4 py-2 rounded-xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-400/30 transition-all hover:scale-[1.02] active:scale-95"
+            >
+              Anmelden
+            </button>
+          )}
+        </div>
+      </div>
+    </motion.header>
+  );
+}
