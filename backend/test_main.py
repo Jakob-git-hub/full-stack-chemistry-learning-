@@ -1200,9 +1200,11 @@ def test_admin_access_authorizes_profile_is_admin(monkeypatch):
     monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
     with patch("main.Account.get", return_value={"$id": "profile-admin"}):
         with patch("main.Databases") as mock_databases:
-            mock_databases.return_value.list_documents.return_value.documents = [
-                {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
-            ]
+            mock_databases.return_value.list_documents.return_value = {
+                "documents": [
+                    {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
+                ]
+            }
             response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == {"authorized": True}
@@ -1213,9 +1215,11 @@ def test_admin_access_rejects_profile_not_admin(monkeypatch):
     monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
     with patch("main.Account.get", return_value={"$id": "regular-user"}):
         with patch("main.Databases") as mock_databases:
-            mock_databases.return_value.list_documents.return_value.documents = [
-                {"$id": "prof-1", "user_id": "regular-user", "is_admin": False}
-            ]
+            mock_databases.return_value.list_documents.return_value = {
+                "documents": [
+                    {"$id": "prof-1", "user_id": "regular-user", "is_admin": False}
+                ]
+            }
             response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
@@ -1225,9 +1229,11 @@ def test_admin_access_authorizes_profile_is_admin_without_allowlist(monkeypatch)
     monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
     with patch("main.Account.get", return_value={"$id": "profile-admin"}):
         with patch("main.Databases") as mock_databases:
-            mock_databases.return_value.list_documents.return_value.documents = [
-                {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
-            ]
+            mock_databases.return_value.list_documents.return_value = {
+                "documents": [
+                    {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
+                ]
+            }
             response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == {"authorized": True}
