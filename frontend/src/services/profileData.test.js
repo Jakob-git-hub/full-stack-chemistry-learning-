@@ -25,16 +25,16 @@ describe("profile data helpers", () => {
       streak: 0,
       hearts: 3,
       level: 1,
-      completed_lessons: [],
+      completed_lessons: "[]",
       streak_freeze: 0,
       daily_goal: 50,
       is_admin: false,
-      settings: {
+      settings: JSON.stringify({
         sound: true,
         notifications: true,
         language: "de",
         demoMode: false,
-      },
+      }),
     });
   });
 
@@ -78,6 +78,44 @@ describe("profile data helpers", () => {
 
     expect(mapped.isAdmin).toBe(true);
     expect(mapped.userId).toBe("user-admin");
+  });
+
+  it("parses JSON-string attributes written by the app", () => {
+    const mapped = mapProfileDocument(
+      {
+        $id: "profile-json",
+        $createdAt: "2026-01-01T00:00:00.000Z",
+        user_id: "user-json",
+        completed_lessons: JSON.stringify([{ lessonId: "lesson-7", completedAt: "2026-01-02T00:00:00.000Z" }]),
+        settings: JSON.stringify({ sound: false, notifications: false, language: "en", demoMode: false }),
+      },
+      createDefaultProfile(false)
+    );
+
+    expect(mapped.completedLessons).toEqual([
+      { lessonId: "lesson-7", completedAt: "2026-01-02T00:00:00.000Z" },
+    ]);
+    expect(mapped.settings).toEqual({
+      sound: false,
+      notifications: false,
+      language: "en",
+      demoMode: false,
+    });
+  });
+
+  it("falls back to empty defaults for legacy non-array completed_lessons values", () => {
+    for (const legacy of ["0", "not-json", "3"]) {
+      const mapped = mapProfileDocument(
+        {
+          $id: "profile-legacy",
+          $createdAt: "2026-01-01T00:00:00.000Z",
+          user_id: "user-legacy",
+          completed_lessons: legacy,
+        },
+        createDefaultProfile(false)
+      );
+      expect(mapped.completedLessons).toEqual([]);
+    }
   });
 
   it("preserves stored zero values instead of coercing them to defaults", () => {

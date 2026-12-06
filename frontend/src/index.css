@@ -325,3 +325,9 @@
 [data-theme="warm"] .border-gray-200,
 [data-theme="warm"] .border-gray-100 { border-color: var(--chemvibe-border); }
 
+/* Header backgrounds must follow the theme: arbitrary bg-white/80 isn't covered
+   by the .bg-white override, and glass-strong hardcodes a white background. */
+[data-theme="dark"] .bg-white\/80 { background-color: rgba(31, 41, 55, 0.8); }
+[data-theme="dark"] .glass-strong { background: rgba(17, 24, 39, 0.65); }
+[data-theme="warm"] .glass-strong { background: rgba(255, 251, 235, 0.65); }
+
