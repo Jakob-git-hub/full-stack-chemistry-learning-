@@ -14,16 +14,13 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import LoadingScreen from "./components/LoadingScreen";
 import Preloader from "./components/Preloader";
-import Header from "./components/Header";
+import BaseView from "./components/BaseView";
 import Hero from "./components/Hero";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
 const LessonResult = lazy(() => import("./components/LessonResult"));
 const Profile = lazy(() => import("./components/Profile"));
-const Badges = lazy(() => import("./components/Badges"));
-const Settings = lazy(() => import("./components/Settings"));
-const LessonHistory = lazy(() => import("./components/LessonHistory"));
 const AdminDashboard = lazy(() => import("./components/AdminDashboard"));
 const AdminLogin = lazy(() => import("./components/AdminLogin"));
 const AuthForm = lazy(() => import("./components/AuthForm"));
@@ -176,6 +173,7 @@ function InnerAppContent() {
     isAdminRef.current = isAdmin;
   }, [isAdmin]);
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
+  const [profileTab, setProfileTab] = useState(undefined); // Welches Profil-Tab beim Öffnen aktiv sein soll
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
@@ -420,18 +418,19 @@ function InnerAppContent() {
   };
 
   // -------------------------------------------------------------------------
-  // Zurück zum Profil
+  // Zurück zum Profil (optional: direktes Tab öffnen)
   // -------------------------------------------------------------------------
-  const goToProfile = () => {
+  const goToProfile = (initialTab) => {
+    setProfileTab(initialTab);
     setView("profile");
   };
 
   // -------------------------------------------------------------------------
-  // Direkt zu den dedizierten Vollbild-Ansichten
+  // Direkt zu den dedizierten Vollbild-Ansichten (jetzt alles über Profil-Tabs)
   // -------------------------------------------------------------------------
-  const goToBadges = () => setView("badges");
-  const goToSettings = () => setView("settings");
-  const goToHistory = () => setView("history");
+  const goToBadges = () => goToProfile("badges");
+  const goToSettings = () => goToProfile("settings");
+  const goToHistory = () => goToProfile("history");
 
   const goToAdmin = () => {
     if (isAdmin) {
@@ -532,25 +531,25 @@ function InnerAppContent() {
   // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
   // -------------------------------------------------------------------------
   const renderSkillTree = () => (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+    <BaseView
+      view={view}
+      user={user}
+      isAdmin={isAdmin}
+      onMenuItem={menuAction}
+      onLogin={() => setView("auth")}
+      onProfile={goToProfile}
+      preloaderDone={preloaderDone}
+      maxWidth="max-w-6xl"
+      py="py-6 sm:py-12"
+    >
       {!preloaderDone ? null : (
-        <>
-          <Header
-            view={view}
-            user={user}
-            isAdmin={isAdmin}
-            onMenuItem={menuAction}
-            onLogin={() => setView("auth")}
-            onProfile={goToProfile}
-          />
-          <Hero
-            onStartLesson={() => {
-              const first = lessons.find((l) => !completedIds.has(l.id)) || lessons[0];
-              if (first) selectLesson(first);
-            }}
-            onViewLearningPath={goToSkillTree}
-          />
-        </>
+        <Hero
+          onStartLesson={() => {
+            const first = lessons.find((l) => !completedIds.has(l.id)) || lessons[0];
+            if (first) selectLesson(first);
+          }}
+          onViewLearningPath={goToSkillTree}
+        />
       )}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
         {lessonsLoading && (
@@ -691,7 +690,7 @@ function InnerAppContent() {
         </>
         )}
       </main>
-    </div>
+    </BaseView>
   );
 
   // -------------------------------------------------------------------------
@@ -701,17 +700,15 @@ function InnerAppContent() {
     if (!activeLesson) return null;
     const completed = completedIds.has(activeLesson.id);
     return (
-      <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-        {!preloaderDone ? null : (
-          <Header
-            view={view}
-            user={user}
-            isAdmin={isAdmin}
-            onMenuItem={menuAction}
-            onLogin={() => setView("auth")}
-            onProfile={goToProfile}
-          />
-        )}
+      <BaseView
+        view={view}
+        user={user}
+        isAdmin={isAdmin}
+        onMenuItem={menuAction}
+        onLogin={() => setView("auth")}
+        onProfile={goToProfile}
+        preloaderDone={preloaderDone}
+      >
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             key={`${activeLesson.id}-${lessonAttempt}`}
@@ -740,7 +737,7 @@ function InnerAppContent() {
             </div>
           )}
         </main>
-      </div>
+      </BaseView>
     );
   };
 
@@ -750,17 +747,16 @@ function InnerAppContent() {
   const renderLessonResult = () => {
     if (!activeLesson || !lessonResult) return null;
     return (
-      <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-        {!preloaderDone ? null : (
-          <Header
-            view={view}
-            user={user}
-            isAdmin={isAdmin}
-            onMenuItem={menuAction}
-            onLogin={() => setView("auth")}
-            onProfile={goToProfile}
-          />
-        )}
+      <BaseView
+        view={view}
+        user={user}
+        isAdmin={isAdmin}
+        onMenuItem={menuAction}
+        onLogin={() => setView("auth")}
+        onProfile={goToProfile}
+        preloaderDone={preloaderDone}
+        maxWidth="max-w-2xl"
+      >
         <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
             lesson={activeLesson}
@@ -772,7 +768,7 @@ function InnerAppContent() {
             onBackToSkillTree={goToSkillTree}
           />
         </main>
-      </div>
+      </BaseView>
     );
   };
 
@@ -780,96 +776,26 @@ function InnerAppContent() {
   // Profil-Ansicht
   // -------------------------------------------------------------------------
   const renderProfile = () => (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-      {!preloaderDone ? null : (
-        <Header
-          view={view}
-          user={user}
-          isAdmin={isAdmin}
-          onMenuItem={menuAction}
-          onLogin={() => setView("auth")}
-          onProfile={goToProfile}
+    <BaseView
+      view={view}
+      user={user}
+      isAdmin={isAdmin}
+      onMenuItem={menuAction}
+      onLogin={() => setView("auth")}
+      onProfile={goToProfile}
+      preloaderDone={preloaderDone}
+      maxWidth="max-w-4xl"
+    >
+      <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
+        <Profile
+          key={profileTab ?? "overview"}
+          initialTab={profileTab}
+          allLessons={lessons}
+          onRetryLesson={handleRetryLesson}
+          onBack={goToSkillTree}
         />
-      )}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
-          <Profile
-            allLessons={lessons}
-            onRetryLesson={handleRetryLesson}
-            onBack={goToSkillTree}
-          />
-        </Suspense>
-      </main>
-    </div>
-  );
-
-  // -------------------------------------------------------------------------
-  // Erfolge-Ansicht (dediziert)
-  // -------------------------------------------------------------------------
-  const renderBadges = () => (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-      {!preloaderDone ? null : (
-        <Header
-          view={view}
-          user={user}
-          isAdmin={isAdmin}
-          onMenuItem={menuAction}
-          onLogin={() => setView("auth")}
-          onProfile={goToProfile}
-        />
-      )}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Suspense fallback={<LoadingScreen message="Lade Erfolge..." />}>
-          <Badges onBack={goToSkillTree} />
-        </Suspense>
-      </main>
-    </div>
-  );
-
-  // -------------------------------------------------------------------------
-  // Einstellungen-Ansicht (dediziert)
-  // -------------------------------------------------------------------------
-  const renderSettings = () => (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-      {!preloaderDone ? null : (
-        <Header
-          view={view}
-          user={user}
-          isAdmin={isAdmin}
-          onMenuItem={menuAction}
-          onLogin={() => setView("auth")}
-          onProfile={goToProfile}
-        />
-      )}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Suspense fallback={<LoadingScreen message="Lade Einstellungen..." />}>
-          <Settings onBack={goToSkillTree} />
-        </Suspense>
-      </main>
-    </div>
-  );
-
-  // -------------------------------------------------------------------------
-  // Verlauf-Ansicht (dediziert)
-  // -------------------------------------------------------------------------
-  const renderHistory = () => (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-      {!preloaderDone ? null : (
-        <Header
-          view={view}
-          user={user}
-          isAdmin={isAdmin}
-          onMenuItem={menuAction}
-          onLogin={() => setView("auth")}
-          onProfile={goToProfile}
-        />
-      )}
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <Suspense fallback={<LoadingScreen message="Lade Verlauf..." />}>
-          <LessonHistory allLessons={lessons} onRetry={handleRetryLesson} />
-        </Suspense>
-      </main>
-    </div>
+      </Suspense>
+    </BaseView>
   );
 
   // -------------------------------------------------------------------------
@@ -926,7 +852,7 @@ function InnerAppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+    <>
       <Suspense fallback={<LoadingScreen message="Lade Ansicht…" />}>
         <AnimatePresence mode="popLayout">
           {view === "skilltree"
@@ -937,19 +863,13 @@ function InnerAppContent() {
           ? renderLessonResult()
           : view === "profile"
           ? renderProfile()
-          : view === "badges"
-          ? renderBadges()
-          : view === "settings"
-          ? renderSettings()
-          : view === "history"
-          ? renderHistory()
           : null}
         </AnimatePresence>
       </Suspense>
 
       {/* Preloader-Overlay liegt oben drauf, bis die Eintritts-Sequenz fertig ist. */}
       {!preloaderDone && <Preloader onFinish={() => setPreloaderDone(true)} />}
-    </div>
+    </>
   );
 }
 
