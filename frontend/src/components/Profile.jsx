@@ -10,7 +10,7 @@ import StatCard from "./StatCard";
 // ---------------------------------------------------------------------------
 // Profil-Bereich (Übersicht, Verlauf, Erfolge, Einstellungen)
 // ---------------------------------------------------------------------------
-export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
+export default function Profile({ allLessons = [], onRetryLesson, onBack, initialTab }) {
   const {
     profile,
     loading,
@@ -21,7 +21,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack }) {
     updateProfile,
   } = useUserProfile();
 
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(initialTab || "overview");
   const [settings, setSettings] = useState({
     sound: true,
     notifications: true,
