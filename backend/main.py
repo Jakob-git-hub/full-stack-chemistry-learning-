@@ -60,11 +60,47 @@ logger = logging.getLogger("chemvibe.security")
 httpx_client: Optional[httpx.AsyncClient] = None
 
 
+def _validate_required_config() -> list[str]:
+    """Prüft, ob alle für den Produktionsbetrieb erforderlichen Konfigurationswerte gesetzt sind.
+
+    Gibt eine Liste fehlender/ungültiger Konfigurationswerte zurück (leer = alles OK).
+    """
+    missing: list[str] = []
+    if not APPWRITE_PROJECT_ID:
+        missing.append("APPWRITE_PROJECT_ID")
+    if not APPWRITE_API_KEY:
+        missing.append("APPWRITE_API_KEY")
+    if not APPWRITE_DATABASE_ID:
+        missing.append("APPWRITE_DATABASE_ID")
+    if not APPWRITE_COLLECTION_ID:
+        missing.append("APPWRITE_COLLECTION_ID")
+    if not APPWRITE_PROFILES_COLLECTION_ID:
+        missing.append("APPWRITE_PROFILES_COLLECTION_ID")
+    if not ZYTE_API_KEY:
+        missing.append("ZYTE_API_KEY")
+    if not LLM_API_KEY:
+        missing.append("LLM_API_KEY")
+    return missing
+
+
 @asynccontextmanager
 async def app_lifespan(app: FastAPI):
     """FastAPI-Lifespan: initialisiert den gemeinsamen httpx.Client beim Start
-    und schließt ihn sauber beim Herunterfahren."""
+    und schließt ihn sauber beim Herunterfahren. Validiert bei Start die
+    erforderliche Konfiguration und warnt bei fehlenden Werten."""
     global httpx_client
+
+    missing = _validate_required_config()
+    if missing:
+        logger.warning(
+            "Production config unvollständig – folgende Werte fehlen in .env: %s. "
+            "Login/Dashboard funktionieren eventuell, Lektions-Generierung schlägt fehl. "
+            "Siehe backend/.env.example für die vollständige Liste.",
+            ", ".join(missing),
+        )
+    else:
+        logger.info("Alle erforderlichen Konfigurationswerte sind gesetzt.")
+
     httpx_client = httpx.AsyncClient(timeout=60.0)
     try:
         yield
