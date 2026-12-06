@@ -1302,7 +1302,17 @@ async def complete_lesson(
                 )
 
             profile = documents[0]
-            completed = profile.get("completed_lessons") or []
+            # completed_lessons ist ein Text-Attribut: JSON-String speichern/lesen.
+            completed_raw = profile.get("completed_lessons")
+            if isinstance(completed_raw, str):
+                try:
+                    completed = json.loads(completed_raw) if completed_raw.strip() else []
+                except json.JSONDecodeError:
+                    completed = []
+            else:
+                completed = completed_raw or []
+            if not isinstance(completed, list):
+                completed = []
             normalized_completed = [
                 entry if isinstance(entry, dict) else {"lessonId": entry}
                 for entry in completed
@@ -1379,7 +1389,7 @@ async def complete_lesson(
                 collection_id=APPWRITE_PROFILES_COLLECTION_ID,
                 document_id=profile["$id"],
                 data={
-                    "completed_lessons": updated_completed,
+                    "completed_lessons": json.dumps(updated_completed),
                     "xp": xp,
                     "level": level,
                     "streak": streak,

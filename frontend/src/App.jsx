@@ -235,6 +235,12 @@ function InnerAppContent() {
   const loadLessons = useCallback(async () => {
     setLessonsLoading(true);
     try {
+      // Lektionen sind nur für angemeldete Nutzer lesbar (read("users")).
+      // Ohne Login gar nicht erst anfragen, sondern direkt Demo-Daten nutzen.
+      if (!user) {
+        setLessons(BASE_LESSONS);
+        return;
+      }
       const published = await fetchPublishedLessons();
       const publishedLessons = published || [];
       const baseLessonIds = new Set(BASE_LESSONS.map((lesson) => lesson.id));
@@ -248,7 +254,7 @@ function InnerAppContent() {
     } finally {
       setLessonsLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     const timer = setTimeout(() => loadLessons(), 0);
