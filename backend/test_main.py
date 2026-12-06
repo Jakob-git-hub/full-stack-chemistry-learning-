@@ -182,6 +182,163 @@ def test_validate_challenge_rejects_quiz_with_unknown_correct_option():
         validate_challenge(challenge)
 
 
+def test_validate_challenge_accepts_reaction_arrow():
+    challenge = Challenge(
+        type="reaction_arrow",
+        question="Vervollständige die Veresterung.",
+        difficulty="easy",
+        reaction_smiles="CC(=O)O.CCO>>CC(=O)OCC.O",
+        components=[
+            {"role": "reactant", "smiles": "CC(=O)O", "label": "Essigsäure"},
+            {"role": "product", "smiles": "CC(=O)OCC", "label": "Ethylacetat"},
+        ],
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_reaction_arrow_missing_component_role():
+    challenge = Challenge(
+        type="reaction_arrow",
+        question="Vervollständige die Veresterung.",
+        difficulty="easy",
+        reaction_smiles="CC(=O)O.CCO>>CC(=O)OCC.O",
+        components=[{"role": "reactant", "smiles": "CC(=O)O", "label": "Essigsäure"}],
+    )
+    with pytest.raises(ValueError, match="reactant and product"):
+        validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_mechanism_step():
+    challenge = Challenge(
+        type="mechanism_step",
+        question="Zeige den SN2-Mechanismus.",
+        difficulty="hard",
+        canvas_smiles="C[Cl]",
+        nucleophile_smiles="[OH-]",
+        steps=[
+            {"title": "Nukleofilangriff", "content": "Das Hydroxid greift das Carbonyl-Kohlenstoff an."},
+        ],
+        target_product_smiles="CO",
+        show_lone_pairs=True,
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_mechanism_step_missing_steps():
+    challenge = Challenge(
+        type="mechanism_step",
+        question="Zeige den Mechanismus.",
+        difficulty="hard",
+        canvas_smiles="C[Cl]",
+        nucleophile_smiles="[OH-]",
+    )
+    with pytest.raises(ValueError, match="at least one mechanism step"):
+        validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_multiple_choice():
+    challenge = Challenge(
+        type="multiple_choice",
+        question="Was ist das Hauptprodukt?",
+        difficulty="easy",
+        options=[
+            {"id": "A", "text": "1-Brompropan"},
+            {"id": "B", "text": "2-Brompropan"},
+        ],
+        correct="B",
+        explanation="Markownikow-Regel.",
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_multiple_choice_unknown_correct():
+    challenge = Challenge(
+        type="multiple_choice",
+        question="Was ist das Hauptprodukt?",
+        difficulty="easy",
+        options=[{"id": "A", "text": "1-Brompropan"}, {"id": "B", "text": "2-Brompropan"}],
+        correct="Z",
+        explanation="Markownikow-Regel.",
+    )
+    with pytest.raises(ValueError, match="correct option"):
+        validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_drag_drop_groups():
+    challenge = Challenge(
+        type="drag_drop_groups",
+        question="Ordne die Gruppen zu.",
+        difficulty="medium",
+        groups=[
+            {"id": "alcohol", "name": "Alkohol (-OH)", "smarts": "[OX2H]"},
+            {"id": "aldehyde", "name": "Aldehyd (-CHO)", "smarts": "[CX3H1](=O)[#6]"},
+        ],
+        compounds=[
+            {"id": "c1", "name": "Ethanol", "smiles": "CCO"},
+            {"id": "c2", "name": "Acetaldehyd", "smiles": "CC=O"},
+        ],
+        matches={"c1": "alcohol", "c2": "aldehyde"},
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_spectroscopy_match():
+    challenge = Challenge(
+        type="spectroscopy_match",
+        question="Welche Struktur passt zum NMR?",
+        difficulty="hard",
+        spectrum_type="hnmr",
+        peaks=[
+            {"shift": 1.2, "multiplicity": "t", "integration": 3},
+            {"shift": 3.7, "multiplicity": "s", "integration": 3},
+        ],
+        options=[
+            {"id": "A", "text": "Ethylmethylether"},
+            {"id": "B", "text": "Methylpropanoat"},
+        ],
+        correct="B",
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_spectroscopy_match_bad_spectrum_type():
+    challenge = Challenge(
+        type="spectroscopy_match",
+        question="Welche Struktur passt?",
+        difficulty="hard",
+        spectrum_type="uv-vis",
+        peaks=[{"shift": 1.2, "multiplicity": "t", "integration": 3}],
+        options=[{"id": "A", "text": "X"}],
+        correct="A",
+    )
+    with pytest.raises(ValueError, match="valid spectrum_type"):
+        validate_challenge(challenge)
+
+
+def test_validate_challenge_accepts_retrosynthesis():
+    challenge = Challenge(
+        type="retrosynthesis",
+        question="Plane die Retrosynthese.",
+        difficulty="hard",
+        target_smiles="CC(C)C(=O)O",
+        allowed_reactions=["friedel_crafts_acylation", "grignard"],
+        max_steps=4,
+        starting_materials=["benzene", "propanoic_acid"],
+    )
+    validate_challenge(challenge)
+
+
+def test_validate_challenge_rejects_retrosynthesis_missing_target():
+    challenge = Challenge(
+        type="retrosynthesis",
+        question="Plane die Retrosynthese.",
+        difficulty="hard",
+        allowed_reactions=["grignard"],
+    )
+    with pytest.raises(ValueError, match="target_smiles"):
+        validate_challenge(challenge)
+
+
 @pytest.fixture
 def mock_llm():
     """Factory returning a mock ChatOpenAI whose chain ``ainvoke`` returns canned content.
@@ -902,8 +1059,8 @@ async def test_structure_lesson_generates_requested_tutorial_format(mock_llm):
     assert lesson.challenge.type == "tutorial"
     assert len(lesson.challenge.steps) == 2
     prompt_messages = llm.__or__.return_value.ainvoke.call_args.args[0]
-    assert "Angeforderter Lektionstyp: tutorial" in prompt_messages[0].content
-    assert 'challenge.type muss "tutorial" sein' in prompt_messages[0].content
+    assert "Angeforderter Aufgabentyp: tutorial" in prompt_messages[0].content
+    assert 'Aufgabentyp: "tutorial" — Geführte Schritt-für-Schritt-Erklärung' in prompt_messages[0].content
 
 
 @pytest.mark.asyncio
@@ -1665,6 +1822,222 @@ async def test_structure_lesson_combined_format():
     assert lesson.lesson_type == "combined"
     assert len(lesson.sections) == 2
     assert lesson.sections[1].challenge.type == "quiz"
+
+
+@pytest.mark.asyncio
+async def test_structure_lesson_auto_picks_single_type(mock_llm):
+    """lesson_type='auto' im Single-Format: Das LLM wählt einen Aufgabentyp
+    selbst und setzt challenge.type entsprechend."""
+    auto_json = {
+        "title": "Esterbildung",
+        "category": "Carbonsäurederivate",
+        "theory": "Eine Carbonsäure reagiert mit einem Alkohol zu einem Ester.",
+        "challenge": {
+            "type": "reaction_arrow",
+            "question": "Vervollständige die Reaktionsgleichung.",
+            "difficulty": "medium",
+            "reaction_smiles": "CC(=O)O.CCO>>CC(=O)OCC.O",
+            "components": [
+                {"role": "reactant", "smiles": "CC(=O)O", "label": "Essigsäure"},
+                {"role": "product", "smiles": "CC(=O)OCC", "label": "Ethylacetat"},
+            ],
+        },
+    }
+    llm = mock_llm(json.dumps(auto_json))
+
+    with patch("main.get_llm", return_value=llm):
+        lesson = await structure_lesson("Esterbildung", [], "medium", "auto")
+
+    assert isinstance(lesson, LessonStructure)
+    assert lesson.challenge.type == "reaction_arrow"
+    assert lesson.challenge.reaction_smiles == "CC(=O)O.CCO>>CC(=O)OCC.O"
+    prompt_messages = llm.__or__.return_value.ainvoke.call_args.args[0]
+    assert "Aufgabentyp: auto" in prompt_messages[0].content
+    assert "VERFÜGBARE AUFGABENTYPEN" in prompt_messages[0].content
+
+
+@pytest.mark.asyncio
+async def test_structure_lesson_auto_rejects_invalid_chosen_type(mock_llm):
+    """lesson_type='auto' mit einem ungültigen challenge.type wird mit 422 abgelehnt."""
+    bad_json = {
+        "title": "X",
+        "category": "Y",
+        "theory": "Z.",
+        "challenge": {
+            "type": "nicht_ein_typ",
+            "question": "Frage?",
+            "difficulty": "easy",
+        },
+    }
+    llm = mock_llm(json.dumps(bad_json))
+    with patch("main.get_llm", return_value=llm):
+        with pytest.raises(HTTPException) as exc:
+            await structure_lesson("Foo", [], "easy", "auto")
+    assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.asyncio
+async def test_structure_lesson_combined_auto_variable_types():
+    """combined + auto: Das LLM erzeugt mehrere Abschnitte mit verschiedenen
+    Aufgabentypen (variable task types), ohne dass formats vorgegeben sind."""
+    combined_json = {
+        "title": "Säuren und Basen",
+        "category": "Analytische Chemie",
+        "theory": "Einführung.",
+        "lesson_type": "combined",
+        "sections": [
+            {"title": "Theorie", "type": "theory", "content": "Säuren spenden Protonen."},
+            {
+                "title": "Quiz",
+                "type": "challenge",
+                "challenge": {
+                    "type": "quiz",
+                    "question": "Was ist eine Säure?",
+                    "difficulty": "easy",
+                    "options": [
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": "Säuren spenden Protonen.",
+                },
+            },
+            {
+                "title": "Spektrum",
+                "type": "challenge",
+                "challenge": {
+                    "type": "spectroscopy_match",
+                    "question": "Welche Struktur passt?",
+                    "difficulty": "medium",
+                    "spectrum_type": "hnmr",
+                    "peaks": [{"shift": 1.2, "multiplicity": "t", "integration": 3}],
+                    "options": [
+                        {"id": "A", "text": "Ethanol"},
+                    ],
+                    "correct": "A",
+                },
+            },
+        ],
+    }
+
+    async def fake_run_llm(chain, messages):
+        return json.dumps(combined_json)
+
+    with patch("main.run_llm_with_timeout", side_effect=fake_run_llm):
+        lesson = await structure_lesson(
+            "Säuren und Basen",
+            [{"url": "https://example.com", "status": "success", "data": {}}],
+            "easy",
+            lesson_type="auto",
+            lesson_format="combined",
+        )
+
+    assert lesson.lesson_type == "combined"
+    types = [s.challenge.type for s in lesson.sections if s.challenge]
+    assert "quiz" in types
+    assert "spectroscopy_match" in types
+
+
+async def test_generate_agent_lesson_auto_single(appwrite_db):
+    """Der Endpunkt akzeptiert lesson_type='auto' und gibt den vom LLM
+    gewählten Aufgabentyp zurück."""
+    auto_lesson = LessonStructure(
+        title="Esterbildung",
+        category="Carbonsäurederivate",
+        theory="Eine Carbonsäure reagiert mit einem Alkohol zu einem Ester.",
+        challenge=Challenge(
+            type="reaction_arrow",
+            question="Vervollständige die Reaktionsgleichung.",
+            difficulty="medium",
+            reaction_smiles="CC(=O)O.CCO>>CC(=O)OCC.O",
+            components=[
+                {"role": "reactant", "smiles": "CC(=O)O", "label": "Essigsäure"},
+                {"role": "product", "smiles": "CC(=O)OCC", "label": "Ethylacetat"},
+            ],
+        ),
+    )
+    structure_mock = AsyncMock(return_value=auto_lesson)
+    appwrite_db.create_document.return_value = {"$id": "auto-lesson-1"}
+
+    with patch("main.plan_scraping", new=AsyncMock(return_value=[])), patch(
+        "main.fetch_with_zyte",
+        new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
+    ), patch("main.structure_lesson", new=structure_mock):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={
+                "topic": "Esterbildung",
+                "difficulty": "medium",
+                "lesson_type": "auto",
+            },
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "reaction_arrow"
+    structure_mock.assert_awaited_once_with(
+        "Esterbildung",
+        [{"status": "success", "data": {}}],
+        "medium",
+        "auto",
+        "single",
+        None,
+    )
+
+
+async def test_generate_agent_lesson_combined_auto_without_formats(appwrite_db):
+    """combined + auto ohne formats: Das LLM wählt pro Abschnitt frei (kein 422)."""
+    combined_lesson = LessonStructure(
+        title="Säuren und Basen",
+        category="Analytische Chemie",
+        theory="Einführung.",
+        lesson_type="combined",
+        sections=[
+            Section(
+                title="Quiz",
+                type="challenge",
+                challenge=Challenge(
+                    type="quiz",
+                    question="Was ist eine Säure?",
+                    difficulty="easy",
+                    options=[
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    correct_option_id="a",
+                    explanation="Säuren spenden Protonen.",
+                ),
+            ),
+        ],
+    )
+    structure_mock = AsyncMock(return_value=combined_lesson)
+    appwrite_db.create_document.return_value = {"$id": "combined-auto-1"}
+
+    with patch("main.plan_scraping", new=AsyncMock(return_value=[])), patch(
+        "main.fetch_with_zyte",
+        new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
+    ), patch("main.structure_lesson", new=structure_mock):
+        response = client.post(
+            "/generate-agent-lesson",
+            json={
+                "topic": "Säuren und Basen",
+                "difficulty": "easy",
+                "lesson_type": "auto",
+                "lesson_format": "combined",
+            },
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "combined"
+    structure_mock.assert_awaited_once_with(
+        "Säuren und Basen",
+        [{"status": "success", "data": {}}],
+        "easy",
+        "auto",
+        "combined",
+        None,
+    )
 
 
 async def test_generate_agent_lesson_combined_format(appwrite_db):
