@@ -1,0 +1,4 @@
+Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+Accept-Language: en-US,en;q=0.9,de;q=0.8
+User-Agent: ChemVibe Spider (+https://github.com/Jakob-git-hub/full-stack-chemistry-learning-)
+Accept-Encoding: gzip, deflate, br, zstd
