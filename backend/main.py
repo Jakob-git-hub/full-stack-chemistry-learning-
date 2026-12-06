@@ -537,14 +537,29 @@ def get_llm(temperature: float = 0.7) -> ChatOpenAI:
 # ---------------------------------------------------------------------------
 # Pydantic models
 # ---------------------------------------------------------------------------
+# Alle vom LLM unterstützten Aufgabentypen (Task Types). "auto" bedeutet, dass
+# der LLM selbst entscheidet, welchen Typ es für eine Lektion/Aufgabe verwendet.
+TASK_TYPES = (
+    "molecule_builder",
+    "reaction_arrow",
+    "mechanism_step",
+    "multiple_choice",
+    "drag_drop_groups",
+    "spectroscopy_match",
+    "retrosynthesis",
+    "tutorial",
+    "quiz",
+)
+
+
 class GenerateLessonRequest(BaseModel):
     topic: str = Field(..., description="Chemie-Thema, z.B. 'Nukleophile Substitution'")
     difficulty: Optional[str] = Field("medium", description="easy | medium | hard")
-    lesson_type: Literal["molecule_builder", "tutorial", "quiz"] = "molecule_builder"
+    lesson_type: Literal[*TASK_TYPES, "auto"] = "molecule_builder"
     lesson_format: Literal["single", "combined"] = Field(
         "single", description="single = eine Aufgabe, combined = mehrere Aufgabenformate"
     )
-    formats: Optional[list[Literal["molecule_builder", "tutorial", "quiz"]]] = Field(
+    formats: Optional[list[Literal[*TASK_TYPES]]] = Field(
         None, description="Aufgabeformate, die kombiniert werden sollen (nur bei lesson_format=combined)"
     )
 
@@ -553,7 +568,7 @@ class LessonResponse(BaseModel):
     id: str
     title: str
     category: str
-    lesson_type: Literal["molecule_builder", "tutorial", "quiz", "combined"]
+    lesson_type: Literal[*TASK_TYPES, "combined"]
     status: str
     created_at: str
 
@@ -581,9 +596,10 @@ class Section(BaseModel):
 
 
 class Challenge(BaseModel):
-    type: Literal["molecule_builder", "tutorial", "quiz"] = "molecule_builder"
+    type: Literal[*TASK_TYPES] = "molecule_builder"
     question: str
     difficulty: str
+    # molecule_builder
     target_smiles: Optional[str] = None
     target_atoms: Optional[list[dict[str, Any]]] = None
     target_bonds: Optional[int] = Field(
@@ -592,10 +608,33 @@ class Challenge(BaseModel):
     )
     preplaced_atoms: Optional[list[dict[str, Any]]] = None
     palette_atoms: list[dict[str, str]] = Field(default_factory=list)
+    # tutorial
     steps: Optional[list[TutorialStep]] = None
+    # quiz / multiple_choice / spectroscopy_match
     options: Optional[list[QuizOption]] = None
     correct_option_id: Optional[str] = None
+    correct: Optional[str] = None
     explanation: Optional[str] = None
+    # reaction_arrow
+    reaction_smiles: Optional[str] = None
+    components: Optional[list[dict[str, Any]]] = None
+    show_mechanism_hint: Optional[bool] = None
+    # mechanism_step
+    canvas_smiles: Optional[str] = None
+    nucleophile_smiles: Optional[str] = None
+    target_product_smiles: Optional[str] = None
+    show_lone_pairs: Optional[bool] = None
+    # drag_drop_groups
+    groups: Optional[list[dict[str, Any]]] = None
+    compounds: Optional[list[dict[str, Any]]] = None
+    matches: Optional[dict[str, str]] = None
+    # spectroscopy_match
+    spectrum_type: Optional[str] = None
+    peaks: Optional[list[dict[str, Any]]] = None
+    # retrosynthesis
+    allowed_reactions: Optional[list[str]] = None
+    max_steps: Optional[int] = None
+    starting_materials: Optional[list[str]] = None
 
 
 class LessonStructure(BaseModel):
@@ -625,26 +664,196 @@ SUPPORTED_ATOM_TYPES = {"carbon", "hydrogen", "oxygen", "nitrogen", "halogen"}
 SUPPORTED_SMILES_PATTERN = re.compile(r"^[A-Za-z0-9()[\]=#+\-.:@/\\]+$")
 
 
+# Anweisungen pro Aufgabentyp, die an den LLM-Prompt übergeben werden.
+# Deckt alle sieben Task Types aus LESSON_JSON_TEMPLATE.md ab plus tutorial/quiz.
+TYPE_INSTRUCTIONS = {
+    "molecule_builder": """
+Aufgabentyp: "molecule_builder" — Molekül aus Atomen und Bindungen bauen (Canvas)
+→ Für: Strukturformeln, Isomere, Konformationen
+→ Erforderliche Felder: type, question, difficulty, target_smiles, target_atoms (type/x/y),
+   target_bonds, preplaced_atoms, palette_atoms (type/symbol/name)
+→ target_bonds ist die Summe der Bindungsordnungen (einfach=1, doppelt=2).
+""",
+    "reaction_arrow": """
+Aufgabentyp: "reaction_arrow" — Reaktionsgleichung vervollständigen
+→ Für: Reaktionsarten, Gleichgewichte, Stöchiometrie
+→ Erforderliche Felder: type, question, difficulty, reaction_smiles,
+   components[] mit je role ("reactant"/"product"), smiles, label
+→ Mindestens eine Edukt- und eine Produkt-Komponente angeben.
+""",
+    "mechanism_step": """
+Aufgabentyp: "mechanism_step" — Reaktionsmechanismus mit gekrümmten Pfeilen
+→ Für: SN1/SN2, E1/E2, Addition, Eliminierung
+→ Erforderliche Felder: type, question, difficulty, canvas_smiles,
+   nucleophile_smiles, steps[] (je Schritt mit title und content),
+   target_product_smiles, show_lone_pairs
+""",
+    "multiple_choice": """
+Aufgabentyp: "multiple_choice" — Klassische Auswahlfrage
+→ Für: Definitionen, Regeln, Vorhersagen
+→ Erforderliche Felder: type, question, difficulty, options[] (2–5, je id und text),
+   correct (exakt eine option-ID), explanation
+""",
+    "drag_drop_groups": """
+Aufgabentyp: "drag_drop_groups" — Funktionale Gruppen zuordnen
+→ Für: Klassifikation, Reaktivität, funktionelle Gruppen
+→ Erforderliche Felder: type, question, difficulty, groups[] (je id/name/smarts),
+   compounds[] (je id/name/smiles), matches{} (compound-ID → group-ID)
+""",
+    "spectroscopy_match": """
+Aufgabentyp: "spectroscopy_match" — Spektrum einer Struktur zuordnen
+→ Für: NMR, IR, MS Interpretation
+→ Erforderliche Felder: type, question, difficulty, spectrum_type ("hnmr"/"ir"/"ms"),
+   peaks[] (je shift/multiplicity/integration), options[] (je id und text),
+   correct (exakt eine option-ID)
+""",
+    "retrosynthesis": """
+Aufgabentyp: "retrosynthesis" — Synthese rückwärts planen
+→ Für: Mehrstufige Synthesen, Diskonnektionsstrategie
+→ Erforderliche Felder: type, question, difficulty, target_smiles,
+   allowed_reactions[], max_steps, starting_materials[]
+""",
+    "tutorial": """
+Aufgabentyp: "tutorial" — Geführte Schritt-für-Schritt-Erklärung
+→ Für: Konzepte einführen, Anwendung anleiten
+→ Erforderliche Felder: type, question, difficulty, steps[] (mindestens zwei,
+   jeder Schritt mit title und content)
+→ Keine Molekülbau-Felder verwenden.
+""",
+    "quiz": """
+Aufgabentyp: "quiz" — Wissensabfrage mit Auswahl
+→ Für: Faktenwissen, Regeln
+→ Erforderliche Felder: type, question, difficulty, options[] (2–5, je id und text),
+   correct_option_id (exakt eine option-ID), explanation
+→ Keine Molekülbau-Felder verwenden.
+""",
+}
+
+# Entscheidungshilfe für den Auto-Modus: Der LLM wählt den Aufgabentyp
+# basierend auf Thema und Schwierigkeitsgrad selbst.
+CHALLENGE_TYPE_GUIDE = """
+VERFÜGBARE AUFGABENTYPEN (wähle den passendsten basierend auf Thema und Schwierigkeitsgrad):
+
+1. molecule_builder — Molekül aus Atomen bauen (Strukturformeln, Isomere)
+2. reaction_arrow — Reaktionsgleichung vervollständigen (Edukte/Produkte)
+3. mechanism_step — Mechanismus-Pfeile zeichnen (SN1/SN2, Addition, Eliminierung)
+4. multiple_choice — Auswahlfrage (Definitionen, Regeln, Vorhersagen)
+5. drag_drop_groups — Gruppen zuordnen (Funktionale Gruppen, Klassifikation)
+6. spectroscopy_match — Spektrum zuordnen (NMR, IR, MS)
+7. retrosynthesis — Synthese rückwärts planen (Diskonnektionen)
+8. tutorial — Geführte Schritt-für-Schritt-Erklärung
+9. quiz — Wissensabfrage mit Auswahl
+
+ENTSCHEIDUNGSREGELN:
+- Einfache Struktur aufbauen → molecule_builder
+- Reaktionsgleichung → reaction_arrow
+- Mechanismusverständnis → mechanism_step
+- Wissen abfragen → multiple_choice
+- Klassifikation → drag_drop_groups
+- Spektren lesen → spectroscopy_match
+- Mehrstufige Synthese planen → retrosynthesis
+- Konzept einführen/anleiten → tutorial
+- Faktenwissen prüfen → quiz
+"""
+
+
 def validate_challenge(challenge: Challenge) -> None:
     """Reject generated activities that do not match their supported format."""
-    if challenge.type == "tutorial":
+    ctype = challenge.type
+
+    def _ids(options) -> list[str]:
+        found = []
+        for option in options or []:
+            if isinstance(option, dict):
+                value = option.get("id")
+            else:
+                value = getattr(option, "id", None)
+            if value is not None:
+                found.append(str(value))
+        return found
+
+    if ctype == "tutorial":
         if not challenge.steps or len(challenge.steps) < 2:
             raise ValueError("Tutorials must contain at least two guided steps")
         return
 
-    if challenge.type == "quiz":
-        options = challenge.options or []
-        option_ids = [option.id for option in options]
-        if len(options) < 2 or len(options) > 5:
+    if ctype == "quiz":
+        option_ids = _ids(challenge.options)
+        if len(option_ids) < 2 or len(option_ids) > 5:
             raise ValueError("Quizzes must contain between two and five options")
         if len(set(option_ids)) != len(option_ids):
             raise ValueError("Quiz option IDs must be unique")
-        if challenge.correct_option_id not in option_ids:
+        correct = challenge.correct_option_id or challenge.correct
+        if correct not in option_ids:
             raise ValueError("Quiz correct option must match one of its options")
         if not challenge.explanation:
             raise ValueError("Quizzes must include an answer explanation")
         return
 
+    if ctype == "multiple_choice":
+        option_ids = _ids(challenge.options)
+        if len(option_ids) < 2 or len(option_ids) > 5:
+            raise ValueError("Multiple choice must contain between two and five options")
+        correct = challenge.correct or challenge.correct_option_id
+        if correct not in option_ids:
+            raise ValueError("Multiple choice correct option must match one of its options")
+        if not challenge.explanation:
+            raise ValueError("Multiple choice must include an answer explanation")
+        return
+
+    if ctype == "spectroscopy_match":
+        if challenge.spectrum_type not in ("hnmr", "ir", "ms"):
+            raise ValueError("Spectroscopy match requires a valid spectrum_type")
+        if not challenge.peaks or len(challenge.peaks) == 0:
+            raise ValueError("Spectroscopy match requires at least one peak")
+        option_ids = _ids(challenge.options)
+        correct = challenge.correct or challenge.correct_option_id
+        if correct not in option_ids:
+            raise ValueError("Spectroscopy match correct option must match one of its options")
+        return
+
+    if ctype == "reaction_arrow":
+        if not challenge.reaction_smiles:
+            raise ValueError("Reaction arrow requires a reaction_smiles")
+        components = challenge.components or []
+        if not components:
+            raise ValueError("Reaction arrow requires at least one component")
+        roles = {
+            (c.get("role") if isinstance(c, dict) else getattr(c, "role", None))
+            for c in components
+        }
+        if "reactant" not in roles or "product" not in roles:
+            raise ValueError("Reaction arrow components need both reactant and product roles")
+        return
+
+    if ctype == "mechanism_step":
+        if not challenge.canvas_smiles:
+            raise ValueError("Mechanism step requires a canvas_smiles")
+        if not challenge.nucleophile_smiles:
+            raise ValueError("Mechanism step requires a nucleophile_smiles")
+        if not challenge.steps or len(challenge.steps) == 0:
+            raise ValueError("Mechanism step requires at least one mechanism step")
+        return
+
+    if ctype == "drag_drop_groups":
+        if not challenge.groups or len(challenge.groups) == 0:
+            raise ValueError("Drag drop groups requires at least one group")
+        if not challenge.compounds or len(challenge.compounds) == 0:
+            raise ValueError("Drag drop groups requires at least one compound")
+        if not challenge.matches or len(challenge.matches) == 0:
+            raise ValueError("Drag drop groups requires at least one match")
+        return
+
+    if ctype == "retrosynthesis":
+        if not challenge.target_smiles:
+            raise ValueError("Retrosynthesis requires a target_smiles")
+        if not challenge.allowed_reactions or len(challenge.allowed_reactions) == 0:
+            raise ValueError("Retrosynthesis requires at least one allowed reaction")
+        if challenge.max_steps is not None and challenge.max_steps < 1:
+            raise ValueError("Retrosynthesis max_steps must be at least 1")
+        return
+
+    # molecule_builder (Default)
     atoms = challenge.target_atoms or []
     atom_types = {atom.get("type") for atom in atoms}
     unknown_atoms = atom_types - SUPPORTED_ATOM_TYPES
@@ -680,9 +889,7 @@ def validate_lesson(lesson: LessonStructure) -> None:
         sections = lesson.sections or []
         if not sections:
             raise ValueError("Combined lessons require at least one section")
-        challenge_types = {
-            "molecule_builder", "tutorial", "quiz",
-        }
+        challenge_types = set(TASK_TYPES)
         seen_types: set[str] = set()
         for section in sections:
             if section.type == "challenge":
@@ -890,9 +1097,13 @@ async def structure_lesson(
 ) -> LessonStructure:
     """
     Das LangChain LLM analysiert die gescrapten Rohdaten und generiert eine
-    strukturierte JSON-Lektion. Bei lesson_format="combined" enthält die
-    Lektion mehrere Abschnitte (sections), jeder mit einem eigenen
-    Aufgabenformat aus ``formats``.
+    strukturierte JSON-Lektion.
+
+    - lesson_format="single": eine Aufgabe; bei lesson_type="auto" wählt das
+      LLM den Aufgabentyp selbst aus allen verfügbaren Typen.
+    - lesson_format="combined": mehrere Abschnitte mit variablen Aufgabentypen
+      aus ``formats`` (oder alle Typen, wenn lesson_type="auto" und keine
+      formats vorliegen).
     """
     llm = get_llm(temperature=0.7)
 
@@ -910,33 +1121,32 @@ async def structure_lesson(
         else:
             raw_summary += f"\n--- Quelle: {item['url']} (Fehler: {item.get('error', 'unbekannt')}) ---\n"
 
-    activity_instructions = {
-        "molecule_builder": """
-challenge.type muss "molecule_builder" sein. Erzeuge target_smiles,
-target_atoms (type, x, y), target_bonds, preplaced_atoms und palette_atoms.
-Das Molekül muss chemisch sinnvoll und im Frontend baubar sein.
-""",
-        "tutorial": """
-challenge.type muss "tutorial" sein. Erzeuge mindestens zwei steps; jeder
-Schritt enthält title und content und führt Lernende Schritt für Schritt durch
-Erklärung oder Anwendung des Themas. Verwende keine Molekülbau-Felder.
-""",
-        "quiz": """
-challenge.type muss "quiz" sein. Erzeuge 2 bis 5 options mit je id und text,
-correct_option_id (muss exakt einer option-ID entsprechen) sowie eine kurze
-explanation. Es darf genau eine richtige Antwort geben. Verwende keine
-Molekülbau-Felder.
-""",
-    }
+    ALL_TYPES = list(TASK_TYPES)
 
-    if lesson_format == "combined" and formats:
-        # Kombiniertes Format: mehrere Abschnitte mit verschiedenen Aufgabenformaten
-        format_list = ", ".join(formats)
-        activity_instructions_block = "\n".join(
-            f"- Abschnitt für Format '{fmt}':{activity_instructions[fmt]}"
-            for fmt in formats
-            if fmt in activity_instructions
-        )
+    if lesson_format == "combined":
+        # Kombiniertes Format: mehrere Abschnitte, jeder mit einem eigenen
+        # Aufgabenformat. Bei "auto" ohne formats wählt das LLM pro Abschnitt frei.
+        if formats:
+            allowed = [fmt for fmt in formats if fmt in ALL_TYPES]
+        else:
+            allowed = ALL_TYPES
+        format_list = ", ".join(allowed) if allowed else "alle verfügbaren Aufgabentypen"
+
+        if lesson_type == "auto" and not formats:
+            # LLM wählt pro Abschnitt frei aus allen Typen
+            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
+            type_hint = (
+                "Wähle für jeden challenge-Abschnitt den passendsten Aufgabentyp "
+                "aus den verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad."
+            )
+        else:
+            type_block = "\n".join(
+                f"- '{fmt}':{TYPE_INSTRUCTIONS[fmt]}"
+                for fmt in allowed
+                if fmt in TYPE_INSTRUCTIONS
+            )
+            type_hint = f"Erlaubte Aufgabeformate: {format_list}"
+
         system_prompt = f"""
 Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
 gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
@@ -945,21 +1155,33 @@ lesson_type und sections.
 
 Thema: {topic}
 Schwierigkeitsgrad: {difficulty}
-Lektionsformat: combined (mehrere Aufgabenformate kombiniert)
-Aufgabeformate: {format_list}
+Lektionsformat: combined (mehrere Abschnitte mit variablem Aufgabentyp)
+{type_hint}
 
 Jeder Abschnitt in sections benötigt: title, type ("theory" oder "challenge").
 Bei type "challenge" benötigst du zusätzlich ein challenge-Objekt mit
-type, question und difficulty sowie den format-spezifischen Feldern.
+type, question und difficulty sowie den typ-spezifischen Feldern.
 
-{activity_instructions_block}
+{type_block}
 
-theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Abschnitte
-müssen zum Thema und Schwierigkeitsgrad passen. lesson_type muss "combined"
-sein. Antworte ausschließlich mit dem JSON-Objekt, ohne Markdown oder
-zusätzlichen Text.
+theory umfasst maximal 3-4 verständliche, motivierende Sätze. Erstelle
+mindestens einen challenge-Abschnitt. Die Abschnitte müssen zum Thema und
+Schwierigkeitsgrad passen. lesson_type muss "combined" sein.
+Antworte ausschließlich mit dem JSON-Objekt, ohne Markdown oder zusätzlichen Text.
 """.strip()
     else:
+        # Single-Format: eine Aufgabe. Bei "auto" wählt das LLM den Typ selbst.
+        if lesson_type == "auto":
+            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
+            type_hint = (
+                "Aufgabentyp: auto — wähle den passendsten Aufgabentyp aus den "
+                "verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad "
+                "und setze challenge.type entsprechend."
+            )
+        else:
+            type_block = f"\n{TYPE_INSTRUCTIONS[lesson_type]}\n"
+            type_hint = f"Angeforderter Aufgabentyp: {lesson_type}"
+
         system_prompt = f"""
 Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
 gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
@@ -968,9 +1190,9 @@ challenge. challenge enthält immer type, question und difficulty.
 
 Thema: {topic}
 Schwierigkeitsgrad: {difficulty}
-Angeforderter Lektionstyp: {lesson_type}
+{type_hint}
 
-{activity_instructions[lesson_type]}
+{type_block}
 
 theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Aktivität
 muss zum Thema und Schwierigkeitsgrad passen. Antworte ausschließlich mit dem
@@ -980,9 +1202,9 @@ JSON-Objekt, ohne Markdown oder zusätzlichen Text.
     user_prompt = f"""
 Thema: {topic}
 Schwierigkeitsgrad: {difficulty}
-Lektionstyp: {lesson_type}
+Aufgabentyp: {lesson_type}
 Lektionsformat: {lesson_format}
-{f"Aufgabeformate: {', '.join(formats)}" if formats else ""}
+{f"Erlaubte Aufgabeformate: {', '.join(formats)}" if formats else ""}
 
 Gesammelte Rohdaten:
 {raw_summary[:6000]}
@@ -1024,6 +1246,15 @@ Gesammelte Rohdaten:
             )
 
     try:
+        # Bei Single-Format + "auto": gewählten Aufgabentyp vor der Modell-Validierung prüfen,
+        # sodass ein ungültiger Typ als 422 (nicht 500) zurückgegeben wird.
+        if lesson_format == "single" and lesson_type == "auto":
+            chosen_type = (lesson_data.get("challenge") or {}).get("type")
+            if chosen_type not in ALL_TYPES:
+                raise ValueError(
+                    "Der vom LLM gewählte Aufgabentyp ist nicht erlaubt"
+                )
+
         lesson = LessonStructure(**lesson_data)
         validate_lesson(lesson)
         if lesson_format == "combined":
@@ -1032,8 +1263,17 @@ Gesammelte Rohdaten:
             if not lesson.sections:
                 raise ValueError("Kombinierte Lektion benötigt mindestens einen Abschnitt")
         else:
-            if lesson.challenge.type != lesson_type:
-                raise ValueError("LLM-generierte Aktivität entspricht nicht dem angeforderten Lektionstyp")
+            if lesson.challenge is None:
+                raise ValueError("Single-format lessons require a challenge")
+            if lesson_type == "auto":
+                if lesson.challenge.type not in ALL_TYPES:
+                    raise ValueError(
+                        "Der vom LLM gewählte Aufgabentyp ist nicht erlaubt"
+                    )
+            elif lesson.challenge.type != lesson_type:
+                raise ValueError(
+                    "LLM-generierte Aktivität entspricht nicht dem angeforderten Aufgabentyp"
+                )
         return lesson
     except ValidationError as exc:
         raise _api_error(
@@ -1141,10 +1381,15 @@ async def generate_agent_lesson(
             detail="Topic darf nicht leer sein",
         )
 
-    # lesson_format="combined" braucht eine nicht-leere Formats-Liste. Das wird
-    # vor jeder kostenpflichtigen Arbeit (LLM-Planung, Zyte-Abruf) geprüft,
-    # sodass die Anfrage sofort mit 422 abgelehnt wird statt nach dem Bezahlvorgang.
-    if request.lesson_format == "combined" and not request.formats:
+    # lesson_format="combined" braucht eine nicht-leere Formats-Liste, es sei denn,
+    # lesson_type="auto" (dann wählt das LLM pro Abschnitt frei aus allen Typen).
+    # Das wird vor jeder kostenpflichtigen Arbeit (LLM-Planung, Zyte-Abruf)
+    # geprüft, sodass die Anfrage sofort mit 422 abgelehnt wird statt nach dem Bezahlvorgang.
+    if (
+        request.lesson_format == "combined"
+        and not request.formats
+        and request.lesson_type != "auto"
+    ):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="lesson_format='combined' erfordert eine nicht leere 'formats'-Liste",
