@@ -3,9 +3,10 @@ import { useEffect, useState, useCallback } from "react";
 // ---------------------------------------------------------------------------
 // Preloader – Entry sequence
 //
-// Split-door reveal + staggered ChemVibe wordmark. Mounts behind the app so
-// there is never a blank/white screen. Once fonts resolve and the animation
-// completes, `onFinish` fires and the caller fades the overlay out.
+// Split-door reveal + staggered ChemVibe wordmark with gradient text mark.
+// Mounts behind the app so there is never a blank/white screen. Once fonts
+// resolve and the animation completes, `onFinish` fires and the caller fades
+// the overlay out.
 // ---------------------------------------------------------------------------
 export default function Preloader({ onFinish }) {
   const [fontsReady, setFontsReady] = useState(false);
@@ -42,22 +43,24 @@ export default function Preloader({ onFinish }) {
       aria-busy={!finished}
       className={`preloader ${finished ? "exiting" : ""}`}
     >
+      <div className="noise-overlay" style={{ opacity: 0.015 }} />
+
       <div className="preloader__split">
         <div className="preloader__door preloader__door--top" />
         <div className="preloader__door preloader__door--bottom" />
       </div>
 
       <div className="preloader__wordmark">
-        <span className="preloader__word" aria-hidden={true}>
+        <span className="preloader__word text-gradient font-black text-fluid-xl italic" aria-hidden={true}>
           {word.split("").map((char, i) => (
-            <span key={i} className="preloader__char" style={{ animationDelay: `${60 * (i + 1)}ms` }}>
+            <span key={i} className="preloader__char" style={{ animationDelay: `${70 * (i + 1)}ms` }}>
               {char}
             </span>
           ))}
         </span>
       </div>
 
-      <div className="absolute bottom-8 text-[var(--chemvibe-muted)] text-sm font-medium tracking-wide opacity-70 will-transform">
+      <div className="preloader__tagline">
         Organische Chemie entdecken
       </div>
     </div>

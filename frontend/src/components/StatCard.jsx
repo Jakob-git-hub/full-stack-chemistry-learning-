@@ -3,10 +3,14 @@
 // ---------------------------------------------------------------------------
 export default function StatCard({ label, value, icon }) {
   return (
-    <div className="p-4 rounded-2xl bg-white border border-gray-200 text-center">
-      <span className="text-2xl mb-2 block">{icon}</span>
-      <p className="text-2xl font-bold text-gray-800">{value}</p>
-      <p className="text-xs text-gray-500 uppercase tracking-wider">{label}</p>
+    <div className="glass rounded-2xl p-5 text-center group hover:shadow-hover transition-all duration-300">
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center mx-auto mb-3 bg-indigo-50 text-indigo-600 font-bold text-xl group-hover:bg-indigo-100 transition-colors">
+        {icon}
+      </div>
+      <p className="text-2xl font-bold text-[var(--chemvibe-ink)]">{value}</p>
+      <p className="text-xs text-[var(--chemvibe-muted)] uppercase tracking-wider mt-1">
+        {label}
+      </p>
     </div>
   );
 }

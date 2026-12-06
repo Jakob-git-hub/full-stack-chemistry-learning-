@@ -6,7 +6,7 @@ import UserMenu from "./UserMenu";
 // Header – Fluid & Contextual Navigation
 //
 // Sticky header that hides on scroll down and reveals on scroll up.
-// Glassmorphism backdrop, magnetic-adjacent nav buttons, mobile drawer.
+// Glassmorphism backdrop, magnetic action buttons, mobile drawer.
 // ---------------------------------------------------------------------------
 export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -71,24 +71,24 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
       }}
       transition={{ type: "spring", stiffness: 400, damping: 28, duration: 0.25 }}
       className={`sticky top-0 z-40 ${
-        scrolled ? "glass-strong" : "bg-white/80 backdrop-blur-md"
-      } border-b border-white/60`}
+        scrolled ? "glass-strong" : "bg-white/85 backdrop-blur-md"
+      } border-b border-white/70`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
         {/* Brand */}
         <div
           onClick={() => onMenuItem("skilltree")}
-          className="flex items-center gap-2 sm:gap-3 cursor-pointer select-none"
+          className="flex items-center gap-2 sm:gap-3 cursor-pointer select-none group"
           role="button"
           tabIndex={0}
           onKeyDown={(e) => e.key === "Enter" && onMenuItem("skilltree")}
           aria-label="Zurück zum Lernpfad"
         >
-          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-indigo-400 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-rose-200/40">
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-indigo-400 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-rose-200/40 group-hover:scale-110 transition-transform duration-300">
             C
           </div>
           <div className="hidden sm:block">
-            <h1 className="font-bold text-gray-800 tracking-tight">ChemVibe</h1>
+            <h1 className="font-bold text-gray-800 tracking-tight group-hover:text-indigo-600 transition-colors">ChemVibe</h1>
             <p className="text-[var(--chemvibe-muted)] text-xs">Organische Chemie – Lernpfad</p>
           </div>
         </div>
@@ -102,7 +102,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 type="button"
                 onClick={item.onClick}
                 aria-current={view === item.id ? "page" : undefined}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 magnetic ${
                   view === item.id
                     ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/30"
                     : "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
@@ -117,7 +117,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 onClick={() => {
                   onMenuItem("admin");
                 }}
-                className="text-gray-500 hover:text-indigo-600 hover:bg-gray-100 px-3 py-1.5 rounded-xl transition-colors"
+                className="magnetic text-gray-500 hover:text-indigo-600 hover:bg-gray-100 px-3 py-1.5 rounded-xl transition-all"
                 title="Admin Dashboard (Ctrl+Shift+A)"
               >
                 ⚙️
@@ -132,7 +132,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
               aria-controls="mobile-navigation"
               aria-label={mobileNavOpen ? "Menü schließen" : "Menü öffnen"}
               onClick={() => setMobileNavOpen((open) => !open)}
-              className="px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200"
+              className="magnetic px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-all"
             >
               Menü
             </button>
@@ -143,7 +143,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 exit={{ opacity: 0, y: -10 }}
                 id="mobile-navigation"
                 aria-label="Mobile-Navigation"
-                className="absolute right-0 mt-2 w-52 rounded-2xl border border-white/60 bg-white/90 backdrop-blur p-2 shadow-xl z-50"
+                className="absolute right-0 mt-2 w-56 rounded-2xl border border-white/70 bg-white/95 backdrop-blur-md p-3 shadow-xl z-50"
               >
                 {navigationItems.map((item) => (
                   <button
@@ -154,7 +154,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                       setMobileNavOpen(false);
                     }}
                     aria-current={view === item.id ? "page" : undefined}
-                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-indigo-600 transition-colors"
                   >
                     {item.label}
                   </button>
@@ -166,7 +166,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                     setMobileNavOpen(false);
                   }}
                   aria-current={view === "profile" ? "page" : undefined}
-                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100"
+                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-indigo-600 transition-colors"
                 >
                   👤 Profil
                 </button>
@@ -177,7 +177,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                       onLogin();
                       setMobileNavOpen(false);
                     }}
-                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-indigo-600 bg-indigo-50"
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
                   >
                     Anmelden
                   </button>
@@ -192,7 +192,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
             <button
               type="button"
               onClick={onLogin}
-              className="px-4 py-2 rounded-xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-400/30 transition-all hover:scale-[1.02] active:scale-95"
+              className="magnetic px-4 py-2.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-400/30 transition-all hover:-translate-y-0.5 active:scale-95"
             >
               Anmelden
             </button>
