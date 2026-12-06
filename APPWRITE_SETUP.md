@@ -38,10 +38,11 @@
    - `created_at` (Key: `created_at`, Type: Key)
 
 6. **Permissions** (Settings → Permissions):
-   - **Read**: `role:all` (public can read published lessons)
+   - **Read**: `role:users` (any signed-in user; anonymous reads are rejected on purpose)
    - **Create**: `role:admin` (only backend/admin creates)
    - **Update**: `role:admin`
    - **Delete**: `role:admin`
+   - The app's backend writes lessons with its server-side API key; the frontend never writes lessons.
 
 ### Collection 2: `user_profiles`
 1. Create Collection → Name: `user_profiles`
@@ -56,16 +57,17 @@
 | `hearts` | Integer | - | ✅ | Default: 3 |
 | `level` | Integer | - | ✅ | Default: 1 |
 | `last_heart_regen` | DateTime | - | ❌ | Last regeneration timestamp |
-| `completed_lessons` | String | 50000 | ✅ | JSON array of lesson IDs |
+| `completed_lessons` | Text | 50000 | ✅ | **JSON-encoded array** of lesson entries (objects with `lessonId`, `title`, `xpEarned`, ...). Serialized/deserialized by frontend `profileData.js` and backend `/lessons/complete`. Legacy plain-number values (`"0"`) must be migrated to `"[]"`. |
+| `streak_freeze` | Integer | - | ❌ | Default: 0 |
+| `daily_goal` | Integer | - | ❌ | Default: 50 |
+| `last_lesson_date` | String | 32 | ❌ | ISO date (`YYYY-MM-DD`) of the last completed lesson |
+| `settings` | String | 4096 | ❌ | **JSON-encoded object** (e.g. `{"sound":true,"animations":true}`) |
+| `is_admin` | Boolean | - | ❌ | Default: `false`; fallback admin check when `ADMIN_USER_IDS` is not set |
 
 4. **Indexes**:
    - `user_id` (Key: `user_id`, Type: **Unique**)
 
-5. **Permissions**:
-   - **Read**: `user:{user_id}` (user reads own profile)
-   - **Create**: `user:{user_id}` (user creates own profile)
-   - **Update**: `user:{user_id}` (user updates own profile)
-   - **Delete**: `user:{user_id}`
+5. **Permissions** — enable **Document Security** on the collection, and give each document per-user permissions (`read`/`update` for `user:{user_id}`) when it is created. The frontend passes these permissions at document creation time. The live collection uses document security; without it, document-level permissions are ignored.
 
 ## 4. Configure Authentication
 
@@ -180,3 +182,23 @@ generated lesson using its existing server-side Appwrite API key. Do not put
 2. Add production domain to CORS
 3. Set environment variables in hosting platform (Vercel, Netlify, etc.)
 4. Enable HTTPS in Appwrite project settings
+## 11. Live deployment state (fra.cloud.appwrite.io)
+
+This repository's reference instance:
+
+- **Project ID**: `6ae104eb001d990f63e6` (project name: ChemLeaner)
+- **Endpoint**: `https://fra.cloud.appwrite.io/v1`
+- **Database ID**: `6ae347430032fa3b3d1a` (`chemvibe_db`)
+- **`lessons` collection ID**: `6ae34795003d2e6b65ff` — `read("users")` only; indexes `status` and `category` (key) created and available.
+- **`user_profiles` collection ID**: `6ae3491c0021a86ab1b0` — **Document Security enabled** (document-level permissions required).
+
+### API keys
+
+- The backend requires a **permanent** API key from the Appwrite Console (Project → **API Keys** → Create API key, with `databases.read` / `databases.write` scopes — plus `users.read` if you want server-side user lookups).
+- **CLI-generated ephemeral keys do not work** for the Python SDK / REST `X-Appwrite-Key` auth: they are rejected with `api_key_invalid`, and when sent as a Bearer token they authenticate as a restricted principal (documents list returns `total: 0`, document reads 404, `lessons` list 401). Do not paste ephemeral keys into `backend/.env` expecting them to work.
+- Store the permanent key only in `backend/.env` (`APPWRITE_API_KEY`). Never commit it, and never put it in frontend env or client-side code.
+
+### Notes on `user_profiles`
+
+- `completed_lessons` and `settings` are TEXT/STRING attributes holding **JSON**. The backend `/lessons/complete` and the frontend `profileData.js` both `JSON.parse`/`JSON.stringify` them. Legacy numeric strings (`"0"`) must be migrated to `"[]"`.
+- Unknown attributes in create/update payloads are rejected by the API (`document_invalid_structure`) — keep payloads exactly aligned with the attribute list above.
