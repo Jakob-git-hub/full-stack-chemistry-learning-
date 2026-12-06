@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 
 // ---------------------------------------------------------------------------
 // Hero – Full-bleed top fold
@@ -7,24 +7,32 @@ import { motion, AnimatePresence } from "framer-motion";
 // Organic Fluidity: soft floating orbs, deep rounded corners, glassmorphism,
 // fluid clamp typography with cascading character-by-character entrance.
 // ---------------------------------------------------------------------------
-export default function Hero({ onStartLesson }) {
+export default function Hero({ onStartLesson, onViewLearningPath = () => {} }) {
   const [isVisible, setIsVisible] = useState(false);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
+    if (reduced) return;
     const id = setTimeout(() => setIsVisible(true), 100);
     return () => clearTimeout(id);
-  }, []);
+  }, [reduced]);
 
   const headline = "Organische Chemie\nspielerisch meistern.";
   const lines = headline.split("\n");
 
   const charVariants = {
-    hidden: { opacity: 0, y: 40, rotateX: 45 },
+    hidden: {
+      opacity: 0,
+      y: reduced ? 0 : 40,
+      rotateX: reduced ? 0 : 45,
+    },
     visible: {
       opacity: 1,
       y: 0,
       rotateX: 0,
-      transition: { type: "spring", stiffness: 400, damping: 22 },
+      transition: reduced
+        ? { duration: 0.2 }
+        : { type: "spring", stiffness: 400, damping: 22 },
     },
   };
 
@@ -64,7 +72,7 @@ export default function Hero({ onStartLesson }) {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={isVisible ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={{ duration: 0.7, ease: "easeOut" }}
+          transition={{ duration: reduced ? 0 : 0.7, ease: "easeOut" }}
           className="inline-flex items-center gap-2 rounded-2xl bg-white/60 backdrop-blur-sm border border-white/60 px-4 py-2 mb-8 shadow-sm"
         >
           <span className="text-indigo-600 font-bold text-xs tracking-wider uppercase">
@@ -80,7 +88,7 @@ export default function Hero({ onStartLesson }) {
               initial={{ opacity: 0, y: 20 }}
               animate={isVisible ? "visible" : "hidden"}
               variants={lineVariants}
-              transition={{ delay: 0.15 * li }}
+              transition={{ delay: reduced ? 0 : 0.15 * li }}
             >
               {line.split("").map((char, ci) => (
                 <motion.span
@@ -89,7 +97,7 @@ export default function Hero({ onStartLesson }) {
                   initial="hidden"
                   animate="visible"
                   variants={charVariants}
-                  transition={{ delay: 0.15 * li + 0.04 * ci }}
+                  transition={{ delay: reduced ? 0 : 0.15 * li + 0.04 * ci }}
                 >
                   {char === " " ? "\u00A0" : char}
                 </motion.span>
@@ -102,7 +110,7 @@ export default function Hero({ onStartLesson }) {
           className="max-w-xl mb-10 text-fluid-lg text-gray-600 text-balance"
           initial={{ opacity: 0, y: 20 }}
           animate={isVisible ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={{ delay: 0.5, duration: 0.6 }}
+          transition={{ delay: reduced ? 0 : 0.5, duration: reduced ? 0 : 0.6 }}
         >
           Baue Moleküle, sammle XP und wachse deinen Streak – Lektion für
           Lektion zum Chemie-Profi.
@@ -122,6 +130,7 @@ export default function Hero({ onStartLesson }) {
               </button>
               <button
                 type="button"
+                onClick={onViewLearningPath}
                 className="magnetic group w-full py-4 rounded-2xl font-semibold glass text-gray-700 border border-white/60 transition-all hover:-translate-y-1 hover:bg-white/80 active:scale-95 flex items-center justify-center gap-2"
               >
                 <span className="flex items-center gap-1.5">

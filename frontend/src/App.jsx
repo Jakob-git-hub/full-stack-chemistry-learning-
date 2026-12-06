@@ -16,7 +16,7 @@ import LoadingScreen from "./components/LoadingScreen";
 import Preloader from "./components/Preloader";
 import Header from "./components/Header";
 import Hero from "./components/Hero";
-import { fetchPublishedLessons, tracking } from "./services/appwrite";
+import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
 const LessonResult = lazy(() => import("./components/LessonResult"));
@@ -289,8 +289,9 @@ function InnerAppContent() {
     setLessonsLoading(true);
     try {
       // Lektionen sind nur für angemeldete Nutzer lesbar (read("users")).
-      // Ohne Login gar nicht erst anfragen, sondern direkt Demo-Daten nutzen.
-      if (!user) {
+      // Wenn Appwrite konfiguriert ist, aber (noch) kein User angemeldet ist,
+      // gar nicht erst anfragen (sonst HTTP 401), sondern Demo-Daten nutzen.
+      if (client?.config?.project && !user) {
         setLessons(BASE_LESSONS);
         return;
       }
@@ -542,10 +543,13 @@ function InnerAppContent() {
             onLogin={() => setView("auth")}
             onProfile={goToProfile}
           />
-          <Hero onStartLesson={() => {
-            const first = lessons.find((l) => !completedIds.has(l.id)) || lessons[0];
-            if (first) selectLesson(first);
-          }} />
+          <Hero
+            onStartLesson={() => {
+              const first = lessons.find((l) => !completedIds.has(l.id)) || lessons[0];
+              if (first) selectLesson(first);
+            }}
+            onViewLearningPath={goToSkillTree}
+          />
         </>
       )}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
