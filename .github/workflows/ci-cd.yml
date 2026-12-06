@@ -41,6 +41,9 @@ jobs:
 
       - name: Build (Vite)
         run: npm run build
+        env:
+          # Production backend (Heroku app "chem-learner"); override with repo variable VITE_BACKEND_API_URL if it ever moves
+          VITE_BACKEND_API_URL: ${{ vars.VITE_BACKEND_API_URL || 'https://chem-learner-02d4ba9375c6.herokuapp.com' }}
 
       - name: Upload frontend build artifact
         uses: actions/upload-artifact@v4

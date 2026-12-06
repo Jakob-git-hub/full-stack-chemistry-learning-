@@ -4,7 +4,7 @@ import { createDefaultProfile } from "./profileData";
 
 const BACKEND_API_URL = (
   import.meta.env.VITE_BACKEND_API_URL ||
-  "https://chemvibe-backend.herokuapp.com"
+  "https://chem-learner-02d4ba9375c6.herokuapp.com"
 ).replace(/\/+$/, "");
 
 const COMPLETED_LESSONS_KEY = "chemvibe_completed_lessons";
