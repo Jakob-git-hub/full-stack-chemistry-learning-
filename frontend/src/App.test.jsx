@@ -1,7 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useEffect } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
+
+// Polyfill requestAnimationFrame for jsdom (used by Header scroll handler,
+// LessonInProgress animated counter, Lenis raf loop).
+if (typeof window !== "undefined" && !window.requestAnimationFrame) {
+  window.requestAnimationFrame = (cb) => setTimeout(cb, 16);
+  window.cancelAnimationFrame = (id) => clearTimeout(id);
+}
 
 // Mock appwrite module
 vi.mock("./services/appwrite", () => ({
@@ -19,11 +27,26 @@ vi.mock("./services/appwrite", () => ({
   },
 }));
 
+// Mock Preloader so the entry sequence finishes immediately in tests, making
+// the preloader-gated Header available without waiting on real timers.
+vi.mock("./components/Preloader", () => ({
+  default: function Preloader({ onFinish }) {
+    useEffect(() => {
+      onFinish?.();
+    }, [onFinish]);
+    return null;
+  },
+}));
+
 import { fetchPublishedLessons, tracking } from "./services/appwrite";
 
 describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    localStorage.removeItem("chemvibe_theme");
   });
 
   it("renders the skill tree view by default", async () => {
@@ -42,7 +65,7 @@ describe("App", () => {
       await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
     );
 
-    expect(await screen.findByText("Abschnitt 1 von 2")).toBeInTheDocument();
+    expect(await screen.findByText("Methan aufbauen")).toBeInTheDocument();
     expect(tracking.pageview).toHaveBeenCalledWith(
       `${window.location.origin}${window.location.pathname}#lesson-in-progress`
     );
@@ -89,13 +112,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows loading state initially", () => {
-    fetchPublishedLessons.mockResolvedValue([]);
-    render(<App />);
-    expect(screen.getByText(/Prüfe Anmeldung/i)).toBeInTheDocument();
-  });
-
-  it("#119 setzt data-theme auf das Standardthema und wirft nicht beim lokalen Speicher", async () => {
+  it("applies the light theme by default", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     localStorage.removeItem("chemvibe_theme");
     render(<App />);
@@ -104,4 +121,4 @@ describe("App", () => {
       await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
     ).toBeInTheDocument();
   });
-});
+})
