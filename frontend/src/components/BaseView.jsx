@@ -16,8 +16,6 @@ export default function BaseView({
   onLogin,
   onProfile,
   preloaderDone,
-  maxWidth = "max-w-6xl",
-  py = "py-6 sm:py-8",
 }) {
   return (
     <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
@@ -31,9 +29,7 @@ export default function BaseView({
           onProfile={onProfile}
         />
       )}
-      <main className={`${maxWidth} mx-auto px-4 sm:px-6 ${py}`}>
-        {children}
-      </main>
+      <main>{children}</main>
     </div>
   );
 }

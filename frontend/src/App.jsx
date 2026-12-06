@@ -174,6 +174,7 @@ function InnerAppContent() {
   }, [isAdmin]);
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [profileTab, setProfileTab] = useState(undefined); // Welches Profil-Tab beim Öffnen aktiv sein soll
+const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von Profile bei Wiederholter Tab-Navigation
   const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
@@ -422,6 +423,7 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   const goToProfile = (initialTab) => {
     setProfileTab(initialTab);
+    setProfileTabKey((k) => k + 1); // Erzwingt Remount, damit initialTab erneut wirksam wird
     setView("profile");
   };
 
@@ -539,8 +541,6 @@ function InnerAppContent() {
       onLogin={() => setView("auth")}
       onProfile={goToProfile}
       preloaderDone={preloaderDone}
-      maxWidth="max-w-6xl"
-      py="py-6 sm:py-12"
     >
       {!preloaderDone ? null : (
         <Hero
@@ -755,7 +755,6 @@ function InnerAppContent() {
         onLogin={() => setView("auth")}
         onProfile={goToProfile}
         preloaderDone={preloaderDone}
-        maxWidth="max-w-2xl"
       >
         <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
@@ -784,11 +783,10 @@ function InnerAppContent() {
       onLogin={() => setView("auth")}
       onProfile={goToProfile}
       preloaderDone={preloaderDone}
-      maxWidth="max-w-4xl"
     >
       <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
         <Profile
-          key={profileTab ?? "overview"}
+          key={`profile-${profileTabKey}`}
           initialTab={profileTab}
           allLessons={lessons}
           onRetryLesson={handleRetryLesson}
