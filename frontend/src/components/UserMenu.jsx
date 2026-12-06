@@ -20,16 +20,16 @@ export default function UserMenu({ onProfile }) {
       {/* User Button */}
       <button
         onClick={() => document.getElementById("user-dropdown")?.classList.toggle("hidden")}
-        className="flex items-center gap-3 px-4 py-2 rounded-2xl bg-white border border-gray-200 hover:bg-gray-50 transition"
+        className="magnetic flex items-center gap-3 px-4 py-2.5 rounded-2xl glass border border-white/70 hover:bg-white/90 transition-all"
       >
-        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-sm">
+        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-sm shadow-md">
           {user.name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase() || "U"}
         </div>
         <div className="hidden sm:block text-left">
-          <p className="text-sm font-semibold text-gray-800">{user.name}</p>
-          <p className="text-xs text-gray-400">Lvl {level} • ⚡ {xp} XP</p>
+          <p className="text-sm font-semibold text-[var(--chemvibe-ink)]">{user.name}</p>
+          <p className="text-xs text-[var(--chemvibe-muted)]">Lvl {level} • ⚡ {xp} XP</p>
         </div>
-        <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <svg className="w-4 h-4 text-[var(--chemvibe-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </button>
@@ -37,42 +37,42 @@ export default function UserMenu({ onProfile }) {
       {/* Dropdown */}
       <div
         id="user-dropdown"
-        className="hidden absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-200 py-2 z-50"
+        className="hidden absolute right-0 mt-3 w-60 rounded-2xl glass-strong border border-white/70 py-3 z-50 shadow-xl"
       >
-        <div className="px-4 py-3 border-b border-gray-100">
-          <p className="font-semibold text-gray-800">{user.name}</p>
-          <p className="text-xs text-gray-400 truncate">{user.email}</p>
+        <div className="px-4 py-3 border-b border-white/40">
+          <p className="font-semibold text-[var(--chemvibe-ink)]">{user.name}</p>
+          <p className="text-xs text-[var(--chemvibe-muted)] truncate">{user.email}</p>
         </div>
 
-        <div className="px-4 py-3 border-b border-gray-100">
+        <div className="px-4 py-3 border-b border-white/40">
           <div className="flex items-center justify-between text-sm mb-2">
-            <span className="text-gray-500">Level</span>
-            <span className="font-bold text-purple-600">{level}</span>
+            <span className="text-[var(--chemvibe-muted-soft)]">Level</span>
+            <span className="font-bold text-indigo-600">{level}</span>
           </div>
-          <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-2 bg-white/20 rounded-full overflow-hidden border border-white/30">
             <div
               className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all"
               style={{ width: `${(xp % 100)}%` }}
             />
           </div>
-          <p className="text-xs text-gray-400 mt-1 text-right">{xp % 100} / 100 XP</p>
+          <p className="text-xs text-[var(--chemvibe-muted-soft)] mt-1 text-right">{xp % 100} / 100 XP</p>
         </div>
 
-        <div className="px-4 py-3 border-b border-gray-100 grid grid-cols-3 gap-2 text-center">
-          <div className="p-2 rounded-xl bg-yellow-50">
+        <div className="px-4 py-3 border-b border-white/40 grid grid-cols-3 gap-2 text-center">
+          <div className="p-2.5 rounded-xl bg-amber-50">
             <p className="text-xl">🔥</p>
-            <p className="font-bold text-yellow-700">{streak}</p>
-            <p className="text-xs text-gray-500">Streak</p>
+            <p className="font-bold text-amber-700">{streak}</p>
+            <p className="text-xs text-[var(--chemvibe-muted-soft)]">Streak</p>
           </div>
-          <div className="p-2 rounded-xl bg-rose-50">
+          <div className="p-2.5 rounded-xl bg-rose-50">
             <p className="text-xl">❤️</p>
             <p className="font-bold text-rose-700">{hearts}</p>
-            <p className="text-xs text-gray-500">Leben</p>
+            <p className="text-xs text-[var(--chemvibe-muted-soft)]">Leben</p>
           </div>
-          <div className="p-2 rounded-xl bg-indigo-50">
+          <div className="p-2.5 rounded-xl bg-indigo-50">
             <p className="text-xl">⚡</p>
             <p className="font-bold text-indigo-700">{xp}</p>
-            <p className="text-xs text-gray-500">XP</p>
+            <p className="text-xs text-[var(--chemvibe-muted-soft)]">XP</p>
           </div>
         </div>
 
@@ -82,7 +82,7 @@ export default function UserMenu({ onProfile }) {
               document.getElementById("user-dropdown")?.classList.add("hidden");
               onProfile();
             }}
-            className="w-full px-4 py-2 text-left text-gray-700 font-medium hover:bg-gray-50 rounded-xl mx-2 mt-2 flex items-center gap-2"
+            className="w-full px-4 py-2 text-left text-[var(--chemvibe-ink)] font-medium hover:bg-white/50 rounded-xl mx-2 mt-2 flex items-center gap-2 transition-colors"
           >
             👤 Profil
           </button>
@@ -90,7 +90,7 @@ export default function UserMenu({ onProfile }) {
 
         <button
           onClick={logout}
-          className="w-full px-4 py-2 text-left text-red-600 font-medium hover:bg-red-50 rounded-xl mx-2 mt-2"
+          className="w-full px-4 py-2 text-left text-rose-600 font-medium hover:bg-rose-50 rounded-xl mx-2 mt-2 transition-colors"
         >
           🚪 Abmelden
         </button>

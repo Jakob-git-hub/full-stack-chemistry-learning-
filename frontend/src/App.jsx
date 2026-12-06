@@ -8,7 +8,7 @@ import {
   useMemo,
   startTransition,
 } from "react";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import Lenis from "@studio-freight/lenis";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
@@ -853,20 +853,36 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     <>
       <Suspense fallback={<LoadingScreen message="Lade Ansicht…" />}>
         <AnimatePresence mode="popLayout">
-          {view === "skilltree"
-          ? renderSkillTree()
-          : view === "lesson-in-progress"
-          ? renderLessonInProgress()
-          : view === "lesson-result"
-          ? renderLessonResult()
-          : view === "profile"
-          ? renderProfile()
-          : null}
+          <motion.div
+            key={view}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ type: "spring", stiffness: 300, damping: 30 }}
+          >
+            {view === "skilltree"
+            ? renderSkillTree()
+            : view === "lesson-in-progress"
+            ? renderLessonInProgress()
+            : view === "lesson-result"
+            ? renderLessonResult()
+            : view === "profile"
+            ? renderProfile()
+            : null}
+          </motion.div>
         </AnimatePresence>
       </Suspense>
 
       {/* Preloader-Overlay liegt oben drauf, bis die Eintritts-Sequenz fertig ist. */}
       {!preloaderDone && <Preloader onFinish={() => setPreloaderDone(true)} />}
+
+      {/* Custom cursor – nur bei feinem Pointer und Hover-Geräten, nach Preloader. */}
+      {preloaderDone && (
+        <div className="cursor-container pointer-events-none fixed inset-0 z-[9999]">
+          <div className="cursor-dot"></div>
+          <div className="cursor-outline"></div>
+        </div>
+      )}
     </>
   );
 }
