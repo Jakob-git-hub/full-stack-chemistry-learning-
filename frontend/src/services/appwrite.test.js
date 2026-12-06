@@ -146,8 +146,8 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
   });
 
   it("APPWRITE_CONFIG enthält die erwarteten Collection-IDs", () => {
-    expect(APPWRITE_CONFIG.DATABASE_ID).toBe("chemvibe");
-    expect(APPWRITE_CONFIG.COLLECTION_ID).toBe("lessons");
-    expect(APPWRITE_CONFIG.PROFILES_COLLECTION_ID).toBe("user_profiles");
+    expect(APPWRITE_CONFIG.DATABASE_ID).toBe("6ae347430032fa3b3d1a");
+    expect(APPWRITE_CONFIG.COLLECTION_ID).toBe("6ae34795003d2e6b65ff");
+    expect(APPWRITE_CONFIG.PROFILES_COLLECTION_ID).toBe("6ae3491c0021a86ab1b0");
   });
 });

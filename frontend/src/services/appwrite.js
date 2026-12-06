@@ -52,9 +52,9 @@ export async function testAppwriteConnection() {
 }
 
 export const APPWRITE_CONFIG = {
-  DATABASE_ID: "chemvibe",
-  COLLECTION_ID: "lessons",
-  PROFILES_COLLECTION_ID: "user_profiles",
+  DATABASE_ID: import.meta.env.VITE_APPWRITE_DATABASE_ID || "6ae347430032fa3b3d1a",
+  COLLECTION_ID: import.meta.env.VITE_APPWRITE_LESSONS_COLLECTION_ID || "6ae34795003d2e6b65ff",
+  PROFILES_COLLECTION_ID: import.meta.env.VITE_APPWRITE_PROFILES_COLLECTION_ID || "6ae3491c0021a86ab1b0",
 };
 
 /**

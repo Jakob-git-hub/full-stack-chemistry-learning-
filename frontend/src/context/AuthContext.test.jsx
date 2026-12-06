@@ -68,6 +68,12 @@ vi.mock("appwrite", () => ({
   })),
   ID: { unique: vi.fn(() => "id-unique") },
   Query: { equal: vi.fn() },
+  Permission: {
+    read: vi.fn((role) => `read(${role})`),
+    update: vi.fn((role) => `update(${role})`),
+    delete: vi.fn((role) => `delete(${role})`),
+  },
+  Role: { user: vi.fn((id) => `user:${id}`) },
 }));
 
 vi.mock("../services/appwrite", () => ({

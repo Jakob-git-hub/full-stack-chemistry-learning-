@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { Query, ID } from "appwrite";
+import { Query, ID, Permission, Role } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import {
   createDefaultProfile,
@@ -202,7 +202,12 @@ export function UserProfileProvider({ children, user }) {
           APPWRITE_CONFIG.DATABASE_ID,
           PROFILE_COLLECTION_ID,
           ID.unique(),
-          createProfileDocument(user.$id)
+          createProfileDocument(user.$id),
+          [
+            Permission.read(Role.user(user.$id)),
+            Permission.update(Role.user(user.$id)),
+            Permission.delete(Role.user(user.$id)),
+          ]
         );
         setProfile({
           ...defaultProfile(),

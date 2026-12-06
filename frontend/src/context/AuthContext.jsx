@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
-import { Account, ID, Query } from "appwrite";
+import { Account, ID, Permission, Query, Role } from "appwrite";
 import { client, databases, APPWRITE_CONFIG, tracking } from "../services/appwrite";
 import { createProfileDocument } from "../services/profileData";
 
@@ -92,7 +92,12 @@ export function AuthProvider({ children }) {
             APPWRITE_CONFIG.DATABASE_ID,
             APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
             ID.unique(),
-            createProfileDocument(newUser.$id)
+            createProfileDocument(newUser.$id),
+            [
+              Permission.read(Role.user(newUser.$id)),
+              Permission.update(Role.user(newUser.$id)),
+              Permission.delete(Role.user(newUser.$id)),
+            ]
           );
         } catch (profileErr) {
           console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);

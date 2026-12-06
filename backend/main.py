@@ -75,13 +75,13 @@ async def app_lifespan(app: FastAPI):
 # ---------------------------------------------------------------------------
 # Environment configuration
 # ---------------------------------------------------------------------------
-APPWRITE_ENDPOINT = os.getenv("APPWRITE_ENDPOINT", "https://cloud.appwrite.io/v1")
+APPWRITE_ENDPOINT = os.getenv("APPWRITE_ENDPOINT", "https://fra.cloud.appwrite.io/v1")
 APPWRITE_PROJECT_ID = os.getenv("APPWRITE_PROJECT_ID", "")
 APPWRITE_API_KEY = os.getenv("APPWRITE_API_KEY", "")
-APPWRITE_DATABASE_ID = os.getenv("APPWRITE_DATABASE_ID", "chemvibe")
-APPWRITE_COLLECTION_ID = os.getenv("APPWRITE_COLLECTION_ID", "lessons")
+APPWRITE_DATABASE_ID = os.getenv("APPWRITE_DATABASE_ID", "6ae347430032fa3b3d1a")
+APPWRITE_COLLECTION_ID = os.getenv("APPWRITE_COLLECTION_ID", "6ae34795003d2e6b65ff")
 APPWRITE_PROFILES_COLLECTION_ID = os.getenv(
-    "APPWRITE_PROFILES_COLLECTION_ID", "user_profiles"
+    "APPWRITE_PROFILES_COLLECTION_ID", "6ae3491c0021a86ab1b0"
 )
 
 ZYTE_API_KEY = os.getenv("ZYTE_API_KEY", "")
@@ -222,7 +222,7 @@ def get_authenticated_appwrite_user(
     session_client.set_jwt(x_appwrite_jwt)
     try:
         user = Account(session_client).get()
-        return user
+        return _sdk_to_dict(user)  # type: ignore[return-value]
     except AppwriteException:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -286,7 +286,7 @@ def require_appwrite_admin(
     session_client.set_project(APPWRITE_PROJECT_ID)
     session_client.set_jwt(x_appwrite_jwt)
     try:
-        user = Account(session_client).get()
+        user = _sdk_to_dict(Account(session_client).get())
     except AppwriteException:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -310,11 +310,13 @@ def require_appwrite_admin(
             admin_client.set_project(APPWRITE_PROJECT_ID)
             admin_client.set_key(APPWRITE_API_KEY)
             databases = Databases(admin_client)
-            docs = databases.list_documents(
-                APPWRITE_DATABASE_ID,
-                APPWRITE_PROFILES_COLLECTION_ID,
-                [AppwriteQuery.equal("user_id", user_id)],
-            ).documents
+            docs = _sdk_to_dict(
+                databases.list_documents(
+                    APPWRITE_DATABASE_ID,
+                    APPWRITE_PROFILES_COLLECTION_ID,
+                    [AppwriteQuery.equal("user_id", user_id)],
+                )
+            ).get("documents", [])
             if any(doc.get("is_admin") is True for doc in docs):
                 return
         except Exception as exc:  # noqa: BLE001
@@ -719,6 +721,22 @@ def get_databases() -> Databases:
     return Databases(get_appwrite_client())
 
 
+
+def _sdk_to_dict(obj):
+    """Recursively convert Appwrite SDK models to plain dicts (keys use $-aliases).
+
+    Accepts pydantic models (converted via ``model_dump(by_alias=True)``), dicts
+    and lists. Anything else (str, int, bool, None, arbitrary test mocks) is
+    returned unchanged so mocked call sites keep working.
+    """
+    if isinstance(obj, BaseModel):
+        return _sdk_to_dict(obj.model_dump(by_alias=True))
+    if isinstance(obj, dict):
+        return {key: _sdk_to_dict(value) for key, value in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sdk_to_dict(item) for item in obj]
+    return obj
+
 async def run_appwrite(fn, *args, **kwargs):
     """Run a blocking Appwrite SDK call off the event loop.
 
@@ -726,7 +744,7 @@ async def run_appwrite(fn, *args, **kwargs):
     to a worker thread via :func:`asyncio.to_thread` keeps the FastAPI event
     loop responsive while the I/O is in flight.
     """
-    return await asyncio.to_thread(fn, *args, **kwargs)
+    return _sdk_to_dict(await asyncio.to_thread(fn, *args, **kwargs))
 
 
 def _is_appwrite_not_found(exc: Exception) -> bool:
@@ -1065,11 +1083,13 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     }
 
     try:
-        result = databases.create_document(
-            database_id=APPWRITE_DATABASE_ID,
-            collection_id=APPWRITE_COLLECTION_ID,
-            document_id=ID.unique(),
-            data=document,
+        result = _sdk_to_dict(
+            databases.create_document(
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_COLLECTION_ID,
+                document_id=ID.unique(),
+                data=document,
+            )
         )
         return result["$id"]
     except Exception as exc:  # noqa: BLE001
