@@ -299,6 +299,41 @@ export async function completeLesson({
   }
 }
 
+export async function generateLessonViaSpider({
+  topic,
+  difficulty,
+  lessonType = "molecule_builder",
+  lessonFormat = "single",
+  formats,
+}) {
+  const body = { topic, difficulty, lesson_type: lessonType };
+  if (lessonFormat === "combined") {
+    body.lesson_format = "combined";
+    body.formats = formats || [];
+  }
+  const result = await requestAdminEndpoint("/generate-spider-lesson", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!result || typeof result.title !== "string") {
+    throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  const returnedType = result.lesson_type || "molecule_builder";
+  if (lessonFormat === "combined") {
+    if (returnedType !== "combined") {
+      throw new Error(
+        "Das Backend unterstützt das kombinierte Lektionsformat noch nicht. Bitte das Backend aktualisieren."
+      );
+    }
+  } else if (returnedType !== lessonType) {
+    throw new Error(
+      "Das Backend unterstützt den ausgewählten Lektionstyp noch nicht. Bitte das Backend aktualisieren."
+    );
+  }
+  return result;
+}
+
 export async function publishLesson(lessonId) {
   return requestAdminEndpoint(`/lessons/${encodeURIComponent(lessonId)}/publish`, {
     method: "POST",
