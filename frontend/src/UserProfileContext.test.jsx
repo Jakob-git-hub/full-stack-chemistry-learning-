@@ -424,7 +424,9 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(dbId).toBe("chemvibe");
     expect(collId).toBe("user_profiles");
     expect(docId).toBe("profile-1");
-    expect(data.completed_lessons).toBeDefined();
+    expect(JSON.parse(data.completed_lessons)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ lessonId: "lesson-1" })])
+    );
     expect(data.xp).toBe(30);
     expect(data.hearts).toBe(3);
     expect(data.last_lesson_date).toBe(new Date().toISOString().slice(0, 10));
