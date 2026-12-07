@@ -530,9 +530,13 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   };
 
   // -------------------------------------------------------------------------
-  // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
+  // AppShell – gemeinsame View-Hülle
+  //
+  // BaseView mit den durchgängigen Props (Header, Nav-Aktionen,
+  // Preloader-Gating). Eliminiert die wiederholten Prop-Blöcke in den vier
+  // View-Render-Funktionen.
   // -------------------------------------------------------------------------
-  const renderSkillTree = () => (
+  const AppShell = ({ children }) => (
     <BaseView
       view={view}
       user={user}
@@ -542,6 +546,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
       onProfile={goToProfile}
       preloaderDone={preloaderDone}
     >
+      {children}
+    </BaseView>
+  );
+
+  // -------------------------------------------------------------------------
+  // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
+  // -------------------------------------------------------------------------
+  const renderSkillTree = () => (
+    <AppShell>
       {!preloaderDone ? null : (
         <Hero
           onStartLesson={() => {
@@ -690,7 +703,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
         </>
         )}
       </main>
-    </BaseView>
+    </AppShell>
   );
 
   // -------------------------------------------------------------------------
@@ -700,15 +713,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     if (!activeLesson) return null;
     const completed = completedIds.has(activeLesson.id);
     return (
-      <BaseView
-        view={view}
-        user={user}
-        isAdmin={isAdmin}
-        onMenuItem={menuAction}
-        onLogin={() => setView("auth")}
-        onProfile={goToProfile}
-        preloaderDone={preloaderDone}
-      >
+      <AppShell>
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             key={`${activeLesson.id}-${lessonAttempt}`}
@@ -737,7 +742,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             </div>
           )}
         </main>
-      </BaseView>
+      </AppShell>
     );
   };
 
@@ -747,15 +752,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   const renderLessonResult = () => {
     if (!activeLesson || !lessonResult) return null;
     return (
-      <BaseView
-        view={view}
-        user={user}
-        isAdmin={isAdmin}
-        onMenuItem={menuAction}
-        onLogin={() => setView("auth")}
-        onProfile={goToProfile}
-        preloaderDone={preloaderDone}
-      >
+      <AppShell>
         <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
             lesson={activeLesson}
@@ -767,7 +764,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             onBackToSkillTree={goToSkillTree}
           />
         </main>
-      </BaseView>
+      </AppShell>
     );
   };
 
@@ -775,15 +772,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // Profil-Ansicht
   // -------------------------------------------------------------------------
   const renderProfile = () => (
-    <BaseView
-      view={view}
-      user={user}
-      isAdmin={isAdmin}
-      onMenuItem={menuAction}
-      onLogin={() => setView("auth")}
-      onProfile={goToProfile}
-      preloaderDone={preloaderDone}
-    >
+    <AppShell>
       <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
         <Profile
           key={`profile-${profileTabKey}`}
@@ -793,7 +782,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
           onBack={goToSkillTree}
         />
       </Suspense>
-    </BaseView>
+    </AppShell>
   );
 
   // -------------------------------------------------------------------------
