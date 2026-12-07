@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
-import { generateLesson } from "../services/lessonGenerator";
+import { generateLesson, generateLessonViaSpider } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock("../services/appwrite", () => ({
 
 vi.mock("../services/lessonGenerator", () => ({
   generateLesson: vi.fn(),
+  generateLessonViaSpider: vi.fn(),
   publishLesson: vi.fn(),
   deleteLesson: vi.fn(),
 }));
@@ -154,6 +155,7 @@ describe("AdminDashboard", () => {
     fireEvent.change(screen.getByLabelText("Lektionstyp"), {
       target: { value: "tutorial" },
     });
+    generateLessonViaSpider.mockResolvedValue({ title: "SN2-Reaktionen" });
     fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -162,7 +164,7 @@ describe("AdminDashboard", () => {
     expect(
       await screen.findByRole("heading", { name: "SN2-Reaktionen" })
     ).toBeInTheDocument();
-    expect(generateLesson).toHaveBeenCalledWith({
+    expect(generateLessonViaSpider).toHaveBeenCalledWith({
       topic: "Nukleophile Substitution",
       difficulty: "hard",
       lessonType: "tutorial",
@@ -173,7 +175,7 @@ describe("AdminDashboard", () => {
   });
 
   it("shows a generation error from the backend", async () => {
-    generateLesson.mockRejectedValue(new Error("Admin API key required"));
+    generateLessonViaSpider.mockRejectedValue(new Error("Admin API key required"));
     render(<AdminDashboard />);
 
     await screen.findByText("Methan aufbauen");

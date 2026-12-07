@@ -19,7 +19,10 @@ import logging
 import os
 import re
 import socket
+import subprocess
+import tempfile
 import time
+from pathlib import Path
 from urllib.parse import quote
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -1121,6 +1124,76 @@ async def fetch_with_zyte(urls: list[str]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
+# Step 2 (spider variant): Scrapy-Spider holt die Rohdaten (kein Zyte nötig)
+# ---------------------------------------------------------------------------
+async def _run_spider(urls: list[str], topic: str) -> list[dict[str, Any]]:
+    """Run the Scrapy chemistry spider and return scraped items as raw_data.
+
+    The spider is executed as a subprocess (``scrapy crawl chemistry``) so the
+    Twisted reactor used by Scrapy never interferes with FastAPI's event loop.
+    Results are written to a temporary JSON file via ``-o`` and then read back.
+    """
+    urls_str = ",".join(urls)
+    repo_root = Path(__file__).resolve().parent.parent
+    fd, output_path = tempfile.mkstemp(suffix=".json", prefix="chem_spider_")
+    os.close(fd)
+
+    try:
+        result = await asyncio.to_thread(
+            subprocess.run,
+            [
+                "scrapy", "crawl", "chemistry",
+                "-a", f"urls={urls_str}",
+                "-a", f"topic={topic}",
+                "-o", output_path,
+                "-s", "FEED_FORMAT=json",
+                "-s", "LOG_LEVEL=WARNING",
+            ],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+        if result.returncode != 0:
+            logger.error(
+                "Spider exited with code %s: %s", result.returncode, result.stderr[:500]
+            )
+            return []
+
+        with open(output_path, "r", encoding="utf-8") as f:
+            items = json.load(f)
+
+        raw_data = []
+        for item in items:
+            raw_data.append(
+                {
+                    "url": item.get("url", ""),
+                    "status": "success",
+                    "data": {
+                        "title": item.get("title", ""),
+                        "text": item.get("text", ""),
+                        "html": item.get("html", ""),
+                        "language": item.get("language", ""),
+                        "category": item.get("category", ""),
+                        "topic": item.get("topic", ""),
+                        "source": item.get("source", ""),
+                        "scraped_at": item.get("scraped_at", ""),
+                    },
+                }
+            )
+        return raw_data
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Spider execution failed: %s", exc)
+        return []
+    finally:
+        try:
+            os.unlink(output_path)
+        except OSError:
+            pass
+
+
+# ---------------------------------------------------------------------------
 # Step 3: LangChain LLM structures a lesson
 # ---------------------------------------------------------------------------
 async def structure_lesson(
@@ -1382,9 +1455,10 @@ async def root():
     return {
         "service": "ChemVibe Backend",
         "version": "2.1.0",
-        "workflow": "agent and spider lesson generation (LangChain planning → Zyte extraction → validated draft → admin publication)",
+        "workflow": "agent and spider lesson generation (LangChain planning → Scrapy spider → validated draft → admin publication)",
         "endpoints": [
             "POST /generate-agent-lesson",
+            "POST /generate-spider-lesson",
             "GET /admin/access",
             "POST /lessons/complete",
             "POST /scraped-data",
@@ -1480,6 +1554,89 @@ async def generate_agent_lesson(
         raise _api_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Unerwarteter Fehler bei der Lektions-Generierung",
+            exc,
+        )
+
+
+@app.post(
+    "/generate-spider-lesson",
+    response_model=LessonResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def generate_spider_lesson(
+    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
+):
+    """
+    Spider-basierter Lektions-Generator (Scrapy statt Zyte).
+
+    Workflow:
+    1. LangChain LLM plant das Scraping (welche URLs für das Thema?)
+    2. Scrapy-Spider holt die Rohdaten von den URLs (kein Zyte nötig)
+    3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
+    4. Speichern in Appwrite als status: "draft"
+    """
+    topic = request.topic.strip()
+    if not topic:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Topic darf nicht leer sein",
+        )
+
+    if (
+        request.lesson_format == "combined"
+        and not request.formats
+        and request.lesson_type != "auto"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="lesson_format='combined' erfordert eine nicht leere 'formats'-Liste",
+        )
+
+    try:
+        # Schritt 1: LangChain LLM plant das Scraping
+        urls = await plan_scraping(topic)
+
+        # Schritt 2: Scrapy-Spider holt die Daten (kein Zyte nötig)
+        raw_data = await _run_spider(urls, topic)
+
+        # Abbrechen, wenn keine Quelle erfolgreich gescraped werden konnte
+        if not any(item.get("status") == "success" for item in raw_data):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Alle Spider-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden.",
+            )
+
+        # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
+        lesson = await structure_lesson(
+            topic,
+            raw_data,
+            request.difficulty,
+            request.lesson_type,
+            request.lesson_format,
+            request.formats,
+        )
+
+        # Schritt 4: In Appwrite als Draft speichern
+        doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
+
+        response_lesson_type = (
+            "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+        )
+
+        return LessonResponse(
+            id=doc_id,
+            title=lesson.title,
+            category=lesson.category,
+            lesson_type=response_lesson_type,
+            status="draft",
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Unerwarteter Fehler bei der Spider-Lektions-Generierung",
             exc,
         )
 

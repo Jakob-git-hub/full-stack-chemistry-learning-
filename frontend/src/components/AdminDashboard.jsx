@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchDrafts, fetchLessonById } from "../services/appwrite";
 import {
   generateLesson,
+  generateLessonViaSpider,
   publishLesson,
   deleteLesson,
 } from "../services/lessonGenerator";
@@ -32,6 +33,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [generationFormats, setGenerationFormats] = useState([
     "molecule_builder",
   ]);
+  const [generationMethod, setGenerationMethod] = useState("spider");
   const [generating, setGenerating] = useState(false);
   const [generationSuccess, setGenerationSuccess] = useState("");
 
@@ -166,13 +168,22 @@ export default function AdminDashboard({ onClose, onPublish }) {
 
     setGenerating(true);
     try {
-      const lesson = await generateLesson({
-        topic,
-        difficulty: generationDifficulty,
-        lessonType: generationType,
-        lessonFormat: generationFormat,
-        formats: generationFormats,
-      });
+      const lesson =
+        generationMethod === "spider"
+          ? await generateLessonViaSpider({
+              topic,
+              difficulty: generationDifficulty,
+              lessonType: generationType,
+              lessonFormat: generationFormat,
+              formats: generationFormats,
+            })
+          : await generateLesson({
+              topic,
+              difficulty: generationDifficulty,
+              lessonType: generationType,
+              lessonFormat: generationFormat,
+              formats: generationFormats,
+            });
       setGenerationTopic("");
       setGenerationSuccess(`„${lesson.title}“ wurde als Entwurf erstellt.`);
       await loadDrafts();
@@ -646,6 +657,35 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 </select>
               </label>
             )}
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                Generierungsmethode
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGenerationMethod("spider")}
+                  className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                    generationMethod === "spider"
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white/70 text-stone-700 border-white/40 hover:bg-white/80"
+                  }`}
+                >
+                  Spider (Scrapy)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGenerationMethod("agent")}
+                  className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                    generationMethod === "agent"
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white/70 text-stone-700 border-white/40 hover:bg-white/80"
+                  }`}
+                >
+                  Agent (Zyte)
+                </button>
+              </div>
+            </label>
             <button
               type="submit"
               disabled={generating}
