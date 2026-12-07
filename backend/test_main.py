@@ -19,6 +19,7 @@ mocked — no real network requests are made.
 """
 
 import asyncio
+from datetime import datetime, timezone
 import json
 import os
 import socket
@@ -2214,6 +2215,93 @@ async def test_complete_lesson_uses_per_user_lock(monkeypatch):
     lock_c = main._get_completion_lock("user-2")
     assert lock_a is lock_b
     assert lock_a is not lock_c
+
+
+# ---------------------------------------------------------------------------
+# #99 — complete_lesson: persists profile fields when backend is up
+# ---------------------------------------------------------------------------
+def test_complete_lesson_persists_profile_fields(appwrite_db):
+    """POST /lessons/complete writes completed_lessons, xp, level, streak,
+    hearts, last_heart_regen and last_lesson_date to the Appwrite profile
+    via update_document when the backend (and Appwrite) is reachable."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    prior_entry = {
+        "lessonId": "lesson-0",
+        "title": "Altes Thema",
+        "category": "Organik",
+        "completedAt": "2024-01-01T00:00:00+00:00",
+        "score": 100,
+        "xpEarned": 30,
+        "heartsRemaining": 3,
+        "timeSpentSeconds": 60,
+    }
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            {
+                "$id": "profile-1",
+                "user_id": "test-admin-user",
+                "completed_lessons": json.dumps([prior_entry]),
+                "xp": 30,
+                "level": 1,
+                "streak": 1,
+                "hearts": 3,
+                "last_heart_regen": None,
+                "last_lesson_date": today,
+            }
+        ]
+    }
+    # Lesson not found in Appwrite -> fall back to the default (medium) reward.
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={
+            "lesson_id": "lesson-1",
+            "lesson_title": "SN2-Reaktion",
+            "lesson_category": "Reaktionsmechanismen",
+            "hearts_remaining": 2,
+            "score": 100,
+            "xp_reward": 30,
+            "time_spent_seconds": 120,
+        },
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data["xp"] == 60  # 30 existing + 30 reward
+    assert data["level"] == 1  # 60 // 100 + 1
+    assert data["streak"] == 1  # last_lesson_date == today -> unchanged
+    assert data["leveledUp"] is False
+    assert data["lessonEntry"]["lessonId"] == "lesson-1"
+    assert data["lessonEntry"]["heartsRemaining"] == 2
+
+    appwrite_db.update_document.assert_called_once()
+    kwargs = appwrite_db.update_document.call_args.kwargs
+    assert kwargs["database_id"] == main.APPWRITE_DATABASE_ID
+    assert kwargs["collection_id"] == main.APPWRITE_PROFILES_COLLECTION_ID
+    assert kwargs["document_id"] == "profile-1"
+    stored = kwargs["data"]
+    assert json.loads(stored["completed_lessons"]) == [
+        prior_entry,
+        {
+            "lessonId": "lesson-1",
+            "title": "SN2-Reaktion",
+            "category": "Reaktionsmechanismen",
+            "completedAt": data["lessonEntry"]["completedAt"],
+            "score": 100,
+            "xpEarned": 30,
+            "heartsRemaining": 2,
+            "timeSpentSeconds": 120,
+        },
+    ]
+    assert stored["xp"] == 60
+    assert stored["level"] == 1
+    assert stored["streak"] == 1
+    assert stored["hearts"] == 2
+    assert stored["last_heart_regen"] is not None  # hearts dropped below 3
+    assert stored["last_lesson_date"] == today
 
 
 # ---------------------------------------------------------------------------
