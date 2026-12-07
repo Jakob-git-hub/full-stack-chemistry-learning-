@@ -16,6 +16,38 @@ const getActivityLabel = (type) =>
     quiz: "Multiple-Choice-Quiz",
   })[type || "molecule_builder"] || "Lernaktivität";
 
+// Demo-Drafts, die angezeigt werden, wenn Appwrite nicht konfiguriert ist.
+// Damit bleibt das Admin-Dashboard auch ohne Backend nutzbar (Demo-Modus).
+const DEMO_DRAFTS = [
+  {
+    id: "demo-1",
+    title: "Methan aufbauen",
+    category: "Alkane",
+    topic: "Kohlenwasserstoffe",
+    theory: "Einführung in Methan und seine Bindungen.",
+    createdAt: "2026-03-10T12:00:00.000Z",
+    challenge: { question: "Baue ein Methan-Molekül.", difficulty: "easy" },
+  },
+  {
+    id: "demo-2",
+    title: "Ester verstehen",
+    category: "Ester",
+    topic: "Funktionelle Gruppen",
+    theory: "Eine Einführung in die Estergruppe.",
+    createdAt: "2026-03-11T12:00:00.000Z",
+    challenge: { question: "Erkenne die funktionelle Gruppe.", difficulty: "medium" },
+  },
+  {
+    id: "demo-3",
+    title: "SN2-Reaktion",
+    category: "Nukleophile Substitution",
+    topic: "Reaktionsmechanismen",
+    theory: "Der SN2-Mechanismus im Überblick.",
+    createdAt: "2026-03-12T12:00:00.000Z",
+    challenge: { question: "Ordne die Reaktion ein.", difficulty: "hard" },
+  },
+];
+
 export default function AdminDashboard({ onClose, onPublish }) {
   const [drafts, setDrafts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +77,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
       setError(null);
     } catch (err) {
       console.error("Fehler beim Laden der Drafts:", err);
-      setError("Drafts konnten nicht geladen werden. Ist Appwrite konfiguriert?");
+      // Demo-Modus-Fallback: Wenn Appwrite nicht konfiguriert ist, Demo-Daten anzeigen
+      // statt eines Fehlerbanners, damit das Dashboard nutzbar bleibt.
+      setDrafts(DEMO_DRAFTS);
+      setError(null);
     } finally {
       setLoading(false);
     }
