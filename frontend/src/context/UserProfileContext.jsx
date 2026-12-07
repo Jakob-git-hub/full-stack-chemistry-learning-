@@ -413,6 +413,26 @@ export function UserProfileProvider({ children, user }) {
             }
             return next;
           });
+          // Wenn Appwrite konfiguriert ist (Backend aber nicht erreichbar),
+          // den Fortschritt direkt in Appwrite schreiben, damit er über
+          // Login/Logout hinweg persistiert bleibt (Issue #127).
+          if (isAppwriteConfigured() && profile.id) {
+            try {
+              await updateProfile({
+                completedLessons: local.updates.completedLessons,
+                xp: local.updates.xp,
+                level: local.updates.level,
+                streak: local.updates.streak,
+                lastLessonDate: local.updates.lastLessonDate,
+                hearts: local.updates.hearts,
+              });
+            } catch (err) {
+              console.warn(
+                "Konnte Offline-Fortschritt nicht in Appwrite speichern:",
+                err
+              );
+            }
+          }
           return {
             newXp: local.newXp,
             newLevel: local.newLevel,
