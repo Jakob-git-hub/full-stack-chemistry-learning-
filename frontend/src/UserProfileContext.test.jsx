@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { client, databases } from "./services/appwrite";
+import { completeLesson as mockCompleteLessonOnServer } from "./services/lessonGenerator";
 
 // ---------------------------------------------------------------------------
 // Test-Helfer: Komponente, die den Context konsumiert
@@ -69,6 +70,10 @@ vi.mock("./services/appwrite", () => ({
     COLLECTION_ID: "lessons",
     PROFILES_COLLECTION_ID: "user_profiles",
   },
+}));
+
+vi.mock("./services/lessonGenerator", () => ({
+  completeLesson: vi.fn(),
 }));
 
 describe("UserProfileContext (Demo-Modus)", () => {
@@ -371,5 +376,57 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("xp").textContent).toBe("250");
     });
+  });
+
+  it("schreibt Offline-Fortschritt direkt in Appwrite, wenn Appwrite konfiguriert aber Backend down ist (Issue #127)", async () => {
+    databases.listDocuments.mockResolvedValueOnce({
+      documents: [
+        {
+          $id: "profile-1",
+          user_id: "user-1",
+          xp: 0,
+          streak: 0,
+          hearts: 3,
+          level: 1,
+          completed_lessons: [],
+          last_heart_regen: null,
+          last_lesson_date: null,
+          streak_freeze: 0,
+          daily_goal: 50,
+          is_admin: false,
+          settings: {},
+          $createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    mockCompleteLessonOnServer.mockResolvedValue({
+      offline: true,
+      xp: 30,
+      level: 1,
+      leveledUp: false,
+      lessonEntry: { lessonId: "lesson-1", heartsRemaining: 3 },
+    });
+    databases.updateDocument.mockResolvedValue({});
+
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("complete-lesson"));
+    await waitFor(() => {
+      expect(databases.updateDocument).toHaveBeenCalled();
+    });
+
+    const [dbId, collId, docId, data] = databases.updateDocument.mock.calls[0];
+    expect(dbId).toBe("chemvibe");
+    expect(collId).toBe("user_profiles");
+    expect(docId).toBe("profile-1");
+    expect(data.completed_lessons).toBeDefined();
+    expect(data.xp).toBe(30);
+    expect(data.hearts).toBe(3);
+    expect(data.last_lesson_date).toBe(new Date().toISOString().slice(0, 10));
   });
 });
