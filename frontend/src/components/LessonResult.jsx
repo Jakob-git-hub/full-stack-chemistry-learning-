@@ -17,7 +17,14 @@ function Confetti({ trigger = 0 }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    let ctx;
+    try {
+      ctx = canvas.getContext("2d");
+    } catch {
+      // jsdom / environments without a 2D canvas context
+      ctx = null;
+    }
+    if (!ctx) return;
     const width = (canvas.width = window.innerWidth);
     const height = (canvas.height = window.innerHeight);
     const particles = [];
