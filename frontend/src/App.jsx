@@ -129,6 +129,30 @@ const BASE_LESSONS = [
 // ---------------------------------------------------------------------------
 // Inner App Component (mit Auth)
 // ---------------------------------------------------------------------------
+// -------------------------------------------------------------------------
+// AppShell – gemeinsame View-Hülle (modul-weite, stabile Component-Identity)
+// BaseView mit den durchgängigen Props (Header, Nav-Aktionen,
+// Preloader-Gating). Eliminiert die wiederholten Prop-Blöcke in den vier
+// View-Render-Funktionen.
+// Wird auf Modul-Ebene definiert, damit sich die Component-Identity nicht
+// bei jedem Render von InnerAppContent ändert und keine unnötigen
+// Unmounts/Remounts der Kind-Subtrees (z. B. LessonInProgress-Status)
+// auftreten.
+// -------------------------------------------------------------------------
+const AppShell = ({ view, user, isAdmin, onMenuItem, onLogin, onProfile, preloaderDone, children }) => (
+  <BaseView
+    view={view}
+    user={user}
+    isAdmin={isAdmin}
+    onMenuItem={onMenuItem}
+    onLogin={onLogin}
+    onProfile={onProfile}
+    preloaderDone={preloaderDone}
+  >
+    {children}
+  </BaseView>
+);
+
 function InnerApp() {
   const { user, loading: authLoading } = useAuth();
 
@@ -530,14 +554,10 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   };
 
   // -------------------------------------------------------------------------
-  // AppShell – gemeinsame View-Hülle
-  //
-  // BaseView mit den durchgängigen Props (Header, Nav-Aktionen,
-  // Preloader-Gating). Eliminiert die wiederholten Prop-Blöcke in den vier
-  // View-Render-Funktionen.
+  // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
   // -------------------------------------------------------------------------
-  const AppShell = ({ children }) => (
-    <BaseView
+  const renderSkillTree = () => (
+    <AppShell
       view={view}
       user={user}
       isAdmin={isAdmin}
@@ -546,15 +566,6 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
       onProfile={goToProfile}
       preloaderDone={preloaderDone}
     >
-      {children}
-    </BaseView>
-  );
-
-  // -------------------------------------------------------------------------
-  // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
-  // -------------------------------------------------------------------------
-  const renderSkillTree = () => (
-    <AppShell>
       {!preloaderDone ? null : (
         <Hero
           onStartLesson={() => {
@@ -713,7 +724,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     if (!activeLesson) return null;
     const completed = completedIds.has(activeLesson.id);
     return (
-      <AppShell>
+      <AppShell
+        view={view}
+        user={user}
+        isAdmin={isAdmin}
+        onMenuItem={menuAction}
+        onLogin={() => setView("auth")}
+        onProfile={goToProfile}
+        preloaderDone={preloaderDone}
+      >
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             key={`${activeLesson.id}-${lessonAttempt}`}
@@ -752,7 +771,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   const renderLessonResult = () => {
     if (!activeLesson || !lessonResult) return null;
     return (
-      <AppShell>
+      <AppShell
+        view={view}
+        user={user}
+        isAdmin={isAdmin}
+        onMenuItem={menuAction}
+        onLogin={() => setView("auth")}
+        onProfile={goToProfile}
+        preloaderDone={preloaderDone}
+      >
         <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
             lesson={activeLesson}
@@ -772,7 +799,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // Profil-Ansicht
   // -------------------------------------------------------------------------
   const renderProfile = () => (
-    <AppShell>
+    <AppShell
+      view={view}
+      user={user}
+      isAdmin={isAdmin}
+      onMenuItem={menuAction}
+      onLogin={() => setView("auth")}
+      onProfile={goToProfile}
+      preloaderDone={preloaderDone}
+    >
       <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
         <Profile
           key={`profile-${profileTabKey}`}
