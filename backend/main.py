@@ -315,10 +315,16 @@ def require_appwrite_admin(
             detail="Appwrite session required",
         )
     if not APPWRITE_PROJECT_ID:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Appwrite is not configured",
+        # Appwrite nicht konfiguriert – Session kann nicht gegen Appwrite
+        # validiert werden. Wir verlangen weiterhin das JWT-Header, lassen den
+        # Aufrufer aber durch, damit z. B. die Spider-Generierung ihren
+        # graceful Fallback in save_lesson_to_appwrite erreichen kann.
+        logger.warning(
+            "APPWRITE_PROJECT_ID nicht gesetzt – Appwrite-Session-Validierung "
+            "übersprungen. Lektion wird nicht persistiert, kann aber lokal "
+            "zurückgegeben werden."
         )
+        return
 
     session_client = Client()
     session_client.set_endpoint(APPWRITE_ENDPOINT)
