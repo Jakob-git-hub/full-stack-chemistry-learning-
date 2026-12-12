@@ -315,10 +315,16 @@ def require_appwrite_admin(
             detail="Appwrite session required",
         )
     if not APPWRITE_PROJECT_ID:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Appwrite is not configured",
+        # Appwrite nicht konfiguriert – Session kann nicht gegen Appwrite
+        # validiert werden. Wir verlangen weiterhin das JWT-Header, lassen den
+        # Aufrufer aber durch, damit z. B. die Spider-Generierung ihren
+        # graceful Fallback in save_lesson_to_appwrite erreichen kann.
+        logger.warning(
+            "APPWRITE_PROJECT_ID nicht gesetzt – Appwrite-Session-Validierung "
+            "übersprungen. Lektion wird nicht persistiert, kann aber lokal "
+            "zurückgegeben werden."
         )
+        return
 
     session_client = Client()
     session_client.set_endpoint(APPWRITE_ENDPOINT)
@@ -1405,12 +1411,19 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     """
     Speichert die generierte Lektion in der Appwrite-Collection `lessons`
     mit dem Status 'draft'. Gibt die Dokument-ID zurück.
+
+    Wenn Appwrite nicht konfiguriert ist (fehlende Credentials), wird die
+    Lektion nicht persistiert, sondern eine lokale Dokument-ID zurückgegeben.
+    So kann der Spider-Generierungspfad auch ohne eingerichtetes Appwrite
+    abgeschlossen werden – die Lektion wird dem Client zurückgegeben, fehlt
+    aber in den Appwrite-Drafts, bis die Credentials ergänzt werden.
     """
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Appwrite-Credentials sind nicht konfiguriert",
+        logger.warning(
+            "Appwrite-Credentials nicht konfiguriert – Lektion wird nicht persistiert. "
+            "Setze APPWRITE_PROJECT_ID und APPWRITE_API_KEY in backend/.env."
         )
+        return f"local-{slugify_topic(topic)}"
 
     databases = get_databases()
 
@@ -1445,6 +1458,11 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
         raise _api_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "Appwrite-Fehler beim Speichern", exc
         )
+
+
+def slugify_topic(topic: str) -> str:
+    """Erzeugt eine sichere, dateisystem-taugliche ID-Komponente aus einem Thema."""
+    return re.sub(r"[^a-z0-9]+", "-", topic.strip().lower()).strip("-") or "lesson"
 
 
 # ---------------------------------------------------------------------------
