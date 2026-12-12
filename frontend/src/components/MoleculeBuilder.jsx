@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useMemo, useEffect, memo } from "react";
 import { countAtomsByType } from "../utils/formatUtils";
+import { parseSmiles, moleculesAreIsomorphic } from "../utils/smilesUtils";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -394,27 +395,94 @@ export default function MoleculeBuilder({
       const structureOk = bondsOk && valencyOk && connectivityOk;
 
       if (target_smiles) {
-        // Einfache SMILES-Validierung: vergleiche Atom-Typen und Bindungsanzahl
-        const userAtomCounts = countAtomsByType(atoms);
-        const targetAtomCounts = countAtomsByType(target_atoms);
+        // Ziel-SMILES validieren: die aufgebaute Struktur muss (bis auf
+        // Isomorphie) exakt mit der Ziel-SMILES übereinstimmen, nicht nur
+        // die Atom- und Bindungsanzahl treffen. Dadurch werden konstitutionelle
+        // Isomere (z. B. "CCO" vs. "COC") zuverlässig abgelehnt.
+        let smilesParseOk = true;
+        let smilesMessage = "";
+        let targetGraph = null;
+        try {
+          targetGraph = parseSmiles(target_smiles);
+        } catch (e) {
+          smilesParseOk = false;
+          smilesMessage = e.message;
+        }
 
-        const atomsMatch = Object.keys({ ...userAtomCounts, ...targetAtomCounts }).every(
-          (key) => (userAtomCounts[key] || 0) === (targetAtomCounts[key] || 0)
-        );
-        const bondsMatch = target_bonds === null || bondOrderCount === target_bonds;
-
-        isCorrect = atomsMatch && bondsMatch && structureOk;
-
-        if (!bondsOk) {
-          message = bondsMessage;
-        } else if (!valencyOk) {
-          message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
-        } else if (!connectivityOk) {
-          message = connectivityMessage;
+        if (!smilesParseOk) {
+          isCorrect = false;
+          message = `Ungültige Ziel-SMILES: ${smilesMessage}`;
         } else {
-          message = isCorrect
-            ? "Richtig! Das Molekül wurde korrekt aufgebaut."
-            : "Noch nicht ganz richtig. Prüfe die Atom-Anzahl und Bindungen.";
+          // Atome und Bindungen des selbstgebauten Moleküls als Graph
+          const atomIndexById = new Map(atoms.map((atom, i) => [atom.id, i]));
+          const userAtoms = atoms.map((atom) => ({ id: atom.id, type: atom.type }));
+          const userBonds = bonds
+            .map((bond) => {
+              const a = atomIndexById.get(bond.atom1);
+              const b = atomIndexById.get(bond.atom2);
+              if (a === undefined || b === undefined) return null;
+              return { a, b, order: bond.order ?? 1 };
+            })
+            .filter((bond) => bond !== null);
+
+          // Für den Isomorphie-Check gegen das SMILES-Graph werden Wasserstoff-
+          // Atome ausgefiltert, wenn target_atoms sie explizit auflistet (SMILES
+          // enthält nur implizite Wasserstoffe). Sonst würde z. B. Methan (C mit
+          // 4 expliziten H) nie dem SMILES-Graph "C" (1 Atom, 0 Bindungen)
+          // isomorph sein.
+          let isoUserAtoms = userAtoms;
+          let isoUserBonds = userBonds;
+          if (target_atoms && target_atoms.length > 0) {
+            const hydroIndices = new Set();
+            userAtoms.forEach((ua, i) => { if (ua.type === "hydrogen") hydroIndices.add(i); });
+            const indexMap = new Map();
+            let ni = 0;
+            userAtoms.forEach((ua, i) => { if (!hydroIndices.has(i)) indexMap.set(i, ni++); });
+            isoUserAtoms = userAtoms.filter((_, i) => !hydroIndices.has(i));
+            isoUserBonds = userBonds
+              .filter((b) => !hydroIndices.has(b.a) && !hydroIndices.has(b.b))
+              .map((b) => ({ a: indexMap.get(b.a), b: indexMap.get(b.b), order: b.order }));
+          }
+
+          const isomorphic = moleculesAreIsomorphic(
+            isoUserAtoms,
+            isoUserBonds,
+            targetGraph.atoms,
+            targetGraph.bonds
+          );
+
+          // Wenn target_atoms angegeben ist, zusätzlich die Atom- und
+          // Bindungsanzahl gegen die explizite Zielstruktur prüfen (z. B.
+          // explizite Wasserstoffe in target_atoms, die im SMILES implizit sind).
+          let atomBondMatch = true;
+          if (target_atoms && target_atoms.length > 0) {
+            const userAtomCounts = countAtomsByType(atoms);
+            const targetAtomCounts = countAtomsByType(target_atoms);
+
+            const atomsMatch = Object.keys({
+              ...userAtomCounts,
+              ...targetAtomCounts,
+            }).every(
+              (key) => (userAtomCounts[key] || 0) === (targetAtomCounts[key] || 0)
+            );
+            const bondsMatch =
+              target_bonds === null || bondOrderCount === target_bonds;
+            atomBondMatch = atomsMatch && bondsMatch;
+          }
+
+          isCorrect = isomorphic && structureOk && atomBondMatch;
+
+          if (!bondsOk) {
+            message = bondsMessage;
+          } else if (!valencyOk) {
+            message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
+          } else if (!connectivityOk) {
+            message = connectivityMessage;
+          } else {
+            message = isomorphic
+              ? "Richtig! Das Molekül wurde korrekt aufgebaut."
+              : "Noch nicht ganz richtig. Die Struktur stimmt nicht mit der Ziel-SMILES überein.";
+          }
         }
       } else if (target_atoms && target_atoms.length > 0) {
         // Validierung über target_atoms / target_bonds
