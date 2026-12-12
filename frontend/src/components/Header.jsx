@@ -170,6 +170,18 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 >
                   👤 Profil
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onMenuItem("admin");
+                      setMobileNavOpen(false);
+                    }}
+                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+                  >
+                    ⚙️ Admin
+                  </button>
+                )}
                 {!user && (
                   <button
                     type="button"

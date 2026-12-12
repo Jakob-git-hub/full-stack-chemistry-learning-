@@ -43,18 +43,20 @@ export default function Preloader({ onFinish }) {
       aria-busy={!finished}
       className={`preloader ${finished ? "exiting" : ""}`}
     >
-      <div className="preloader__wordmark">
-        <span className="preloader__word text-gradient font-black text-fluid-xl italic" aria-hidden={true}>
-          {word.split("").map((char, i) => (
-            <span key={i} className="preloader__char" style={{ animationDelay: `${70 * (i + 1)}ms` }}>
-              {char}
-            </span>
-          ))}
-        </span>
-      </div>
+      <div className="flex flex-col items-center gap-3">
+        <div className="preloader__wordmark">
+          <span className="preloader__word text-gradient font-black text-fluid-xl italic" aria-hidden={true}>
+            {word.split("").map((char, i) => (
+              <span key={i} className="preloader__char" style={{ animationDelay: `${70 * (i + 1)}ms` }}>
+                {char}
+              </span>
+            ))}
+          </span>
+        </div>
 
-      <div className="preloader__tagline">
-        Organische Chemie entdecken
+        <div className="preloader__tagline">
+          Organische Chemie entdecken
+        </div>
       </div>
     </div>
   );
