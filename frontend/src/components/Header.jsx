@@ -6,7 +6,7 @@ import UserMenu from "./UserMenu";
 // Header – Fluid & Contextual Navigation
 //
 // Sticky header that hides on scroll down and reveals on scroll up.
-// Glassmorphism backdrop, magnetic action buttons, mobile drawer.
+// Sticky header with glass backdrop, pressed-state buttons, mobile drawer.
 // ---------------------------------------------------------------------------
 export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -84,11 +84,11 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
           onKeyDown={(e) => e.key === "Enter" && onMenuItem("skilltree")}
           aria-label="Zurück zum Lernpfad"
         >
-          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-indigo-400 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-rose-200/40 group-hover:scale-110 transition-transform duration-300">
+          <div className="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-indigo-400 flex items-center justify-center text-white font-bold text-xl">
             C
           </div>
           <div className="hidden sm:block">
-            <h1 className="font-bold text-gray-800 tracking-tight group-hover:text-indigo-600 transition-colors">ChemVibe</h1>
+            <h1 className="font-bold text-[var(--chemvibe-ink)] tracking-tight">ChemVibe</h1>
             <p className="text-[var(--chemvibe-muted)] text-xs">Organische Chemie – Lernpfad</p>
           </div>
         </div>
@@ -102,9 +102,9 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 type="button"
                 onClick={item.onClick}
                 aria-current={view === item.id ? "page" : undefined}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 magnetic ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 btn-press ${
                   view === item.id
-                    ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/30"
+                    ? "bg-indigo-600 text-white"
                     : "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
                 }`}
               >
@@ -117,7 +117,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 onClick={() => {
                   onMenuItem("admin");
                 }}
-                className="magnetic text-gray-500 hover:text-indigo-600 hover:bg-gray-100 px-3 py-1.5 rounded-xl transition-all"
+                className="btn-press text-gray-500 hover:text-indigo-600 hover:bg-gray-100 px-3 py-1.5 rounded-xl transition-all"
                 title="Admin Dashboard (Ctrl+Shift+A)"
               >
                 ⚙️
@@ -132,7 +132,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
               aria-controls="mobile-navigation"
               aria-label={mobileNavOpen ? "Menü schließen" : "Menü öffnen"}
               onClick={() => setMobileNavOpen((open) => !open)}
-              className="magnetic px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-all"
+              className="btn-press px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-all"
             >
               Menü
             </button>
@@ -192,7 +192,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
             <button
               type="button"
               onClick={onLogin}
-              className="magnetic px-4 py-2.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-400/30 transition-all hover:-translate-y-0.5 active:scale-95"
+              className="btn-press px-4 py-2.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
             >
               Anmelden
             </button>

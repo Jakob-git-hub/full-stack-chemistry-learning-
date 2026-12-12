@@ -43,13 +43,6 @@ export default function Preloader({ onFinish }) {
       aria-busy={!finished}
       className={`preloader ${finished ? "exiting" : ""}`}
     >
-      <div className="noise-overlay" style={{ opacity: 0.015 }} />
-
-      <div className="preloader__split">
-        <div className="preloader__door preloader__door--top" />
-        <div className="preloader__door preloader__door--bottom" />
-      </div>
-
       <div className="preloader__wordmark">
         <span className="preloader__word text-gradient font-black text-fluid-xl italic" aria-hidden={true}>
           {word.split("").map((char, i) => (

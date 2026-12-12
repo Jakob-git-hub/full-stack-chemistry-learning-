@@ -176,23 +176,23 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
   const THEME_CLASSES = {
     warm: {
       gradient: "from-amber-400 via-orange-400 to-rose-500",
-      button: "bg-amber-500 text-white border-amber-500 shadow-sm",
-      tab: "bg-amber-600 text-white shadow-sm",
+      button: "bg-amber-500 text-white border-amber-500",
+      tab: "bg-amber-600 text-white",
     },
     rose: {
       gradient: "from-rose-400 via-fuchsia-500 to-rose-600",
-      button: "bg-rose-500 text-white border-rose-500 shadow-sm",
-      tab: "bg-rose-600 text-white shadow-sm",
+      button: "bg-rose-500 text-white border-rose-500",
+      tab: "bg-rose-600 text-white",
     },
     indigo: {
       gradient: "from-indigo-400 via-purple-500 to-indigo-600",
-      button: "bg-indigo-500 text-white border-indigo-500 shadow-sm",
-      tab: "bg-indigo-600 text-white shadow-sm",
+      button: "bg-indigo-500 text-white border-indigo-500",
+      tab: "bg-indigo-600 text-white",
     },
     emerald: {
       gradient: "from-emerald-400 via-teal-400 to-emerald-600",
-      button: "bg-emerald-500 text-white border-emerald-500 shadow-sm",
-      tab: "bg-emerald-600 text-white shadow-sm",
+      button: "bg-emerald-500 text-white border-emerald-500",
+      tab: "bg-emerald-600 text-white",
     },
   };
   const theme = THEME_CLASSES[settings.theme] || THEME_CLASSES.warm;
@@ -200,7 +200,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800">
       {toast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl shadow-xl border border-gray-200 bg-white text-gray-800">
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-800">
           {toast.type === "success" && <span className="text-emerald-600">✅</span>}
           {toast.type === "error" && <span className="text-rose-600">⚠️</span>}
           <p className="text-sm font-medium">{toast.message}</p>
@@ -216,7 +216,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
             ←
           </button>
           <div className="flex items-center gap-2">
-            <div className={`w-9 h-9 rounded-2xl flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-rose-400/30 bg-gradient-to-br ${theme.gradient}`}>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-lg bg-gradient-to-br ${theme.gradient}`}>
               {initials}
             </div>
             <div>
@@ -252,10 +252,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
         {tab === "overview" && (
           <div className="space-y-8">
             {/* Profil-Karte */}
-            <div className="bg-white rounded-3xl shadow-xl border border-gray-100 p-6 sm:p-8">
+            <div className="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8">
                 <div className="flex flex-col items-center gap-4">
-                  <div className={`w-20 h-20 rounded-full flex items-center justify-center text-white font-bold text-3xl shadow-lg shadow-rose-400/30 bg-gradient-to-br ${theme.gradient}`}>
+                  <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-white font-bold text-2xl bg-gradient-to-br ${theme.gradient}`}>
                     {initials}
                   </div>
                   <div>

@@ -64,10 +64,10 @@ export default function AuthForm({ mode = "login", onSuccess }) {
   return (
     <div className="w-full max-w-md mx-auto">
       {/* Card */}
-      <div className="bg-white rounded-3xl shadow-xl border border-gray-100 p-8">
+      <div className="bg-white rounded-2xl border border-gray-200 p-8">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 shadow-lg">
+          <div className="w-16 h-16 rounded-xl flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-rose-400 to-amber-400">
             C
           </div>
           <h1 className="text-2xl font-bold text-gray-800">
@@ -165,7 +165,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3.5 rounded-xl font-bold text-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg hover:shadow-indigo-500/30"
+            className="w-full py-3.5 rounded-xl font-bold text-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {isLoading ? (
               <span className="flex items-center justify-center gap-2">

@@ -639,10 +639,10 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                         type="button"
                         key={lesson.id}
                         aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
-                        className={`group w-full text-left glass rounded-xl hover:shadow-xl focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-all p-5 ${
+                        className={`group w-full text-left glass rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-colors p-5 ${
                           completed
                             ? "border-emerald-300 bg-emerald-50/50"
-                            : "hover:border-indigo-300/50"
+                            : "hover:border-indigo-300/50 hover:bg-white/40"
                         }`}
                         onClick={() => selectLesson(lesson)}
                       >
