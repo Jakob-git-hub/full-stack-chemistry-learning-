@@ -568,7 +568,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
         {lessonsLoading && (
           <div className="text-center py-20">
-            <p className="text-[var(--chemvibe-muted)] text-lg">Lektionen werden geladen...</p>
+            <p className="text-[var(--chemvibe-muted)] text-lg chemvibe-serif">Lektionen werden geladen...</p>
           </div>
         )}
 
@@ -576,26 +576,26 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
           <>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>
-            <h2 className="text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
+            <h2 className="chemvibe-serif text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
             <p className="text-[var(--chemvibe-muted)]">Lerne organische Chemie Schritt für Schritt.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-sm font-semibold">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold chemvibe-slide">
               🔥 {streak} Streak
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-800 text-sm font-semibold">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
               ⚡ {xp} XP
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 border border-rose-200 text-rose-800 text-sm font-semibold">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold chemvibe-slide">
               ❤️ {hearts} Leben
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 border border-purple-200 text-purple-800 text-sm font-semibold">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
               📊 Lvl {level}
             </div>
           </div>
         </div>
 
-        <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-6">Lektionen entdecken</h2>
+        <h2 className="chemvibe-serif text-2xl font-bold text-[var(--chemvibe-ink)] mb-6">Lektionen entdecken</h2>
 
         {/* Kategorie-Gruppierung */}
         <div className="space-y-8">
@@ -606,20 +606,20 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
               completedIds.has(l.id)
             ).length;
             return (
-              <div key={category} className="glass rounded-2xl overflow-hidden">
-                <div className="p-6 border-b border-white/60 flex items-center justify-between bg-white/40">
+              <div key={category} className="chemvibe-slide rounded-2xl overflow-hidden">
+                <div className="p-6 border-b border-white/60 flex items-center justify-between bg-white/40 chemvibe-slide">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-indigo-100 text-indigo-600 font-bold">
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] font-bold">
                       {category.slice(0, 1)}
                     </div>
                     <div>
-                      <h3 className="font-bold text-[var(--chemvibe-ink)]">{category}</h3>
+                      <h3 className="chemvibe-serif font-bold text-[var(--chemvibe-ink)]">{category}</h3>
                       <p className="text-xs text-[var(--chemvibe-muted)]">
                         {completedInCategory} / {categoryLessons.length} abgeschlossen
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-1 rounded-full bg-gray-100 text-gray-600">
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full bg-[var(--chemvibe-muted-soft)] text-[var(--chemvibe-muted)]">
                     {Math.round((completedInCategory / categoryLessons.length) * 100)}%
                   </span>
                 </div>
@@ -627,9 +627,9 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                   {categoryLessons.map((lesson) => {
                     const completed = completedIds.has(lesson.id);
                     const difficultyColors = {
-                      easy: "bg-emerald-100 text-emerald-700 border-emerald-200",
-                      medium: "bg-amber-100 text-amber-700 border-amber-200",
-                      hard: "bg-rose-100 text-rose-700 border-rose-200",
+                      easy: "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)] border-[var(--chemvibe-emerald-soft)]",
+                      medium: "bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] border-[var(--chemvibe-amber-soft)]",
+                      hard: "bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] border-[var(--chemvibe-rose-soft)]",
                     };
                     const diffColor =
                       difficultyColors[lesson.challenge?.difficulty] ||
@@ -639,15 +639,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                         type="button"
                         key={lesson.id}
                         aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
-                        className={`group w-full text-left glass rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 transition-colors p-5 ${
+                        className={`group w-full text-left chemvibe-slide rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-[var(--chemvibe-indigo)] focus-visible:ring-offset-2 transition-colors p-5 ${
                           completed
-                            ? "border-emerald-300 bg-emerald-50/50"
-                            : "hover:border-indigo-300/50 hover:bg-white/40"
+                            ? "border-[var(--chemvibe-emerald)] bg-[var(--chemvibe-emerald-soft)]"
+                            : "hover:border-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-card-hover)]"
                         }`}
                         onClick={() => selectLesson(lesson)}
                       >
                         <span className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--chemvibe-muted)]">
                             {lesson.category}
                           </span>
                           <span
@@ -656,22 +656,22 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                             {lesson.challenge?.difficulty}
                           </span>
                         </span>
-                        <span className="mb-2 block text-lg font-bold text-[var(--chemvibe-ink)] group-hover:text-indigo-600 transition-colors">
+                        <span className="chemvibe-serif mb-2 block text-lg font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
                           {lesson.title}
-                          {completed && <span className="ml-2 text-emerald-500">✅</span>}
+                          {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]">✅</span>}
                         </span>
                         <span className="mb-4 block text-sm text-[var(--chemvibe-muted)] line-clamp-2">
                           {lesson.theory?.slice(0, 100)}...
                         </span>
                         <span className="flex items-center justify-between pt-3 border-t border-white/40">
-                          <span className="text-xs text-gray-400">
+                          <span className="text-xs text-[var(--chemvibe-muted)]">
                             {lesson.challenge?.type === "tutorial"
                               ? "📘 Geführtes Tutorial"
                               : lesson.challenge?.type === "quiz"
                               ? "📝 Wissens-Quiz"
                               : "🧪 Molekül-Baukasten"}
                           </span>
-                          <span className="text-xs font-semibold text-indigo-600">
+                          <span className="text-xs font-semibold text-[var(--chemvibe-indigo)]">
                             {completed ? "Wiederholen" : "Starten"} ▸
                           </span>
                         </span>
@@ -686,7 +686,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
         {lessons.length === 0 && (
           <div className="text-center py-20">
-            <p className="text-[var(--chemvibe-muted)] text-lg">Keine Lektionen verfügbar.</p>
+            <p className="text-[var(--chemvibe-muted)] text-lg chemvibe-serif">Keine Lektionen verfügbar.</p>
           </div>
         )}
         </>
@@ -721,18 +721,18 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             onBack={goToSkillTree}
           />
           {completed && (
-            <div className="mt-6 p-4 rounded-xl bg-amber-50 border border-amber-100 text-center">
-              <p className="text-sm text-amber-700 font-semibold">
+            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-center chemvibe-slide">
+              <p className="text-sm font-semibold chemvibe-serif">
                 Diese Lektion hast du bereits abgeschlossen. Du kannst sie trotzdem wiederholen.
               </p>
             </div>
           )}
           {lessonError && (
-            <div className="mt-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-center">
-              <p className="text-sm text-rose-700 font-semibold">{lessonError}</p>
+            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-center chemvibe-slide">
+              <p className="text-sm font-semibold chemvibe-serif">{lessonError}</p>
               <button
                 onClick={() => setLessonError(null)}
-                className="mt-2 text-xs text-rose-600 hover:underline"
+                className="mt-2 text-xs text-[var(--chemvibe-rose)] hover:underline"
               >
                 Fehler ausblenden
               </button>
@@ -803,9 +803,11 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // -------------------------------------------------------------------------
   const renderAuthView = () => (
     <div className="min-h-screen bg-[var(--chemvibe-bg)] flex items-center justify-center p-6">
-      <Suspense fallback={<LoadingScreen message="Lade Anmeldung..." />}>
-        <AuthForm mode={authMode} onSuccess={handleAuthSuccess} />
-      </Suspense>
+      <div className="chemvibe-page w-full max-w-md p-8">
+        <Suspense fallback={<LoadingScreen message="Lade Anmeldung..." />}>
+          <AuthForm mode={authMode} onSuccess={handleAuthSuccess} />
+        </Suspense>
+      </div>
     </div>
   );
 

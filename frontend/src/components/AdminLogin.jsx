@@ -31,14 +31,14 @@ export default function AdminLogin({ onSuccess, onBack }) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-      <div className="bg-white rounded-3xl shadow-xl border border-gray-100 p-8 w-full max-w-md">
+    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)] flex items-center justify-center p-6">
+      <div className="chemvibe-slide rounded-[var(--chemvibe-radius-lg)] shadow-[var(--chemvibe-shadow)] border border-[var(--chemvibe-border)] p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 shadow-lg">
+          <div className="w-16 h-16 rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-indigo)] to-[var(--chemvibe-emerald)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 shadow-[var(--chemvibe-shadow)]">
             🔐
           </div>
-          <h1 className="text-2xl font-bold text-gray-800">Admin-Login</h1>
-          <p className="text-gray-500 mt-2">
+          <h1 className="text-2xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Admin-Login</h1>
+          <p className="text-[var(--chemvibe-muted)] mt-2">
             Melde dich mit deinem freigeschalteten Appwrite-Admin-Konto an.
           </p>
         </div>
@@ -46,7 +46,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
         {error && (
           <div
             role="alert"
-            className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-center gap-2"
+            className="mb-6 p-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2"
           >
             <span>⚠️</span>
             <span>{error}</span>
@@ -55,7 +55,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label htmlFor="adminEmail" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="adminEmail" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
               E-Mail
             </label>
             <input
@@ -68,13 +68,13 @@ export default function AdminLogin({ onSuccess, onBack }) {
               }
               required
               autoComplete="email"
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition"
               placeholder="name@example.com"
             />
           </div>
 
           <div>
-            <label htmlFor="adminPassword" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="adminPassword" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
               Passwort
             </label>
             <input
@@ -87,7 +87,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
               }
               required
               autoComplete="current-password"
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition"
               placeholder="••••••••"
             />
           </div>
@@ -95,7 +95,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3.5 rounded-xl font-bold text-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg"
+            className="w-full py-3.5 rounded-[var(--chemvibe-radius)] font-bold text-lg bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm shadow-[var(--chemvibe-shadow)]"
           >
             {isLoading ? "Anmelden..." : "Admin-Anmeldung"}
           </button>
@@ -104,7 +104,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
         <div className="mt-6 text-center">
           <button
             onClick={onBack}
-            className="text-gray-500 hover:text-gray-700 text-sm font-medium flex items-center gap-1"
+            className="text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-ink)] text-sm font-medium flex items-center gap-1"
           >
             ← Zurück zur App
           </button>

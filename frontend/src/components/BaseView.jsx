@@ -3,9 +3,9 @@ import Header from "./Header";
 // ---------------------------------------------------------------------------
 // BaseView – Ein gemeinsames Shell-Layout für alle App-Ansichten.
 //
-// Verwendet Header einmalig und stellt einen konsistenten main-Bereich bereit.
-// Eliminiert die duplizierte Header- und Wrapper-JSX, die zuvor in jedem
-// View-Render-Funktion in App.jsx inline stand.
+// Konzept: "Das Labor-Tagebuch" – warm creme Papier, Labor-Tinten-Akzente,
+// schwebende Glasapparate (Orbs) und ein konsistenter Header. Stellt den
+// main-Bereich bereit und eliminiert duplizierte Wrapper-JSX.
 // ---------------------------------------------------------------------------
 export default function BaseView({
   children,
@@ -19,11 +19,13 @@ export default function BaseView({
 }) {
   return (
     <div className="min-h-screen relative text-[var(--chemvibe-ink)]">
-      {/* Floating ambient orbs – nur im Dark Mode sichtbar */}
-      <div className="chemvibe-orb chemvibe-orb--rose" aria-hidden="true" />
-      <div className="chemvibe-orb chemvibe-orb--indigo" aria-hidden="true" />
-      <div className="chemvibe-orb chemvibe-orb--amber" aria-hidden="true" />
-      <div className="chemvibe-orb chemvibe-orb--emerald" aria-hidden="true" />
+      {/* Labor-Tagebuch Raster (Papier-Textur) */}
+      <div className="chemvibe-grid" aria-hidden="true" />
+      {/* Schwebende Glasapparate (Orbs) – immer sichtbar, Dark Mode leuchtet mehr */}
+      <div className="chemvibe-orb chemvibe-orb--flask" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--beaker" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--vial" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--testtube" aria-hidden="true" />
 
       {!preloaderDone ? null : (
         <Header
