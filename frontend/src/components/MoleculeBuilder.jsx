@@ -425,14 +425,52 @@ export default function MoleculeBuilder({
             })
             .filter((bond) => bond !== null);
 
+          // Für den Isomorphie-Check gegen das SMILES-Graph werden Wasserstoff-
+          // Atome ausgefiltert, wenn target_atoms sie explizit auflistet (SMILES
+          // enthält nur implizite Wasserstoffe). Sonst würde z. B. Methan (C mit
+          // 4 expliziten H) nie dem SMILES-Graph "C" (1 Atom, 0 Bindungen)
+          // isomorph sein.
+          let isoUserAtoms = userAtoms;
+          let isoUserBonds = userBonds;
+          if (target_atoms && target_atoms.length > 0) {
+            const hydroIndices = new Set();
+            userAtoms.forEach((ua, i) => { if (ua.type === "hydrogen") hydroIndices.add(i); });
+            const indexMap = new Map();
+            let ni = 0;
+            userAtoms.forEach((ua, i) => { if (!hydroIndices.has(i)) indexMap.set(i, ni++); });
+            isoUserAtoms = userAtoms.filter((_, i) => !hydroIndices.has(i));
+            isoUserBonds = userBonds
+              .filter((b) => !hydroIndices.has(b.a) && !hydroIndices.has(b.b))
+              .map((b) => ({ a: indexMap.get(b.a), b: indexMap.get(b.b), order: b.order }));
+          }
+
           const isomorphic = moleculesAreIsomorphic(
-            userAtoms,
-            userBonds,
+            isoUserAtoms,
+            isoUserBonds,
             targetGraph.atoms,
             targetGraph.bonds
           );
 
-          isCorrect = isomorphic && structureOk;
+          // Wenn target_atoms angegeben ist, zusätzlich die Atom- und
+          // Bindungsanzahl gegen die explizite Zielstruktur prüfen (z. B.
+          // explizite Wasserstoffe in target_atoms, die im SMILES implizit sind).
+          let atomBondMatch = true;
+          if (target_atoms && target_atoms.length > 0) {
+            const userAtomCounts = countAtomsByType(atoms);
+            const targetAtomCounts = countAtomsByType(target_atoms);
+
+            const atomsMatch = Object.keys({
+              ...userAtomCounts,
+              ...targetAtomCounts,
+            }).every(
+              (key) => (userAtomCounts[key] || 0) === (targetAtomCounts[key] || 0)
+            );
+            const bondsMatch =
+              target_bonds === null || bondOrderCount === target_bonds;
+            atomBondMatch = atomsMatch && bondsMatch;
+          }
+
+          isCorrect = isomorphic && structureOk && atomBondMatch;
 
           if (!bondsOk) {
             message = bondsMessage;

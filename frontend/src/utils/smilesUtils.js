@@ -6,7 +6,7 @@
 //   - Atome: C, O, N, H (und zweibuchstabige Elemente wie Cl, Br)
 //   - Bindungen: - (einfach), = (doppel), # (dreifach), Default = einfach
 //   - Verzweigungen in Klammern: z. B. CC(C)O
-//   - Ringverschlüsse (Ziffern) werden syntaktisch überprungen
+//   - Ringverschlüsse (Ziffern): erzeugen schließende Bindungen, z. B. C1CCCCC1
 // ---------------------------------------------------------------------------
 
 // SMILES-Bindungssymbol → Bindungsreihenfolge
@@ -46,6 +46,7 @@ export function parseSmiles(smiles) {
   let index = 0;
   const atoms = [];
   const bonds = [];
+  const ringOpenings = new Map(); // digit -> { atomId, bondOrder }
 
   function peek() {
     return s[index];
@@ -98,11 +99,24 @@ export function parseSmiles(smiles) {
         index++; // ')' überspringen
         continue;
       }
+      const order = parseBond();
       if (/[0-9]/.test(ch)) {
-        index++; // Ringverschluss syntaktisch überspringen
+        const digit = ch;
+        index++;
+        const pending = ringOpenings.get(digit);
+        if (pending === undefined) {
+          // Erstes Auftreten dieser Ziffer: Ringöffnung merken
+          ringOpenings.set(digit, { atomId: current, bondOrder: order });
+        } else {
+          // Zweites Auftreten: schließende Bindung erstellen
+          const ringBondOrder = pending.bondOrder ?? order;
+          if (current !== null && pending.atomId !== null) {
+            bonds.push({ a: pending.atomId, b: current, order: ringBondOrder });
+          }
+          ringOpenings.delete(digit);
+        }
         continue;
       }
-      const order = parseBond();
       const symbol = parseAtomSymbol();
       const type = SMILES_TO_ATOM_TYPE[symbol];
       if (type === undefined) {

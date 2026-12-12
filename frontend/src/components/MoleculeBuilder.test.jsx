@@ -292,4 +292,104 @@ describe("MoleculeBuilder mobile interactions", () => {
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByText(/Noch nicht ganz richtig/)).toBeInTheDocument();
   });
+
+  it("validiert einen Ring-Verschluss (Cyclohexan C1CCCCC1)", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const cyclohexaneChallenge = {
+      question: "Baue Cyclohexan.",
+      palette_atoms: [{ type: "carbon", symbol: "C", name: "Kohlenstoff" }],
+      target_smiles: "C1CCCCC1",
+      target_atoms: [
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "carbon" },
+      ],
+      target_bonds: 6,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={cyclohexaneChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+    const paletteButton = screen.getByRole("button", {
+      name: "Kohlenstoff hinzufügen",
+    });
+
+    // 6 Atome hinzufügen
+    for (let i = 0; i < 6; i++) {
+      fireEvent.click(paletteButton);
+    }
+    const atoms = canvas.querySelectorAll("g[transform]");
+    expect(atoms).toHaveLength(6);
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+
+    // Kette verbinden: 0-1-2-3-4-5
+    for (let i = 0; i < 5; i++) {
+      fireEvent.pointerDown(atoms[i], { pointerId: i * 2 + 1 });
+      fireEvent.pointerDown(atoms[i + 1], { pointerId: i * 2 + 2 });
+    }
+    // Ring schließen: 5-0
+    fireEvent.pointerDown(atoms[5], { pointerId: 11 });
+    fireEvent.pointerDown(atoms[0], { pointerId: 12 });
+
+    expect(canvas.querySelectorAll("line")).toHaveLength(6);
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledWith(30);
+  });
+
+  it("akzeptiert Methan mit expliziten Wasserstoffen in target_atoms und target_smiles C", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const methaneChallenge = {
+      question: "Baue Methan.",
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "hydrogen", symbol: "H", name: "Wasserstoff" },
+      ],
+      target_smiles: "C",
+      target_atoms: [
+        { type: "carbon" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+        { type: "hydrogen" },
+      ],
+      target_bonds: 4,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={methaneChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    for (let i = 0; i < 4; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "Wasserstoff hinzufügen" }));
+    }
+    const atoms = canvas.querySelectorAll("g[transform]");
+    const carbon = atoms[0];
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    for (let i = 1; i <= 4; i++) {
+      fireEvent.pointerDown(carbon, { pointerId: i * 2 - 1 });
+      fireEvent.pointerDown(atoms[i], { pointerId: i * 2 });
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledWith(30);
+  });
 });
