@@ -133,10 +133,74 @@ export async function fetchLessonById(lessonId) {
   }
 }
 
+/** Demo-Modus: Appwrite ist nicht konfiguriert (keine VITE_APPWRITE_PROJECT_ID). */
+export function isDemoMode() {
+  return !import.meta.env.VITE_APPWRITE_PROJECT_ID;
+}
+
+/**
+ * Demo-Entwürfe, die angezeigt werden, wenn Appwrite nicht konfiguriert oder
+ * nicht erreichbar ist. Damit bleibt das Admin-Dashboard auch ohne Backend
+ * nutzbar (Demo-Modus-Fallback).
+ */
+export const DEMO_DRAFTS = [
+  {
+    id: "demo-draft-1",
+    title: "Methan aufbauen",
+    category: "Organic Chemistry",
+    theory:
+      "Methan (CH₄) ist das einfachste Alkan. Es besteht aus einem Kohlenstoffatom, das mit vier Wasserstoffatomen verbunden ist.\n\n💡 Wusstest du schon? Methan ist der Hauptbestandteil von Erdgas und ein starkes Treibhausgas.",
+    challenge: {
+      type: "molecule_builder",
+      question: "Baue Methan (CH₄) – ein Kohlenstoff mit vier Wasserstoffen.",
+      difficulty: "easy",
+      target_smiles: "C",
+      target_atoms: [
+        { type: "carbon", x: 350, y: 250 },
+        { type: "hydrogen", x: 350, y: 150 },
+        { type: "hydrogen", x: 450, y: 250 },
+        { type: "hydrogen", x: 350, y: 350 },
+        { type: "hydrogen", x: 250, y: 250 },
+      ],
+      target_bonds: 4,
+      preplaced_atoms: [{ type: "carbon", x: 350, y: 250 }],
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "hydrogen", symbol: "H", name: "Wasserstoff" },
+      ],
+    },
+    status: "draft",
+    topic: "Methan",
+    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+  },
+  {
+    id: "demo-draft-2",
+    title: "Ethanol funktionelle Gruppe",
+    category: "Functional Groups",
+    theory:
+      "Ethanol (C₂H₅OH) enthält eine Hydroxy-Gruppe (-OH) und gehört damit zu den Alkoholen. Alkohole sind polar und bilden Wasserstoffbrückenbindungen.",
+    challenge: {
+      type: "tutorial",
+      question: "Welche funktionelle Gruppe ist in Ethanol enthalten?",
+      difficulty: "medium",
+    },
+    status: "draft",
+    topic: "Alkohole",
+    createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+    updatedAt: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+  },
+];
+
 /**
  * Lädt alle Lektionen mit Status "draft" (für das Admin-Dashboard).
+ * Im Demo-Modus (Appwrite nicht konfiguriert/erreichbar) werden Demo-Entwürfe
+ * zurückgegeben, damit das Dashboard nicht leer bleibt.
  */
 export async function fetchDrafts() {
+  if (isDemoMode()) {
+    return DEMO_DRAFTS;
+  }
   return fetchLessons("draft");
 }
 

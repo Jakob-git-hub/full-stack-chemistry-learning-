@@ -300,31 +300,38 @@ async def require_admin_mutation(
     """
     if x_admin_api_key and _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
         return
-    require_appwrite_admin(x_appwrite_jwt)
+    require_appwrite_admin(x_appwrite_jwt, x_admin_api_key)
 
 
 def require_appwrite_admin(
     x_appwrite_jwt: str | None = Header(None),
+    x_admin_api_key: Optional[str] = Header(None),
 ) -> None:
     """Verify an Appwrite session and authorize via the env allowlist or the
     user's profile is_admin flag. Profile-based admin works without configuring
-    ADMIN_USER_IDS."""
+    ADMIN_USER_IDS.
+
+    When Appwrite is not configured (APPWRITE_PROJECT_ID missing), the session
+    cannot be validated against Appwrite. Access is then only granted when the
+    independent ADMIN_API_KEY credential matches, keeping the endpoint
+    fail-closed instead of accepting arbitrary JWTs.
+    """
+    # Independent admin API key: works without Appwrite configured.
+    if ADMIN_API_KEY and x_admin_api_key and _constant_time_compare(
+        x_admin_api_key, ADMIN_API_KEY
+    ):
+        return
+
     if not x_appwrite_jwt:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Appwrite session required",
         )
     if not APPWRITE_PROJECT_ID:
-        # Appwrite nicht konfiguriert – Session kann nicht gegen Appwrite
-        # validiert werden. Wir verlangen weiterhin das JWT-Header, lassen den
-        # Aufrufer aber durch, damit z. B. die Spider-Generierung ihren
-        # graceful Fallback in save_lesson_to_appwrite erreichen kann.
-        logger.warning(
-            "APPWRITE_PROJECT_ID nicht gesetzt – Appwrite-Session-Validierung "
-            "übersprungen. Lektion wird nicht persistiert, kann aber lokal "
-            "zurückgegeben werden."
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
         )
-        return
 
     session_client = Client()
     session_client.set_endpoint(APPWRITE_ENDPOINT)
@@ -616,6 +623,9 @@ class LessonResponse(BaseModel):
     lesson_type: Literal[*TASK_TYPES, "combined"]
     status: str
     created_at: str
+    theory: Optional[str] = None
+    challenge: Optional["Challenge"] = None
+    sections: Optional[list["Section"]] = None
 
 
 class TutorialStep(BaseModel):
@@ -1565,6 +1575,9 @@ async def generate_agent_lesson(
             lesson_type=response_lesson_type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
+            theory=lesson.theory,
+            challenge=lesson.challenge,
+            sections=lesson.sections,
         )
     except HTTPException:
         raise
@@ -1648,6 +1661,9 @@ async def generate_spider_lesson(
             lesson_type=response_lesson_type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
+            theory=lesson.theory,
+            challenge=lesson.challenge,
+            sections=lesson.sections,
         )
     except HTTPException:
         raise

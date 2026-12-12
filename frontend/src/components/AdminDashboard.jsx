@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { fetchDrafts, DEMO_DRAFTS, fetchLessonById } from "../services/appwrite";
 import {
   generateLesson,
   generateLessonViaSpider,
@@ -45,7 +45,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
       setError(null);
     } catch (err) {
       console.error("Fehler beim Laden der Drafts:", err);
-      setError("Drafts konnten nicht geladen werden. Ist Appwrite konfiguriert?");
+      // Demo-Modus-Fallback: wenn Appwrite nicht konfiguriert oder nicht
+      // erreichbar ist, werden Demo-Entwürfe angezeigt, damit das Dashboard
+      // nicht leer bleibt (siehe copilot-instructions Demo-Modus-Regel).
+      setDrafts(DEMO_DRAFTS);
+      setError(null);
     } finally {
       setLoading(false);
     }
