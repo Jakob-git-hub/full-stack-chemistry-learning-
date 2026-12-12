@@ -18,7 +18,13 @@ export default function BaseView({
   preloaderDone,
 }) {
   return (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+    <div className="min-h-screen relative bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)] overflow-hidden">
+      {/* Floating ambient orbs – nur im Dark Mode sichtbar */}
+      <div className="chemvibe-orb chemvibe-orb--rose" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--indigo" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--amber" aria-hidden="true" />
+      <div className="chemvibe-orb chemvibe-orb--emerald" aria-hidden="true" />
+
       {!preloaderDone ? null : (
         <Header
           view={view}

@@ -1,6 +1,45 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useMotionValue, useTransform, useSpring, motion } from "framer-motion";
+import { useMotionValue, useTransform, useSpring, motion, AnimatePresence } from "framer-motion";
 import UserMenu from "./UserMenu";
+
+// ---------------------------------------------------------------------------
+// ThemeToggle – sonnig / dunkel-Modus-Umschalter mit sanftem Icon-Wechsel
+// ---------------------------------------------------------------------------
+function ThemeToggle({ isDark, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={isDark ? "Hellmodus aktivieren" : "Dunkelmodus aktivieren"}
+      className="btn-press p-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5 group"
+    >
+      <AnimatePresence mode="wait">
+        {isDark ? (
+          <motion.span
+            key="sun"
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.5 }}
+            className="text-amber-500 group-hover:text-amber-400"
+          >
+            ☀️
+          </motion.span>
+        ) : (
+          <motion.span
+            key="moon"
+            initial={{ opacity: 0, scale: 0.5 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.5 }}
+            className="text-indigo-400 group-hover:text-indigo-300"
+          >
+            🌙
+          </motion.span>
+        )}
+      </AnimatePresence>
+      <span className="hidden sm:block">{isDark ? "Hell" : "Dunkel"}</span>
+    </button>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Header – Fluid & Contextual Navigation
@@ -10,11 +49,31 @@ import UserMenu from "./UserMenu";
 // ---------------------------------------------------------------------------
 export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document !== "undefined" && document.documentElement) {
+      return document.documentElement.dataset.theme === "dark";
+    }
+    return false;
+  });
   const scrollY = useMotionValue(0);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
 
   const [scrolled, setScrolled] = useState(false);
+
+  // Theme persistence: write to localStorage + data-theme attribute on change
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    try {
+      localStorage.setItem("chemvibe_theme", isDark ? "dark" : "light");
+    } catch {
+      // localStorage nicht verfügbar → ignorieren
+    }
+  }, [isDark]);
+
+  const handleToggleTheme = () => {
+    setIsDark((prev) => !prev);
+  };
 
   // Hide-on-scroll-down / reveal-on-scroll-up via a spring-bound translateY.
   const scrollProgress = useTransform(scrollY, [0, 1], [0, 1]);
@@ -197,6 +256,8 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
               </motion.nav>
             )}
           </div>
+
+          <ThemeToggle isDark={isDark} onToggle={handleToggleTheme} />
 
           <UserMenu onProfile={onProfile} />
 
