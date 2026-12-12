@@ -300,15 +300,28 @@ async def require_admin_mutation(
     """
     if x_admin_api_key and _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
         return
-    require_appwrite_admin(x_appwrite_jwt)
+    require_appwrite_admin(x_appwrite_jwt, x_admin_api_key)
 
 
 def require_appwrite_admin(
     x_appwrite_jwt: str | None = Header(None),
+    x_admin_api_key: Optional[str] = Header(None),
 ) -> None:
     """Verify an Appwrite session and authorize via the env allowlist or the
     user's profile is_admin flag. Profile-based admin works without configuring
-    ADMIN_USER_IDS."""
+    ADMIN_USER_IDS.
+
+    When Appwrite is not configured (APPWRITE_PROJECT_ID missing), the session
+    cannot be validated against Appwrite. Access is then only granted when the
+    independent ADMIN_API_KEY credential matches, keeping the endpoint
+    fail-closed instead of accepting arbitrary JWTs.
+    """
+    # Independent admin API key: works without Appwrite configured.
+    if ADMIN_API_KEY and x_admin_api_key and _constant_time_compare(
+        x_admin_api_key, ADMIN_API_KEY
+    ):
+        return
+
     if not x_appwrite_jwt:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -610,6 +623,9 @@ class LessonResponse(BaseModel):
     lesson_type: Literal[*TASK_TYPES, "combined"]
     status: str
     created_at: str
+    theory: Optional[str] = None
+    challenge: Optional["Challenge"] = None
+    sections: Optional[list["Section"]] = None
 
 
 class TutorialStep(BaseModel):
@@ -1405,12 +1421,19 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     """
     Speichert die generierte Lektion in der Appwrite-Collection `lessons`
     mit dem Status 'draft'. Gibt die Dokument-ID zurück.
+
+    Wenn Appwrite nicht konfiguriert ist (fehlende Credentials), wird die
+    Lektion nicht persistiert, sondern eine lokale Dokument-ID zurückgegeben.
+    So kann der Spider-Generierungspfad auch ohne eingerichtetes Appwrite
+    abgeschlossen werden – die Lektion wird dem Client zurückgegeben, fehlt
+    aber in den Appwrite-Drafts, bis die Credentials ergänzt werden.
     """
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Appwrite-Credentials sind nicht konfiguriert",
+        logger.warning(
+            "Appwrite-Credentials nicht konfiguriert – Lektion wird nicht persistiert. "
+            "Setze APPWRITE_PROJECT_ID und APPWRITE_API_KEY in backend/.env."
         )
+        return f"local-{slugify_topic(topic)}"
 
     databases = get_databases()
 
@@ -1445,6 +1468,11 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
         raise _api_error(
             status.HTTP_500_INTERNAL_SERVER_ERROR, "Appwrite-Fehler beim Speichern", exc
         )
+
+
+def slugify_topic(topic: str) -> str:
+    """Erzeugt eine sichere, dateisystem-taugliche ID-Komponente aus einem Thema."""
+    return re.sub(r"[^a-z0-9]+", "-", topic.strip().lower()).strip("-") or "lesson"
 
 
 # ---------------------------------------------------------------------------
@@ -1547,6 +1575,9 @@ async def generate_agent_lesson(
             lesson_type=response_lesson_type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
+            theory=lesson.theory,
+            challenge=lesson.challenge,
+            sections=lesson.sections,
         )
     except HTTPException:
         raise
@@ -1630,6 +1661,9 @@ async def generate_spider_lesson(
             lesson_type=response_lesson_type,
             status="draft",
             created_at=datetime.now(timezone.utc).isoformat(),
+            theory=lesson.theory,
+            challenge=lesson.challenge,
+            sections=lesson.sections,
         )
     except HTTPException:
         raise

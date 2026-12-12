@@ -2337,7 +2337,7 @@ async def test_require_admin_mutation_wrong_admin_key_falls_through_to_jwt(monke
         with pytest.raises(HTTPException) as exc:
             await main.require_admin_mutation("wrong-key", None)
         assert exc.value.status_code == status.HTTP_403_FORBIDDEN
-        mock_jwt.assert_called_once_with(None)
+        mock_jwt.assert_called_once_with(None, "wrong-key")
 
 
 @pytest.mark.asyncio
@@ -2347,7 +2347,7 @@ async def test_require_admin_mutation_no_admin_key_uses_jwt_path(monkeypatch):
     with patch("main.require_appwrite_admin") as mock_jwt:
         mock_jwt.return_value = None
         await main.require_admin_mutation(None, "some-jwt")
-        mock_jwt.assert_called_once_with("some-jwt")
+        mock_jwt.assert_called_once_with("some-jwt", None)
 
 
 @pytest.mark.asyncio
@@ -2366,6 +2366,42 @@ async def test_require_spider_api_key_wrong_key_401(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await main.require_spider_api_key("wrong-key")
     assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.asyncio
+async def test_require_appwrite_admin_rejects_arbitrary_jwt_without_project_id(
+    monkeypatch,
+):
+    """Fail-closed: without APPWRITE_PROJECT_ID, an arbitrary JWT is rejected
+    with 503 instead of being accepted (Issue 1)."""
+    monkeypatch.setattr(main, "APPWRITE_PROJECT_ID", "")
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "")
+    with pytest.raises(HTTPException) as exc:
+        main.require_appwrite_admin("arbitrary-jwt", None)
+    assert exc.value.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+
+
+def test_require_appwrite_admin_rejects_missing_jwt_without_project_id(
+    monkeypatch,
+):
+    """Without APPWRITE_PROJECT_ID and without a JWT, access is denied 401."""
+    monkeypatch.setattr(main, "APPWRITE_PROJECT_ID", "")
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "")
+    with pytest.raises(HTTPException) as exc:
+        main.require_appwrite_admin(None, None)
+    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_require_appwrite_admin_accepts_admin_key_without_project_id(
+    monkeypatch,
+):
+    """Without APPWRITE_PROJECT_ID, a valid ADMIN_API_KEY short-circuits
+    authorization without Appwrite (Issue 1)."""
+    monkeypatch.setattr(main, "APPWRITE_PROJECT_ID", "")
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "admin-secret")
+    # Should not raise: valid admin key grants access even though Appwrite is
+    # not configured and no JWT is present.
+    main.require_appwrite_admin(None, "admin-secret")
 
 
 # ---------------------------------------------------------------------------
