@@ -18,7 +18,7 @@ export default function BaseView({
   preloaderDone,
 }) {
   return (
-    <div className="min-h-screen relative bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)] overflow-hidden">
+    <div className="min-h-screen relative text-[var(--chemvibe-ink)]">
       {/* Floating ambient orbs – nur im Dark Mode sichtbar */}
       <div className="chemvibe-orb chemvibe-orb--rose" aria-hidden="true" />
       <div className="chemvibe-orb chemvibe-orb--indigo" aria-hidden="true" />

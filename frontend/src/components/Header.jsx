@@ -49,30 +49,33 @@ function ThemeToggle({ isDark, onToggle }) {
 // ---------------------------------------------------------------------------
 export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [isDark, setIsDark] = useState(() => {
+  const [theme, setTheme] = useState(() => {
     if (typeof document !== "undefined" && document.documentElement) {
-      return document.documentElement.dataset.theme === "dark";
+      return document.documentElement.dataset.theme || "light";
     }
-    return false;
+    return "light";
   });
+  const isDark = theme === "dark";
   const scrollY = useMotionValue(0);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
 
   const [scrolled, setScrolled] = useState(false);
 
-  // Theme persistence: write to localStorage + data-theme attribute on change
+  // Theme persistence: write the actual theme value (incl. "warm") to
+  // localStorage + data-theme attribute on change. Never overwrites a saved
+  // "warm" preference with "light".
   useEffect(() => {
-    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    document.documentElement.dataset.theme = theme;
     try {
-      localStorage.setItem("chemvibe_theme", isDark ? "dark" : "light");
+      localStorage.setItem("chemvibe_theme", theme);
     } catch {
       // localStorage nicht verfügbar → ignorieren
     }
-  }, [isDark]);
+  }, [theme]);
 
   const handleToggleTheme = () => {
-    setIsDark((prev) => !prev);
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
 
   // Hide-on-scroll-down / reveal-on-scroll-up via a spring-bound translateY.
