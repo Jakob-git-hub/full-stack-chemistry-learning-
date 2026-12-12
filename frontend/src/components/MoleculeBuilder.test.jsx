@@ -207,4 +207,89 @@ describe("MoleculeBuilder mobile interactions", () => {
     expect(onComplete).not.toHaveBeenCalled();
     expect(screen.getByText(/Noch nicht ganz richtig/)).toBeInTheDocument();
   });
+
+  it("akzeptiert die korrekte Ziel-SMILES (CCO = Ethanol)", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const ccoChallenge = {
+      ...challenge,
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "oxygen", symbol: "O", name: "Sauerstoff" },
+      ],
+      target_smiles: "CCO",
+      target_atoms: [
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "oxygen" },
+      ],
+      target_bonds: 2,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={ccoChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sauerstoff hinzufügen" }));
+    const [firstAtom, secondAtom, oxygen] = canvas.querySelectorAll("g[transform]");
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 3 });
+    fireEvent.pointerDown(oxygen, { pointerId: 4 });
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledWith(30);
+  });
+
+  it("lehnt konstitutionelle Isomere ab (COC statt CCO)", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const ccoChallenge = {
+      ...challenge,
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "oxygen", symbol: "O", name: "Sauerstoff" },
+      ],
+      target_smiles: "CCO",
+      target_atoms: [
+        { type: "carbon" },
+        { type: "carbon" },
+        { type: "oxygen" },
+      ],
+      target_bonds: 2,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={ccoChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+
+    // Baut COC (Dimethylether): C-O-C statt C-C-O
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sauerstoff hinzufügen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    const [firstCarbon, oxygen, secondCarbon] = canvas.querySelectorAll("g[transform]");
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    fireEvent.pointerDown(firstCarbon, { pointerId: 1 });
+    fireEvent.pointerDown(oxygen, { pointerId: 2 });
+    fireEvent.pointerDown(oxygen, { pointerId: 3 });
+    fireEvent.pointerDown(secondCarbon, { pointerId: 4 });
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(screen.getByText(/Noch nicht ganz richtig/)).toBeInTheDocument();
+  });
 });
