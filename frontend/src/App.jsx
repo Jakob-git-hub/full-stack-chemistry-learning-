@@ -15,7 +15,6 @@ import { UserProfileProvider, useUserProfile } from "./context/UserProfileContex
 import LoadingScreen from "./components/LoadingScreen";
 import Preloader from "./components/Preloader";
 import BaseView from "./components/BaseView";
-import Hero from "./components/Hero";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
@@ -566,15 +565,6 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
       onProfile={goToProfile}
       preloaderDone={preloaderDone}
     >
-      {!preloaderDone ? null : (
-        <Hero
-          onStartLesson={() => {
-            const first = lessons.find((l) => !completedIds.has(l.id)) || lessons[0];
-            if (first) selectLesson(first);
-          }}
-          onViewLearningPath={goToSkillTree}
-        />
-      )}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
         {lessonsLoading && (
           <div className="text-center py-20">
@@ -589,35 +579,23 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             <h2 className="text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
             <p className="text-[var(--chemvibe-muted)]">Lerne organische Chemie Schritt für Schritt.</p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
-            <div className="flex items-center justify-center gap-2 bg-yellow-500/20 px-3 sm:px-4 py-2 rounded-full border border-yellow-300">
-              <span className="text-yellow-700 font-bold">🔥 {streak}</span>
-              <span className="text-yellow-600 text-sm">Streak</span>
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-sm font-semibold">
+              🔥 {streak} Streak
             </div>
-            <div className="flex items-center justify-center gap-2 bg-indigo-100 px-3 sm:px-4 py-2 rounded-full border border-indigo-200">
-              <span className="text-indigo-700 font-bold">⚡ {xp}</span>
-              <span className="text-indigo-600 text-sm">XP</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-800 text-sm font-semibold">
+              ⚡ {xp} XP
             </div>
-            <div className="flex items-center justify-center gap-2 bg-rose-100 px-3 sm:px-4 py-2 rounded-full border border-rose-200">
-              <span className="text-rose-700 font-bold">❤️ {hearts}</span>
-              <span className="text-rose-600 text-sm">Leben</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 border border-rose-200 text-rose-800 text-sm font-semibold">
+              ❤️ {hearts} Leben
             </div>
-            <div className="flex items-center justify-center gap-2 bg-purple-100 px-3 sm:px-4 py-2 rounded-full border border-purple-200">
-              <span className="text-purple-700 font-bold">📊 Lvl {level}</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-100 border border-purple-200 text-purple-800 text-sm font-semibold">
+              📊 Lvl {level}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)]">Lektionen entdecken</h2>
-          <button
-            onClick={goToAdmin}
-            className="px-4 py-2 rounded-xl font-semibold bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 text-sm flex items-center gap-2"
-            title="Admin Dashboard (Ctrl+Shift+A)"
-          >
-            ⚙️ Admin
-          </button>
-        </div>
+        <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-6">Lektionen entdecken</h2>
 
         {/* Kategorie-Gruppierung */}
         <div className="space-y-8">
@@ -899,14 +877,6 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
       {/* Preloader-Overlay liegt oben drauf, bis die Eintritts-Sequenz fertig ist. */}
       {!preloaderDone && <Preloader onFinish={() => setPreloaderDone(true)} />}
-
-      {/* Custom cursor – nur bei feinem Pointer und Hover-Geräten, nach Preloader. */}
-      {preloaderDone && (
-        <div className="cursor-container pointer-events-none fixed inset-0 z-[9999]">
-          <div className="cursor-dot"></div>
-          <div className="cursor-outline"></div>
-        </div>
-      )}
     </>
   );
 }
