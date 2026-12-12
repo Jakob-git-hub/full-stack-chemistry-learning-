@@ -20,7 +20,7 @@ export default function UserMenu({ onProfile }) {
       {/* User Button */}
       <button
         onClick={() => document.getElementById("user-dropdown")?.classList.toggle("hidden")}
-        className="magnetic flex items-center gap-3 px-4 py-2.5 rounded-2xl glass border border-white/70 hover:bg-white/90 transition-all"
+        className="btn-press flex items-center gap-3 px-4 py-2.5 rounded-2xl glass border border-white/70 hover:bg-white/90 transition-colors"
       >
         <div className="w-8 h-8 rounded-full bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-sm shadow-md">
           {user.name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase() || "U"}

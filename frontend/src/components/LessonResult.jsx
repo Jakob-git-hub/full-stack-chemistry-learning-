@@ -269,7 +269,7 @@ export default function LessonResult({
         <div className="text-center space-y-5">
           <div className="relative inline-block">
             <span
-              className={`text-8xl filter drop-shadow-lg animate-bounce ${
+              className={`text-8xl filter drop-shadow-md ${
                 score >= 80 ? "text-amber-500" : "text-gray-400"
               }`}
             >
@@ -282,7 +282,7 @@ export default function LessonResult({
           </p>
 
           {/* Note-Karte */}
-          <div className="rounded-3xl p-6 md:p-8 shadow-xl border border-white/60 bg-white/80 backdrop-blur-sm">
+          <div className="rounded-3xl p-6 md:p-8 border border-white/60 bg-white/80 backdrop-blur-sm">
             <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 text-center md:text-left">
               <div
                 className={`text-6xl font-black rounded-2xl p-4 md:p-6 ${style.tile}`}
@@ -333,7 +333,7 @@ export default function LessonResult({
           </div>
 
           {leveledUp && (
-            <div className="mt-6 p-5 rounded-2xl bg-gradient-to-r from-indigo-500 to-rose-500 text-white shadow-lg shadow-indigo-200/40">
+            <div className="mt-6 p-5 rounded-2xl bg-indigo-600 text-white">
               <div className="flex items-center gap-3">
                 <span className="text-2xl">✨</span>
                 <div>
@@ -385,7 +385,7 @@ export default function LessonResult({
           )}
 
           {/* Lektions-Zusammenfassung */}
-          <div className="mt-6 rounded-3xl p-6 md:p-8 shadow-xl border border-white/60 bg-white/80 backdrop-blur-sm">
+          <div className="mt-6 rounded-3xl p-6 md:p-8 border border-white/60 bg-white/80 backdrop-blur-sm">
             <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
               <span>📋</span> Was du gelernt hast
             </h3>
@@ -437,7 +437,7 @@ export default function LessonResult({
             )}
             <button
               onClick={onNextLesson}
-              className="px-8 py-3.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-500/30 transition"
+              className="px-8 py-3.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
             >
               Nächste Lektion ▸
             </button>
