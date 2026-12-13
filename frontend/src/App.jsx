@@ -574,28 +574,27 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
         {!lessonsLoading && (
           <>
-            <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-3">
           <div>
             <h2 className="chemvibe-serif text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
-            <p className="text-[var(--chemvibe-muted)]">Lerne organische Chemie Schritt für Schritt.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold chemvibe-slide">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold chemvibe-slide">
               🔥 {streak} Streak
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
               ⚡ {xp} XP
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold chemvibe-slide">
               ❤️ {hearts} Leben
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
               📊 Lvl {level}
             </div>
           </div>
         </div>
 
-        <h2 className="chemvibe-serif text-2xl font-bold text-[var(--chemvibe-ink)] mb-6">Lektionen entdecken</h2>
+        <h2 className="chemvibe-serif text-2xl font-bold text-[var(--chemvibe-ink)] mb-5">Lektionen entdecken</h2>
 
         {/* Kategorie-Gruppierung */}
         <div className="space-y-8">
@@ -607,7 +606,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             ).length;
             return (
               <div key={category} className="chemvibe-slide rounded-2xl overflow-hidden">
-                <div className="p-6 border-b border-white/60 flex items-center justify-between bg-white/40 chemvibe-slide">
+                <div className="p-4 border-b border-white/60 flex items-center justify-between bg-white/40 chemvibe-slide">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] font-bold">
                       {category.slice(0, 1)}
@@ -623,7 +622,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                     {Math.round((completedInCategory / categoryLessons.length) * 100)}%
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 sm:p-6">
                   {categoryLessons.map((lesson) => {
                     const completed = completedIds.has(lesson.id);
                     const difficultyColors = {
@@ -639,31 +638,28 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                         type="button"
                         key={lesson.id}
                         aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
-                        className={`group w-full text-left chemvibe-slide rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-[var(--chemvibe-indigo)] focus-visible:ring-offset-2 transition-colors p-5 ${
+                        className={`group w-full text-left chemvibe-slide rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-[var(--chemvibe-indigo)] focus-visible:ring-offset-2 transition-colors p-4 ${
                           completed
                             ? "border-[var(--chemvibe-emerald)] bg-[var(--chemvibe-emerald-soft)]"
                             : "hover:border-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-card-hover)]"
                         }`}
                         onClick={() => selectLesson(lesson)}
                       >
-                        <span className="flex items-center justify-between mb-3">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--chemvibe-muted)]">
-                            {lesson.category}
-                          </span>
+                        <span className="flex items-center justify-between mb-2">
                           <span
                             className={`text-xs font-semibold border rounded-md px-2 py-0.5 ${diffColor}`}
                           >
                             {lesson.challenge?.difficulty}
                           </span>
                         </span>
-                        <span className="chemvibe-serif mb-2 block text-lg font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
+                        <span className="chemvibe-serif mb-2 block text-base font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
                           {lesson.title}
                           {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]">✅</span>}
                         </span>
-                        <span className="mb-4 block text-sm text-[var(--chemvibe-muted)] line-clamp-2">
+                        <span className="mb-3 block text-sm text-[var(--chemvibe-muted)] line-clamp-2">
                           {lesson.theory?.slice(0, 100)}...
                         </span>
-                        <span className="flex items-center justify-between pt-3 border-t border-white/40">
+                        <span className="flex items-center justify-between pt-2 border-t border-white/40">
                           <span className="text-xs text-[var(--chemvibe-muted)]">
                             {lesson.challenge?.type === "tutorial"
                               ? "📘 Geführtes Tutorial"
