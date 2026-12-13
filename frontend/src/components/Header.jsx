@@ -148,7 +148,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
         scrolled ? "chemvibe-slide" : "bg-white/90 backdrop-blur-md"
       } border-b border-[var(--chemvibe-border)]`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Brand – Labor-Tagebuch Wortmarke */}
         <div
           onClick={() => onMenuItem("skilltree")}
@@ -165,9 +165,6 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
             <h1 className="font-serif font-bold text-[var(--chemvibe-ink)] tracking-tight text-sm sm:text-base">
               ChemVibe
             </h1>
-            <p className="text-[var(--chemvibe-muted)] text-xs font-medium uppercase tracking-wider">
-              Labor-Tagebuch
-            </p>
           </div>
         </div>
 
@@ -180,7 +177,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 type="button"
                 onClick={item.onClick}
                 aria-current={view === item.id ? "page" : undefined}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 btn-press chemvibe-slide ${
+                className={`px-2.5 py-1 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 btn-press chemvibe-slide ${
                   view === item.id
                     ? "bg-[var(--chemvibe-indigo)] text-white"
                     : "text-[var(--chemvibe-muted)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)]"
@@ -195,7 +192,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 onClick={() => {
                   onMenuItem("admin");
                 }}
-                className="btn-press text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)] px-3 py-1.5 rounded-xl transition-all chemvibe-slide"
+                className="btn-press text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)] px-2.5 py-1 rounded-xl transition-all chemvibe-slide"
                 title="Admin Dashboard (Ctrl+Shift+A)"
               >
                 ⚙️
@@ -284,7 +281,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
             <button
               type="button"
               onClick={onLogin}
-              className="btn-press px-4 py-2.5 rounded-2xl font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 transition-colors chemvibe-slide"
+              className="btn-press px-3 py-2 rounded-2xl font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 transition-colors chemvibe-slide"
             >
               Anmelden
             </button>
