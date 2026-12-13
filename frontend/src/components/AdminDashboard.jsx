@@ -193,7 +193,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
       await loadDrafts();
     } catch (err) {
       console.error("Fehler beim Generieren der Lektion:", err);
-      setError(err.message || "Lektion konnte nicht generiert werden.");
+      setError(
+        err.message === "Load failed"
+          ? "Backend nicht erreichbar. Bitte prüfe, ob der Heroku-Dienst läuft, und versuche es erneut."
+          : err.message || "Lektion konnte nicht generiert werden."
+      );
     } finally {
       setGenerating(false);
     }
@@ -695,7 +699,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               disabled={generating}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm shadow-emerald-900/10 transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
             >
-              {generating ? "Wird erstellt…" : "Lektion generieren"}
+              {generating ? "Wird erstellt… (bis zu 1–2 Min.)" : "Lektion generieren"}
             </button>
           </form>
         </section>

@@ -86,6 +86,49 @@ from main import (  # noqa: E402
 client = TestClient(app)
 
 
+class _GenerationResult:
+    """Duck-typed stand-in for a synchronous 201 response."""
+
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+def run_generation(url="/generate-agent-lesson", headers=None, **kwargs):
+    """POST to a generation endpoint and resolve the async job.
+
+    The endpoints return 202 + job_id; the heavy lifting runs as a background
+    task (which Starlette's TestClient awaits before returning), so the job
+    is already finished by the time we poll it.
+    """
+    resp = client.post(url, headers=headers, **kwargs)
+    if resp.status_code != status.HTTP_202_ACCEPTED:
+        return resp
+    job_id = resp.json()["job_id"]
+    job = client.get(
+        f"/generate-jobs/{job_id}",
+        headers=headers or APPWRITE_ADMIN_HEADERS,
+    ).json()
+    if job["status"] == "done":
+        return _GenerationResult(status.HTTP_201_CREATED, job["lesson"])
+    return _GenerationResult(
+        job.get("status_code", 500),
+        {"detail": job.get("error", "Fehler bei der Lektions-Generierung")},
+    )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_generation_jobs(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "GENERATION_JOBS_DIR", tmp_path / "generation-jobs")
+    main._rate_limit_state.clear()
+    yield
+    main._rate_limit_state.clear()
+
+
+
 # ---------------------------------------------------------------------------
 # Test fixtures / helpers
 # ---------------------------------------------------------------------------
@@ -434,7 +477,7 @@ def test_generate_agent_lesson_happy_path(mock_llm, zyte_mock, appwrite_db):
     zyte_patcher, _ = zyte_mock([_json_response(200, {"extract": "mocked zyte data"})])
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Nukleophile Substitution", "difficulty": "medium"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -464,7 +507,7 @@ def test_generate_agent_lesson_difficulty_default(mock_llm, zyte_mock, appwrite_
     zyte_patcher, _ = zyte_mock([_json_response(200, {})])
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Säure-Base-Reaktion"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -497,7 +540,7 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
         "main.fetch_with_zyte",
         new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
     ), patch("main.structure_lesson", new=structure_mock):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={
                 "topic": "Säure-Base-Titration",
@@ -522,14 +565,14 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
 
 def test_generate_agent_lesson_missing_topic_field():
     """Topic is required -> 422 validation error."""
-    response = client.post(
+    response = run_generation(
         "/generate-agent-lesson", json={}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
 def test_generate_agent_lesson_empty_topic():
-    response = client.post(
+    response = run_generation(
         "/generate-agent-lesson", json={"topic": ""}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -537,7 +580,7 @@ def test_generate_agent_lesson_empty_topic():
 
 def test_generate_agent_lesson_whitespace_only_topic():
     """Whitespace-only topic is rejected after ``.strip()``."""
-    response = client.post(
+    response = run_generation(
         "/generate-agent-lesson", json={"topic": "   \t  "}, headers=APPWRITE_ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -550,7 +593,7 @@ def test_generate_agent_llm_failure_returns_502(appwrite_db):
     chain.ainvoke = AsyncMock(side_effect=Exception("LLM connection refused"))
     llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_502_BAD_GATEWAY
@@ -566,7 +609,7 @@ def test_generate_agent_zyte_missing_key_returns_500(monkeypatch, appwrite_db):
     chain.ainvoke = AsyncMock(return_value=URLS_JSON_STR)
     llm.__or__.return_value = chain
     with patch("main.get_llm", return_value=llm):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -579,7 +622,7 @@ def test_generate_agent_appwrite_failure_returns_500(mock_llm, zyte_mock, appwri
     zyte_patcher, _ = zyte_mock([_json_response(200, {})])
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson", json={"topic": "Foo"}, headers=APPWRITE_ADMIN_HEADERS
         )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -1239,7 +1282,7 @@ def test_very_long_topic(mock_llm, zyte_mock, appwrite_db):
     zyte_patcher, _ = zyte_mock([_json_response(200, {})])
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "A" * 5000},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1256,7 +1299,7 @@ def test_special_characters_in_topic(mock_llm, zyte_mock, appwrite_db):
 
     topic = "C++ (Organische Chemie) & Co.: ÄÖÜ ß €"
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": topic},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1284,7 +1327,7 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
     with patch("main.get_llm", return_value=llm), zyte_patcher:
 
         def call(index):
-            return client.post(
+            return run_generation(
                 "/generate-agent-lesson",
                 json={"topic": f"Topic {index}"},
                 headers=APPWRITE_ADMIN_HEADERS,
@@ -1305,7 +1348,7 @@ def test_concurrent_lesson_generation(mock_llm, zyte_mock, appwrite_db):
 
 def test_generate_lesson_requires_appwrite_session():
     """POST /generate-agent-lesson returns 401 when the Appwrite JWT is missing."""
-    response = client.post(
+    response = run_generation(
         "/generate-agent-lesson", json={"topic": "Foo"}
     )
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
@@ -1314,7 +1357,7 @@ def test_generate_lesson_requires_appwrite_session():
 def test_generate_lesson_rejects_non_admin_appwrite_user():
     """A valid session is forbidden when its account ID is not allowlisted."""
     with patch("main.Account.get", return_value={"$id": "regular-user"}):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1325,7 +1368,7 @@ def test_generate_lesson_rejects_non_admin_appwrite_user():
 def test_generate_lesson_rejects_invalid_appwrite_session():
     """Invalid or expired Appwrite JWTs are rejected."""
     with patch("main.Account.get", side_effect=AppwriteException("invalid jwt")):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1339,7 +1382,7 @@ def test_generate_lesson_requires_admin_user_configuration(monkeypatch):
     # Skip the profile lookup so the test stays deterministic (no network call).
     monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
     with patch("main.Account.get", return_value={"$id": "regular-user"}):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1532,7 +1575,7 @@ def test_error_responses_do_not_leak_stack_traces(mock_llm, zyte_mock, appwrite_
     mock_client.post.return_value = _json_response(200, {})
 
     with patch("main.get_llm", return_value=llm), zyte_patcher:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={"topic": "Foo"},
             headers=APPWRITE_ADMIN_HEADERS,
@@ -1964,7 +2007,7 @@ async def test_generate_agent_lesson_auto_single(appwrite_db):
         "main.fetch_with_zyte",
         new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
     ), patch("main.structure_lesson", new=structure_mock):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={
                 "topic": "Esterbildung",
@@ -2018,7 +2061,7 @@ async def test_generate_agent_lesson_combined_auto_without_formats(appwrite_db):
         "main.fetch_with_zyte",
         new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
     ), patch("main.structure_lesson", new=structure_mock):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={
                 "topic": "Säuren und Basen",
@@ -2074,7 +2117,7 @@ async def test_generate_agent_lesson_combined_format(appwrite_db):
         "main.fetch_with_zyte",
         new=AsyncMock(return_value=[{"status": "success", "data": {}}]),
     ), patch("main.structure_lesson", new=structure_mock):
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={
                 "topic": "Säuren und Basen",
@@ -2105,7 +2148,7 @@ def test_generate_agent_lesson_combined_without_formats_returns_422(appwrite_db)
     """lesson_format=combined ohne leere 'formats'-Liste wird vor jeglicher
     kostenpflichtiger Arbeit (LLM-Planung/Zyte) mit 422 abgelehnt."""
     with patch("main.plan_scraping", new=AsyncMock()) as plan_mock:
-        response = client.post(
+        response = run_generation(
             "/generate-agent-lesson",
             json={
                 "topic": "Säuren und Basen",
@@ -2478,3 +2521,136 @@ def test_rate_limit_hard_cap_evicts_least_recent(monkeypatch):
         assert len(main_module._rate_limit_state) <= 3
     finally:
         main_module._rate_limit_state = {}
+
+
+# ---------------------------------------------------------------------------
+# Asynchrone Job-API: POST liefert 202 + job_id, Ergebnis via GET /generate-jobs/{id}
+# ---------------------------------------------------------------------------
+def test_generate_agent_lesson_returns_202_and_pollable_job(
+    mock_llm, zyte_mock, appwrite_db
+):
+    llm = mock_llm([URLS_JSON_STR, LESSON_JSON_STR])
+    appwrite_db.create_document.return_value = {"$id": "lesson-job-1"}
+    zyte_patcher, _ = zyte_mock([_json_response(200, {})])
+
+    with patch("main.get_llm", return_value=llm), zyte_patcher:
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Nukleophile Substitution"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_202_ACCEPTED
+    job_id = response.json()["job_id"]
+    assert response.json()["status"] == "pending"
+
+    job_response = client.get(
+        f"/generate-jobs/{job_id}", headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert job_response.status_code == status.HTTP_200_OK
+    job = job_response.json()
+    assert job["status"] == "done"
+    assert job["lesson"]["id"] == "lesson-job-1"
+    assert job["lesson"]["title"] == LESSON_JSON["title"]
+
+
+def test_generate_agent_lesson_job_reports_failure(mock_llm, zyte_mock, appwrite_db):
+    llm = MagicMock()
+    llm.__or__.return_value.ainvoke = AsyncMock(side_effect=Exception("LLM down"))
+    appwrite_db.create_document.return_value = {"$id": "never"}
+    zyte_patcher, _ = zyte_mock([_json_response(200, {})])
+
+    with patch("main.get_llm", return_value=llm), zyte_patcher:
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Foo"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_202_ACCEPTED
+    job = client.get(
+        f"/generate-jobs/{response.json()['job_id']}",
+        headers=APPWRITE_ADMIN_HEADERS,
+    ).json()
+    assert job["status"] == "failed"
+    assert job["status_code"] == status.HTTP_502_BAD_GATEWAY
+    assert "LLM" in job["error"]
+    assert "LLM down" not in job["error"]  # keine internen Details leaken
+
+
+def test_get_generation_job_unknown_returns_404():
+    response = client.get(f"/generate-jobs/{'a' * 32}", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_get_generation_job_rejects_path_traversal():
+    response = client.get("/generate-jobs/..%2F..%2Fetc", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_get_generation_job_requires_admin():
+    response = client.get(f"/generate-jobs/{'a' * 32}")
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_challenge_target_bonds_accepts_bond_object_list():
+    challenge = Challenge(
+        type="molecule_builder",
+        question="Baue das Molekül",
+        difficulty="easy",
+        target_bonds=[
+            {"source": 0, "target": 1, "order": 2},
+            {"source": 1, "target": 2, "order": 1},
+        ],
+        palette_atoms=[{"type": "carbon", "symbol": "C", "name": "Kohlenstoff"}],
+    )
+    assert challenge.target_bonds == 3
+
+
+def test_challenge_target_bonds_accepts_numeric_string():
+    challenge = Challenge(
+        type="molecule_builder",
+        question="Baue das Molekül",
+        difficulty="easy",
+        target_bonds="2",
+        palette_atoms=[{"type": "carbon", "symbol": "C", "name": "Kohlenstoff"}],
+    )
+    assert challenge.target_bonds == 2
+
+
+def test_challenge_max_steps_accepts_numeric_string():
+    challenge = Challenge(
+        type="retrosynthesis",
+        question="Retrosynthese",
+        difficulty="hard",
+        max_steps="3",
+    )
+    assert challenge.max_steps == 3
+
+
+def test_generate_agent_lesson_accepts_llm_target_bonds_list(
+    mock_llm, zyte_mock, appwrite_db
+):
+    """Regression: LLM returns target_bonds as a list of bond objects."""
+    lesson = json.loads(LESSON_JSON_STR)
+    lesson["challenge"]["target_bonds"] = [
+        {"source": 0, "target": 1, "order": 1},
+    ]
+    llm = mock_llm([URLS_JSON_STR, json.dumps(lesson)])
+    appwrite_db.create_document.return_value = {"$id": "lesson-coerce"}
+    zyte_patcher, _ = zyte_mock([_json_response(200, {})])
+
+    with patch("main.get_llm", return_value=llm), zyte_patcher:
+        response = client.post(
+            "/generate-agent-lesson",
+            json={"topic": "Nukleophile Substitution"},
+            headers=APPWRITE_ADMIN_HEADERS,
+        )
+
+    assert response.status_code == status.HTTP_202_ACCEPTED
+    job = client.get(
+        f"/generate-jobs/{response.json()['job_id']}",
+        headers=APPWRITE_ADMIN_HEADERS,
+    ).json()
+    assert job["status"] == "done"
+    assert job["lesson"]["challenge"]["target_bonds"] == 1

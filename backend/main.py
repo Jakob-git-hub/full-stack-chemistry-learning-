@@ -22,6 +22,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import uuid
 from pathlib import Path
 from urllib.parse import quote
 from collections.abc import Callable
@@ -39,7 +40,7 @@ from appwrite.id import ID
 from appwrite.query import Query as AppwriteQuery
 from appwrite.services.account import Account
 from appwrite.services.databases import Databases
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -47,7 +48,7 @@ from langchain_core.output_parsers import StrOutputParser
 
 # LangChain imports
 from langchain_openai import ChatOpenAI
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 load_dotenv()
 
@@ -690,6 +691,45 @@ class Challenge(BaseModel):
     allowed_reactions: Optional[list[str]] = None
     max_steps: Optional[int] = None
     starting_materials: Optional[list[str]] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_lenient_fields(cls, data):
+        """Tolerate common LLM quirks: target_bonds arriving as a list of
+        bond objects (e.g. [{"source": 0, "target": 1, "order": 2}]) instead
+        of the integer total, and max_steps arriving as a numeric string."""
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        tb = data.get("target_bonds")
+        if isinstance(tb, list):
+            total = 0
+            for item in tb:
+                if isinstance(item, bool):
+                    total += int(item)
+                elif isinstance(item, (int, float)):
+                    total += int(item)
+                elif isinstance(item, dict):
+                    order = item.get("order", 1)
+                    if isinstance(order, list):
+                        order = len(order) or 1
+                    try:
+                        total += int(order)
+                    except (TypeError, ValueError):
+                        total += 1
+            data["target_bonds"] = total
+        elif isinstance(tb, str):
+            try:
+                data["target_bonds"] = int(float(tb.strip()))
+            except ValueError:
+                pass
+        ms = data.get("max_steps")
+        if isinstance(ms, str):
+            try:
+                data["max_steps"] = int(ms.strip())
+            except ValueError:
+                pass
+        return data
 
 
 class LessonStructure(BaseModel):
@@ -1494,35 +1534,121 @@ async def root():
             "GET /lessons/drafts",
             "GET /lessons/{lesson_id}",
             "POST /lessons/{lesson_id}/publish",
+            "GET /generate-jobs/{job_id}",
             "DELETE /lessons/{lesson_id}",
         ],
     }
 
 
-@app.post("/generate-agent-lesson", response_model=LessonResponse, status_code=status.HTTP_201_CREATED)
-async def generate_agent_lesson(
-    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
-):
-    """
-    Agentenbasierter Lektions-Generator mit LangChain.
+# ---------------------------------------------------------------------------
+# Asynchrone Lektions-Generierung (Job-Pattern)
+#
+# Generierung dauert typischerweise 30-90s (LLM-Planung + Zyte/Spider +
+# LLM-Strukturierung) und würde auf Heroku's 30-Sekunden-Router-Timeout (H12)
+# laufen. Die POST-Endpunkte antworten daher sofort mit 202 Accepted + job_id;
+# das Ergebnis wird im Hintergrund berechnet und über GET /generate-jobs/{id}
+# abgefragt. Der Job-Status liegt in JSON-Dateien unter GENERATION_JOBS_DIR,
+# damit er auch funktioniert, wenn uvicorn mit mehreren Worker-Prozessen läuft.
+# Jobs verfallen nach 2 Stunden.
+# ---------------------------------------------------------------------------
+GENERATION_JOBS_DIR = Path(os.getenv("GENERATION_JOBS_DIR", "/tmp/chemvibe-generation-jobs"))
+_GENERATION_JOB_TTL_SECONDS = 2 * 60 * 60
 
-    Workflow:
-    1. LangChain LLM plant das Scraping (welche URLs für das Thema?)
-    2. Zyte holt die Rohdaten von den URLs
-    3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
-    4. Speichern in Appwrite als status: "draft"
-    """
+
+def _job_path(job_id: str) -> Path:
+    return GENERATION_JOBS_DIR / f"{job_id}.json"
+
+
+def _prune_generation_jobs() -> None:
+    try:
+        now = time.time()
+        for path in GENERATION_JOBS_DIR.glob("*.json"):
+            try:
+                if now - path.stat().st_mtime > _GENERATION_JOB_TTL_SECONDS:
+                    path.unlink(missing_ok=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
+def _write_generation_job(job: dict) -> None:
+    GENERATION_JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = GENERATION_JOBS_DIR / f".{job['job_id']}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(job), encoding="utf-8")
+    tmp.replace(_job_path(job["job_id"]))
+
+
+def _read_generation_job(job_id: str):
+    # job_id wird serverseitig erzeugt (32 Hex-Zeichen); alles andere ablehnen,
+    # um Path-Traversal auszuschließen.
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        return None
+    try:
+        job = json.loads(_job_path(job_id).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if time.time() - job.get("updated_at", 0) > _GENERATION_JOB_TTL_SECONDS:
+        return None
+    return job
+
+
+def _create_generation_job(kind: str) -> dict:
+    _prune_generation_jobs()
+    now = time.time()
+    job = {
+        "job_id": uuid.uuid4().hex,
+        "kind": kind,
+        "status": "pending",
+        "created_at": now,
+        "updated_at": now,
+        "status_code": None,
+        "lesson": None,
+        "error": None,
+    }
+    _write_generation_job(job)
+    return job
+
+
+def _finish_generation_job(
+    job_id: str,
+    *,
+    status_value: str,
+    status_code: int,
+    lesson: Optional[dict] = None,
+    error: Optional[str] = None,
+) -> None:
+    job = _read_generation_job(job_id) or {"job_id": job_id, "created_at": time.time()}
+    job.update(
+        {
+            "status": status_value,
+            "status_code": status_code,
+            "lesson": lesson,
+            "error": error,
+            "updated_at": time.time(),
+        }
+    )
+    try:
+        _write_generation_job(job)
+    except OSError:
+        logger.exception("Konnte Generierungs-Job %s nicht speichern", job_id)
+
+
+class GenerationJobResponse(BaseModel):
+    job_id: str
+    status: str
+
+
+def _validate_generation_request(request: "GenerateLessonRequest") -> None:
     topic = request.topic.strip()
     if not topic:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Topic darf nicht leer sein",
         )
-
-    # lesson_format="combined" braucht eine nicht-leere Formats-Liste, es sei denn,
-    # lesson_type="auto" (dann wählt das LLM pro Abschnitt frei aus allen Typen).
-    # Das wird vor jeder kostenpflichtigen Arbeit (LLM-Planung, Zyte-Abruf)
-    # geprüft, sodass die Anfrage sofort mit 422 abgelehnt wird statt nach dem Bezahlvorgang.
+    # lesson_format="combined" braucht eine nicht-leere Formats-Liste, es sei
+    # denn, lesson_type="auto" (dann wählt das LLM pro Abschnitt frei). Das
+    # wird vor jeder kostenpflichtigen Arbeit (LLM-Planung, Zyte) geprüft.
     if (
         request.lesson_format == "combined"
         and not request.formats
@@ -1533,146 +1659,159 @@ async def generate_agent_lesson(
             detail="lesson_format='combined' erfordert eine nicht leere 'formats'-Liste",
         )
 
-    try:
-        # Schritt 1: LangChain LLM plant das Scraping
-        urls = await plan_scraping(topic)
 
-        # Schritt 2: Zyte holt die Daten
+async def _perform_generation(request: GenerateLessonRequest, kind: str) -> LessonResponse:
+    topic = request.topic.strip()
+
+    # Schritt 1: LangChain LLM plant das Scraping
+    urls = await plan_scraping(topic)
+
+    # Schritt 2: Rohdaten holen (Zyte oder Scrapy-Spider)
+    if kind == "agent":
         raw_data = await fetch_with_zyte(urls)
-
-        # Abbrechen, wenn keine Quelle erfolgreich gescraped werden konnte,
-        # damit der LLM-Schritt keine Lektion aus leeren/fehlerhaften Daten
-        # halluziniert.
-        if not any(item.get("status") == "success" for item in raw_data):
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Alle Zyte-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden.",
-            )
-
-        # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
-        lesson = await structure_lesson(
-            topic,
-            raw_data,
-            request.difficulty,
-            request.lesson_type,
-            request.lesson_format,
-            request.formats,
+        empty_detail = (
+            "Alle Zyte-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden."
+        )
+    else:
+        raw_data = await _run_spider(urls, topic)
+        empty_detail = (
+            "Alle Spider-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden."
         )
 
-        # Schritt 4: In Appwrite als Draft speichern (blockierender SDK-Call
-        # wird über einen Worker-Thread ausgeführt, um das Event-Loop nicht zu blockieren)
-        doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
-
-        # Bei combined-Format kommt der Lektionstyp aus lesson_type, sonst aus challenge.type
-        response_lesson_type = (
-            "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+    # Abbrechen, wenn keine Quelle erfolgreich gescraped werden konnte, damit
+    # das LLM keine Lektion aus leeren/fehlerhaften Daten halluziniert.
+    if not any(item.get("status") == "success" for item in raw_data):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=empty_detail,
         )
 
-        return LessonResponse(
-            id=doc_id,
-            title=lesson.title,
-            category=lesson.category,
-            lesson_type=response_lesson_type,
-            status="draft",
-            created_at=datetime.now(timezone.utc).isoformat(),
-            theory=lesson.theory,
-            challenge=lesson.challenge,
-            sections=lesson.sections,
+    # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
+    lesson = await structure_lesson(
+        topic,
+        raw_data,
+        request.difficulty,
+        request.lesson_type,
+        request.lesson_format,
+        request.formats,
+    )
+
+    # Schritt 4: In Appwrite als Draft speichern
+    doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
+
+    response_lesson_type = (
+        "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+    )
+    return LessonResponse(
+        id=doc_id,
+        title=lesson.title,
+        category=lesson.category,
+        lesson_type=response_lesson_type,
+        status="draft",
+        created_at=datetime.now(timezone.utc).isoformat(),
+        theory=lesson.theory,
+        challenge=lesson.challenge,
+        sections=lesson.sections,
+    )
+
+
+async def _run_generation_job(job_id: str, kind: str, request_data: dict) -> None:
+    try:
+        request = GenerateLessonRequest(**request_data)
+        lesson_response = await _perform_generation(request, kind)
+    except HTTPException as exc:
+        _finish_generation_job(
+            job_id, status_value="failed", status_code=exc.status_code, error=str(exc.detail)
         )
-    except HTTPException:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            "Unerwarteter Fehler bei der Lektions-Generierung",
-            exc,
+        return
+    except Exception:  # noqa: BLE001
+        logger.exception("Lektions-Generierung (Job %s) fehlgeschlagen", job_id)
+        _finish_generation_job(
+            job_id,
+            status_value="failed",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            error="Unerwarteter Fehler bei der Lektions-Generierung",
         )
+        return
+    _finish_generation_job(
+        job_id,
+        status_value="done",
+        status_code=status.HTTP_201_CREATED,
+        lesson=lesson_response.model_dump(mode="json"),
+    )
+
+
+@app.post(
+    "/generate-agent-lesson",
+    response_model=GenerationJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def generate_agent_lesson(
+    request: GenerateLessonRequest,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(require_appwrite_admin),
+):
+    """
+    Agentenbasierter Lektions-Generator mit LangChain (asynchron).
+
+    Der Generierungs-Workflow (LLM-Planung → Zyte → LLM-Strukturierung →
+    Appwrite) läuft typischerweise 30-90 Sekunden und würde Heroku's
+    30-Sekunden-Router-Timeout (H12) reißen. Deshalb wird die Arbeit als
+    Hintergrund-Job gestartet: der Endpunkt antwortet sofort mit 202 Accepted
+    und einer job_id. Das Ergebnis kann unter GET /generate-jobs/{job_id}
+    abgefragt werden.
+    """
+    _validate_generation_request(request)
+    job = _create_generation_job("agent")
+    background_tasks.add_task(
+        _run_generation_job, job["job_id"], "agent", request.model_dump()
+    )
+    return GenerationJobResponse(job_id=job["job_id"], status="pending")
 
 
 @app.post(
     "/generate-spider-lesson",
-    response_model=LessonResponse,
-    status_code=status.HTTP_201_CREATED,
+    response_model=GenerationJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def generate_spider_lesson(
-    request: GenerateLessonRequest, _: None = Depends(require_appwrite_admin)
+    request: GenerateLessonRequest,
+    background_tasks: BackgroundTasks,
+    _: None = Depends(require_appwrite_admin),
 ):
     """
-    Spider-basierter Lektions-Generator (Scrapy statt Zyte).
+    Spider-basierter Lektions-Generator (Scrapy statt Zyte), asynchron.
 
-    Workflow:
-    1. LangChain LLM plant das Scraping (welche URLs für das Thema?)
-    2. Scrapy-Spider holt die Rohdaten von den URLs (kein Zyte nötig)
-    3. LangChain LLM strukturiert die Rohdaten in eine JSON-Lektion
-    4. Speichern in Appwrite als status: "draft"
+    Antwort wie bei /generate-agent-lesson: 202 Accepted + job_id, Ergebnis
+    über GET /generate-jobs/{job_id} abfragen.
     """
-    topic = request.topic.strip()
-    if not topic:
+    _validate_generation_request(request)
+    job = _create_generation_job("spider")
+    background_tasks.add_task(
+        _run_generation_job, job["job_id"], "spider", request.model_dump()
+    )
+    return GenerationJobResponse(job_id=job["job_id"], status="pending")
+
+
+@app.get("/generate-jobs/{job_id}")
+async def get_generation_job(
+    job_id: str, _: None = Depends(require_appwrite_admin)
+):
+    """Status eines Lektions-Generierungs-Jobs abfragen."""
+    job = _read_generation_job(job_id)
+    if job is None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Topic darf nicht leer sein",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Generierungs-Job nicht gefunden oder abgelaufen",
         )
-
-    if (
-        request.lesson_format == "combined"
-        and not request.formats
-        and request.lesson_type != "auto"
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="lesson_format='combined' erfordert eine nicht leere 'formats'-Liste",
-        )
-
-    try:
-        # Schritt 1: LangChain LLM plant das Scraping
-        urls = await plan_scraping(topic)
-
-        # Schritt 2: Scrapy-Spider holt die Daten (kein Zyte nötig)
-        raw_data = await _run_spider(urls, topic)
-
-        # Abbrechen, wenn keine Quelle erfolgreich gescraped werden konnte
-        if not any(item.get("status") == "success" for item in raw_data):
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Alle Spider-Anfragen sind fehlgeschlagen. Keine Lektion kann erstellt werden.",
-            )
-
-        # Schritt 3: LangChain LLM strukturiert in JSON-Lektion
-        lesson = await structure_lesson(
-            topic,
-            raw_data,
-            request.difficulty,
-            request.lesson_type,
-            request.lesson_format,
-            request.formats,
-        )
-
-        # Schritt 4: In Appwrite als Draft speichern
-        doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
-
-        response_lesson_type = (
-            "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
-        )
-
-        return LessonResponse(
-            id=doc_id,
-            title=lesson.title,
-            category=lesson.category,
-            lesson_type=response_lesson_type,
-            status="draft",
-            created_at=datetime.now(timezone.utc).isoformat(),
-            theory=lesson.theory,
-            challenge=lesson.challenge,
-            sections=lesson.sections,
-        )
-    except HTTPException:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise _api_error(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            "Unerwarteter Fehler bei der Spider-Lektions-Generierung",
-            exc,
-        )
+    payload = {"job_id": job["job_id"], "status": job["status"]}
+    if job["status"] == "done":
+        payload["status_code"] = job.get("status_code", 201)
+        payload["lesson"] = job.get("lesson")
+    elif job["status"] == "failed":
+        payload["status_code"] = job.get("status_code", 500)
+        payload["error"] = job.get("error") or "Unerwarteter Fehler bei der Lektions-Generierung"
+    return payload
 
 
 @app.get("/admin/access")
