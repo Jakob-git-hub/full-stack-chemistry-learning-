@@ -173,18 +173,26 @@ export default function LessonResult({
     if (s >= 70) return { letter: "C", label: "Kann besser werden", color: "rose" };
     if (s >= 60) return { letter: "D", label: "Bestanden", color: "rose" };
     return { letter: "F", label: "Versucht", color: "rose" };
+  }
+
+  // Static grade color classes. Tailwind cannot generate dynamic
+  // text-[var(--chemvibe-${color})] arbitrary values at build time,
+  // so we use explicit static classes that the compiler can scan.
+  // GRADE_BADGE_CLASSES includes background/border/shadow for the grade tile.
+  // GRADE_TEXT_CLASSES is text-only for the grade label (no background).
+  const GRADE_BADGE_CLASSES = {
+    emerald: "bg-emerald-100 border-emerald-200 shadow-emerald-200/40 text-emerald-600",
+    indigo: "bg-indigo-100 border-indigo-200 shadow-indigo-200/40 text-indigo-600",
+    amber: "bg-amber-100 border-amber-200 shadow-amber-200/40 text-amber-600",
+    rose: "bg-rose-100 border-rose-200 shadow-rose-200/40 text-rose-600",
+  };
+  const GRADE_TEXT_CLASSES = {
+    emerald: "text-emerald-600",
+    indigo: "text-indigo-600",
+    amber: "text-amber-600",
+    rose: "text-rose-600",
   };
   const grade = getGrade(score);
-
-  // Explizite, statisch scannbare Tailwind-Klassen pro Note (keine Template-Literale,
-  // damit der JIT-Compiler die Klassen generiert; bg- Präfix ergänzt).
-  const GRADE_STYLES = {
-    emerald: { tile: "bg-emerald-100 border-emerald-200 shadow-emerald-200/40", text: "text-emerald-600" },
-    indigo: { tile: "bg-indigo-100 border-indigo-200 shadow-indigo-200/40", text: "text-indigo-600" },
-    amber: { tile: "bg-amber-100 border-amber-200 shadow-amber-200/40", text: "text-amber-600" },
-    rose: { tile: "bg-rose-100 border-rose-200 shadow-rose-200/40", text: "text-rose-600" },
-  };
-  const style = GRADE_STYLES[grade.color] ?? GRADE_STYLES.rose;
 
   // Confetti: beim Start, bei Lektionswechsel, bei Levelaufstieg und bei perfekter Punktzahl
   useEffect(() => {
@@ -236,31 +244,31 @@ export default function LessonResult({
   }, [lesson?.title, score, grade.letter, xp, streak]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-amber-50 via-rose-50 to-indigo-50 text-gray-800">
+    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
       <Confetti trigger={confettiTrigger} />
 
-      <header className="bg-white/70 backdrop-blur-md border-b border-white/60 sticky top-0 z-40">
+      <header className="bg-[var(--chemvibe-glass)] backdrop-blur-md border-b border-[var(--chemvibe-border)] sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <button
             onClick={onBackToSkillTree}
-            className="w-10 h-10 rounded-xl bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600"
+            className="w-10 h-10 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] btn-press"
             title="Zurück zum Lernpfad"
           >
             ←
           </button>
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-rose-400 to-amber-400 flex items-center justify-center text-white font-bold text-lg">
+            <div className="w-9 h-9 rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)] flex items-center justify-center text-white font-bold text-lg">
               C
             </div>
             <div>
-              <h1 className="font-bold text-sm text-gray-800">ChemVibe</h1>
-              <p className="text-xs text-gray-500">Lektion abgeschlossen</p>
+              <h1 className="font-bold text-sm text-[var(--chemvibe-ink)] chemvibe-serif">ChemVibe</h1>
+              <p className="text-xs text-[var(--chemvibe-muted)]">Lektion abgeschlossen</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-rose-600 font-bold text-sm">❤️ {hearts}</span>
-            <span className="text-indigo-600 font-bold text-sm">⚡ {xp}</span>
-            <span className="text-amber-600 font-bold text-sm">📊 Lvl {level}</span>
+            <span className="text-[var(--chemvibe-rose)] font-bold text-sm">❤️ {hearts}</span>
+            <span className="text-[var(--chemvibe-indigo)] font-bold text-sm">⚡ {xp}</span>
+            <span className="text-[var(--chemvibe-amber)] font-bold text-sm">📊 Lvl {level}</span>
           </div>
         </div>
       </header>
@@ -270,75 +278,75 @@ export default function LessonResult({
           <div className="relative inline-block">
             <span
               className={`text-8xl filter drop-shadow-md ${
-                score >= 80 ? "text-amber-500" : "text-gray-400"
+                score >= 80 ? "text-[var(--chemvibe-amber)]" : "text-[var(--chemvibe-muted-soft)]"
               }`}
             >
               {score === 100 ? "🏆" : score >= 80 ? "🎉" : "👏"}
             </span>
           </div>
-          <h2 className="text-3xl font-bold text-gray-800">Lektion abgeschlossen!</h2>
-          <p className="text-gray-500">
-            Du hast <span className="font-semibold text-indigo-600">{lesson?.title}</span> erfolgreich gemeistert.
+          <h2 className="text-3xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Lektion abgeschlossen!</h2>
+          <p className="text-[var(--chemvibe-muted)]">
+            Du hast <span className="font-semibold text-[var(--chemvibe-indigo)]">{lesson?.title}</span> erfolgreich gemeistert.
           </p>
 
           {/* Note-Karte */}
-          <div className="rounded-3xl p-6 md:p-8 border border-white/60 bg-white/80 backdrop-blur-sm">
+          <div className="chemvibe-slide p-6 md:p-8">
             <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 text-center md:text-left">
               <div
-                className={`text-6xl font-black rounded-2xl p-4 md:p-6 ${style.tile}`}
+                className={`text-6xl font-black rounded-[var(--chemvibe-radius-lg)] p-4 md:p-6 ${GRADE_BADGE_CLASSES[grade.color]}`}
               >
                 {grade.letter}
               </div>
               <div>
-                <p className="text-sm font-semibold text-gray-600 uppercase tracking-wider">
+                <p className="text-sm font-semibold text-[var(--chemvibe-muted)] uppercase tracking-wider">
                   {score}% Punktzahl
                 </p>
-                <p className={`text-2xl font-bold ${style.text}`}>{grade.label}</p>
+                <p className={`text-2xl font-bold ${GRADE_TEXT_CLASSES[grade.color]}`}>{grade.label}</p>
               </div>
             </div>
           </div>
 
           {/* Statistiken */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-5 rounded-2xl bg-amber-50 border border-amber-100 shadow-sm">
-              <p className="text-xs font-semibold text-amber-600 uppercase tracking-wider mb-1">
+            <div className="chemvibe-slide p-5">
+              <p className="text-xs font-semibold text-[var(--chemvibe-amber)] uppercase tracking-wider mb-1">
                 XP verdient
               </p>
               <div className="flex items-baseline gap-1">
                 <AnimatedCounter target={xpReward} />
-                <span className="text-sm text-amber-600">XP</span>
+                <span className="text-sm text-[var(--chemvibe-amber)]">XP</span>
               </div>
             </div>
-            <div className="p-5 rounded-2xl bg-rose-50 border border-rose-100 shadow-sm">
-              <p className="text-xs font-semibold text-rose-600 uppercase tracking-wider mb-1">
+            <div className="chemvibe-slide p-5">
+              <p className="text-xs font-semibold text-[var(--chemvibe-rose)] uppercase tracking-wider mb-1">
                 Leben übrig
               </p>
               <div className="flex items-center gap-1">
-                <span className="text-2xl font-bold text-rose-600">{heartsRemaining}</span>
-                <span className="text-sm text-rose-500">/ 3</span>
+                <span className="text-2xl font-bold text-[var(--chemvibe-rose)]">{heartsRemaining}</span>
+                <span className="text-sm text-[var(--chemvibe-rose)]">/ 3</span>
               </div>
               {heartsLost > 0 && (
-                <p className="text-xs text-rose-400 mt-1">−{heartsLost} ❤️</p>
+                <p className="text-xs text-[var(--chemvibe-rose)] mt-1">−{heartsLost} ❤️</p>
               )}
             </div>
-            <div className="p-5 rounded-2xl bg-indigo-50 border border-indigo-100 shadow-sm">
-              <p className="text-xs font-semibold text-indigo-600 uppercase tracking-wider mb-1">
+            <div className="chemvibe-slide p-5">
+              <p className="text-xs font-semibold text-[var(--chemvibe-indigo)] uppercase tracking-wider mb-1">
                 Streak
               </p>
               <div className="flex items-center gap-1">
-                <span className="text-2xl font-bold text-yellow-600">🔥 {streak}</span>
-                <span className="text-sm text-indigo-600">Tage</span>
+                <span className="text-2xl font-bold text-[var(--chemvibe-amber)]">🔥 {streak}</span>
+                <span className="text-sm text-[var(--chemvibe-indigo)]">Tage</span>
               </div>
             </div>
           </div>
 
           {leveledUp && (
-            <div className="mt-6 p-5 rounded-2xl bg-indigo-600 text-white">
+            <div className="mt-6 chemvibe-slide p-5 text-[var(--chemvibe-ink)]">
               <div className="flex items-center gap-3">
                 <span className="text-2xl">✨</span>
                 <div>
-                  <p className="font-bold text-lg">Levelaufstieg!</p>
-                  <p className="text-sm text-indigo-100">
+                  <p className="font-bold text-lg chemvibe-serif">Levelaufstieg!</p>
+                  <p className="text-sm text-[var(--chemvibe-ink-secondary)]">
                     Du bist jetzt <span className="font-bold">Level {level}</span>. Weiter so!
                   </p>
                 </div>
@@ -347,11 +355,11 @@ export default function LessonResult({
           )}
 
           {streakMilestone && (
-            <div className="mt-6 p-4 rounded-2xl bg-amber-100 border border-amber-200 shadow-sm">
-              <p className="font-bold text-amber-800">
+            <div className="mt-6 chemvibe-slide p-4 text-[var(--chemvibe-amber)]">
+              <p className="font-bold text-lg chemvibe-serif">
                 🎯 Streak-Meilenstein: {streakMilestone} Tage!
               </p>
-              <p className="text-sm text-amber-700">
+              <p className="text-sm text-[var(--chemvibe-amber)]">
                 Du bist {streakMilestone} Tage in Folge dabei. Feuer! 🔥
               </p>
             </div>
@@ -359,23 +367,20 @@ export default function LessonResult({
 
           {newBadges.length > 0 && (
             <div className="mt-6">
-              <h3 className="font-bold text-gray-800 mb-3 flex items-center gap-2">
+              <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3 flex items-center gap-2 chemvibe-serif">
                 <span>🎖️</span> Neue Erfolge freigeschaltet
               </h3>
               <div className="space-y-3">
                 {newBadges.map((badge) => (
-                  <div
-                    key={badge.id}
-                    className="p-3 rounded-2xl bg-amber-50 border border-amber-100 shadow-sm"
-                  >
+                  <div key={badge.id} className="chemvibe-slide p-3 text-[var(--chemvibe-ink)]">
                     <div className="flex items-center gap-3">
                       <span className="text-2xl">{badge.icon}</span>
                       <div>
-                        <p className="font-bold text-gray-800">{badge.name}</p>
-                        <p className="text-xs text-amber-600 font-semibold uppercase tracking-wider">
+                        <p className="font-bold text-[var(--chemvibe-ink)]">{badge.name}</p>
+                        <p className="text-xs text-[var(--chemvibe-amber)] font-semibold uppercase tracking-wider">
                           Neu freigeschaltet 🎖️
                         </p>
-                        <p className="text-sm text-gray-500">{badge.description}</p>
+                        <p className="text-sm text-[var(--chemvibe-muted)]">{badge.description}</p>
                       </div>
                     </div>
                   </div>
@@ -385,41 +390,41 @@ export default function LessonResult({
           )}
 
           {/* Lektions-Zusammenfassung */}
-          <div className="mt-6 rounded-3xl p-6 md:p-8 border border-white/60 bg-white/80 backdrop-blur-sm">
-            <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2">
+          <div className="mt-6 chemvibe-slide p-6 md:p-8 text-[var(--chemvibe-ink)]">
+            <h3 className="font-bold text-[var(--chemvibe-ink)] mb-4 flex items-center gap-2 chemvibe-serif">
               <span>📋</span> Was du gelernt hast
             </h3>
             <div className="space-y-3">
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-white/60 border border-white/80">
-                <span className="text-indigo-600">📚</span>
+              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-indigo)]">📚</span>
                 <div>
-                  <p className="font-semibold text-gray-800">{lesson?.category}</p>
-                  <p className="text-sm text-gray-500">
+                  <p className="font-semibold text-[var(--chemvibe-ink)]">{lesson?.category}</p>
+                  <p className="text-sm text-[var(--chemvibe-muted)]">
                     {difficultyLabels[difficulty] ?? "Mittel"} • {score} Punkte
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-white/60 border border-white/80">
-                <span className="text-emerald-600">⏱️</span>
+              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-emerald)]">⏱️</span>
                 <div>
-                  <p className="font-semibold text-gray-800">Lernzeit</p>
-                  <p className="text-sm text-gray-500">{timeLabel}</p>
+                  <p className="font-semibold text-[var(--chemvibe-ink)]">Lernzeit</p>
+                  <p className="text-sm text-[var(--chemvibe-muted)]">{timeLabel}</p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-white/60 border border-white/80">
-                <span className="text-rose-600">❤️</span>
+              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-rose)]">❤️</span>
                 <div>
-                  <p className="font-semibold text-gray-800">Hearts übrig</p>
-                  <p className="text-sm text-gray-500">
+                  <p className="font-semibold text-[var(--chemvibe-ink)]">Hearts übrig</p>
+                  <p className="text-sm text-[var(--chemvibe-muted)]">
                     {heartsRemaining} / 3{heartsLost > 0 ? ` (−${heartsLost})` : ""}
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-3 rounded-xl bg-white/60 border border-white/80">
-                <span className="text-amber-600">⚡</span>
+              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-amber)]">⚡</span>
                 <div>
-                  <p className="font-semibold text-gray-800">XP verdient</p>
-                  <p className="text-sm text-gray-500">+{xpReward} XP</p>
+                  <p className="font-semibold text-[var(--chemvibe-ink)]">XP verdient</p>
+                  <p className="text-sm text-[var(--chemvibe-muted)]">+{xpReward} XP</p>
                 </div>
               </div>
             </div>
@@ -430,20 +435,20 @@ export default function LessonResult({
             {(score < 100 || heartsRemaining < 3) && (
               <button
                 onClick={onReviewMistakes}
-                className="px-8 py-3.5 rounded-2xl font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 shadow-sm transition"
+                className="px-8 py-3.5 rounded-[var(--chemvibe-radius-lg)] font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] transition btn-press"
               >
                 🔁 Fehler wiederholen
               </button>
             )}
             <button
               onClick={onNextLesson}
-              className="px-8 py-3.5 rounded-2xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+              className="px-8 py-3.5 rounded-[var(--chemvibe-radius-lg)] font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 hover:shadow-[var(--chemvibe-shadow-hover)] transition btn-press"
             >
               Nächste Lektion ▸
             </button>
             <button
               onClick={onBackToSkillTree}
-              className="px-8 py-3.5 rounded-2xl font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 shadow-sm transition"
+              className="px-8 py-3.5 rounded-[var(--chemvibe-radius-lg)] font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] transition btn-press"
             >
               Zum Lernpfad
             </button>
@@ -452,7 +457,7 @@ export default function LessonResult({
           {/* Teilen */}
           <button
             onClick={handleShare}
-            className="mt-8 text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1.5 transition"
+            className="mt-8 text-xs text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-ink-secondary)] flex items-center gap-1.5 transition"
           >
             <span>🔗</span> Ergebnis teilen
           </button>
