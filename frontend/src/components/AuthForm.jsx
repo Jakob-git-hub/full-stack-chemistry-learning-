@@ -64,16 +64,16 @@ export default function AuthForm({ mode = "login", onSuccess }) {
   return (
     <div className="w-full max-w-md mx-auto">
       {/* Card */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-8">
+      <div className="chemvibe-page p-8">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-xl flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-rose-400 to-amber-400">
+          <div className="w-16 h-16 rounded-[var(--chemvibe-radius)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)]">
             C
           </div>
-          <h1 className="text-2xl font-bold text-gray-800">
+          <h2 className="chemvibe-serif text-fluid-xl text-[var(--chemvibe-ink)]">
             {isRegister ? "Account erstellen" : "Willkommen zurück"}
-          </h1>
-          <p className="text-gray-500 mt-2">
+          </h2>
+          <p className="text-[var(--chemvibe-ink-secondary)] mt-2">
             {isRegister
               ? "Starte deine Reise in die Organische Chemie"
               : "Melde dich an, um deinen Fortschritt zu speichern"}
@@ -82,7 +82,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
 
         {/* Error Messages */}
         {(authError || formError) && (
-          <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm flex items-center gap-2">
+          <div className="mb-6 p-4 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2">
             <span>⚠️</span>
             <span>{formError || authError}</span>
           </div>
@@ -92,7 +92,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
         <form onSubmit={handleSubmit} className="space-y-5">
           {isRegister && (
             <div>
-              <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="name" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
                 Name
               </label>
               <input
@@ -103,14 +103,14 @@ export default function AuthForm({ mode = "login", onSuccess }) {
                 onChange={handleChange}
                 required
                 autoComplete="name"
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+                className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
                 placeholder="Dein Name"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="email" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
               E-Mail
             </label>
             <input
@@ -121,13 +121,13 @@ export default function AuthForm({ mode = "login", onSuccess }) {
               onChange={handleChange}
               required
               autoComplete="email"
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
               placeholder="deine@email.de"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="password" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
               Passwort
             </label>
             <input
@@ -138,14 +138,14 @@ export default function AuthForm({ mode = "login", onSuccess }) {
               onChange={handleChange}
               required
               autoComplete={isRegister ? "new-password" : "current-password"}
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
               placeholder="••••••••"
             />
           </div>
 
           {isRegister && (
             <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="confirmPassword" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
                 Passwort bestätigen
               </label>
               <input
@@ -156,7 +156,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
                 onChange={handleChange}
                 required
                 autoComplete="new-password"
-                className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition"
+                className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
                 placeholder="••••••••"
               />
             </div>
@@ -165,7 +165,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3.5 rounded-xl font-bold text-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="w-full py-3.5 rounded-[var(--chemvibe-radius)] font-bold text-lg bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors btn-press"
           >
             {isLoading ? (
               <span className="flex items-center justify-center gap-2">
@@ -182,14 +182,14 @@ export default function AuthForm({ mode = "login", onSuccess }) {
         </form>
 
         {/* Switch Mode */}
-        <div className="mt-6 text-center text-gray-600">
+        <div className="mt-6 text-center text-[var(--chemvibe-ink-secondary)]">
           {isRegister ? (
             <>
               Schon einen Account?{" "}
               <button
                 type="button"
                 onClick={switchMode}
-                className="text-indigo-600 font-semibold hover:text-indigo-700"
+                className="text-[var(--chemvibe-indigo)] font-semibold hover:opacity-80 transition-opacity"
               >
                 Anmelden
               </button>
@@ -200,7 +200,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
               <button
                 type="button"
                 onClick={switchMode}
-                className="text-indigo-600 font-semibold hover:text-indigo-700"
+                className="text-[var(--chemvibe-indigo)] font-semibold hover:opacity-80 transition-opacity"
               >
                 Registrieren
               </button>
@@ -209,7 +209,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
         </div>
 
         {/* Demo Hint */}
-        <div className="mt-6 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs text-center">
+        <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center">
           💡 Demo-Modus: Appwrite nicht konfiguriert? Die App funktioniert auch ohne Login mit lokalen Daten.
         </div>
       </div>

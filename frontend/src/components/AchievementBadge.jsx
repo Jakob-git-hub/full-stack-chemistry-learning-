@@ -17,23 +17,23 @@ export default function AchievementBadge({ achievement, unlockedAt }) {
 
   return (
     <div
-      className={`w-full rounded-2xl p-5 border transition-all duration-300 group hover:shadow-hover ${
+      className={`chemvibe-slide p-5 transition-all duration-300 group hover:shadow-[var(--chemvibe-shadow-hover)] ${
         unlocked
-          ? "glass border-emerald-200"
-          : "bg-white/30 border-white/20 grayscale opacity-80 hover:grayscale-0 hover:opacity-100"
+          ? "border-[var(--chemvibe-emerald-soft)]"
+          : "bg-[var(--chemvibe-bg-secondary)] border-[var(--chemvibe-border)] grayscale opacity-80 hover:grayscale-0 hover:opacity-100"
       }`}
     >
       <div className="flex items-start justify-between mb-3">
         <div
-          className={`w-12 h-12 rounded-xl flex items-center justify-center text-2xl ${
-            unlocked ? "bg-emerald-50 text-emerald-600" : "bg-white/20 text-[var(--chemvibe-muted-soft)]"
+          className={`w-12 h-12 rounded-lg flex items-center justify-center text-2xl ${
+            unlocked ? "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)]" : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-muted-soft)]"
           }`}
         >
           {icon}
         </div>
         <span
           className={`text-xs font-semibold uppercase tracking-wider ${
-            unlocked ? "text-emerald-600" : "text-[var(--chemvibe-muted-soft)]"
+            unlocked ? "text-[var(--chemvibe-emerald)]" : "text-[var(--chemvibe-muted-soft)]"
           }`}
         >
           {category}
@@ -51,16 +51,16 @@ export default function AchievementBadge({ achievement, unlockedAt }) {
         {description}
       </p>
       {unlocked && unlockedAt && (
-        <p className="mt-1 text-xs text-emerald-500">
+        <p className="mt-1 text-xs text-[var(--chemvibe-emerald)]">
           Freigeschaltet am {formatDate(unlockedAt)}
         </p>
       )}
 
       {/* Fortschrittsbalken */}
-      <div className="w-full bg-white/20 rounded-full h-2.5 mb-2 overflow-hidden border border-white/30">
+      <div className="w-full bg-[var(--chemvibe-bg-secondary)] rounded-full h-2.5 mb-2 overflow-hidden border border-[var(--chemvibe-border)]">
         <div
           className={`h-full ${
-            unlocked ? "bg-emerald-500" : "bg-white/20"
+            unlocked ? "bg-[var(--chemvibe-emerald)]" : "bg-[var(--chemvibe-bg-secondary)]"
           } transition-all duration-500`}
           style={{ width: `${pct}%` }}
         />

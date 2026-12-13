@@ -193,7 +193,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
       await loadDrafts();
     } catch (err) {
       console.error("Fehler beim Generieren der Lektion:", err);
-      setError(err.message || "Lektion konnte nicht generiert werden.");
+      setError(
+        err.message === "Load failed"
+          ? "Backend nicht erreichbar. Bitte prüfe, ob der Heroku-Dienst läuft, und versuche es erneut."
+          : err.message || "Lektion konnte nicht generiert werden."
+      );
     } finally {
       setGenerating(false);
     }
@@ -205,7 +209,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
     return (
       <article
         key={lesson.id}
-        className="group flex flex-col overflow-hidden rounded-3xl border border-stone-200/80 bg-white shadow-[0_8px_30px_-20px_rgba(70,50,35,0.28)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_18px_42px_-24px_rgba(70,50,35,0.38)]"
+        className="group flex flex-col overflow-hidden rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] shadow-[var(--chemvibe-shadow)] transition duration-200 hover:-translate-y-1 hover:shadow-[var(--chemvibe-shadow-hover)]"
       >
         <div className="h-1.5 bg-gradient-to-r from-rose-300 via-amber-300 to-emerald-300" />
         <div className="flex flex-1 flex-col p-5 sm:p-6">
@@ -215,19 +219,19 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 Entwurf
               </span>
-              <span className="max-w-[170px] truncate rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+              <span className="max-w-[170px] truncate rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 text-xs font-medium text-[var(--chemvibe-muted)]">
                 {getCategory(lesson)}
               </span>
             </div>
-            <span className="pt-1 text-xs font-medium tabular-nums text-stone-400">
+            <span className="pt-1 text-xs font-medium tabular-nums text-[var(--chemvibe-muted-soft)]">
               {String(index + 1).padStart(2, "0")}
             </span>
           </div>
 
-          <h3 className="text-xl font-bold leading-snug tracking-tight text-stone-900">
+          <h3 className="text-xl font-bold leading-snug tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
             {lesson.title || "Unbenannte Lektion"}
           </h3>
-          <p className="mt-2 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-stone-600">
+          <p className="mt-2 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-[var(--chemvibe-muted)]">
             {lesson.theory?.trim() || "Für diesen Entwurf gibt es noch keine Theorie."}
           </p>
 
@@ -243,13 +247,13 @@ export default function AdminDashboard({ onClose, onPublish }) {
           )}
 
           <div className="mt-auto pt-5">
-            <div className="mb-4 flex items-center justify-between border-t border-stone-100 pt-4 text-xs text-stone-500">
+            <div className="mb-4 flex items-center justify-between border-t border-[var(--chemvibe-border)] pt-4 text-xs text-[var(--chemvibe-muted-soft)]">
               <span className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true">◷</span>
                 {formatDate(lesson.createdAt)}
               </span>
               {challenge.difficulty && (
-                <span className="rounded-full bg-stone-100 px-2.5 py-1 font-semibold capitalize text-stone-600">
+                <span className="rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 font-semibold capitalize text-[var(--chemvibe-muted)]">
                   {challenge.difficulty}
                 </span>
               )}
@@ -259,7 +263,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 type="button"
                 onClick={() => handleViewLesson(lesson)}
                 disabled={openingLesson === lesson.id}
-                className="flex-1 rounded-xl border border-stone-200 px-3 py-2.5 text-sm font-semibold text-stone-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-wait disabled:opacity-60"
+                className="flex-1 rounded-xl border border-[var(--chemvibe-border)] px-3 py-2.5 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] transition hover:border-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)] disabled:cursor-wait disabled:opacity-60"
               >
                 {openingLesson === lesson.id ? "Öffnet…" : "Vorschau"}
               </button>
@@ -267,7 +271,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 type="button"
                 onClick={() => handlePublish(lesson.id)}
                 disabled={publishing === lesson.id}
-                className="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-bold text-white shadow-sm shadow-emerald-900/10 transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+                className="flex-1 rounded-xl bg-[var(--chemvibe-emerald)] px-3 py-2.5 text-sm font-bold text-white shadow-sm shadow-[var(--chemvibe-shadow)] transition hover:bg-[var(--chemvibe-emerald)]/90 disabled:cursor-wait disabled:opacity-60"
               >
                 {publishing === lesson.id ? "Wird live…" : "Veröffentlichen"}
               </button>
@@ -294,7 +298,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-3 backdrop-blur-sm sm:p-6"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--chemvibe-card)]/90 p-3 backdrop-blur-sm sm:p-6"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) setSelectedLesson(null);
         }}
@@ -305,18 +309,18 @@ export default function AdminDashboard({ onClose, onPublish }) {
           aria-labelledby="lesson-preview-title"
           className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[2rem] bg-[#fffdf9] shadow-2xl"
         >
-          <header className="flex items-start justify-between gap-4 border-b border-stone-200 px-6 py-5 sm:px-8">
+          <header className="flex items-start justify-between gap-4 border-b border-[var(--chemvibe-border)] px-6 py-5 sm:px-8">
             <div className="min-w-0">
               <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-800 ring-1 ring-inset ring-amber-200">
                 Entwurf · Vorschau
               </span>
               <h2
                 id="lesson-preview-title"
-                className="mt-3 text-2xl font-bold tracking-tight text-stone-900"
+                className="mt-3 text-2xl font-bold tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif"
               >
                 {selectedLesson.title}
               </h2>
-              <p className="mt-1 text-sm text-stone-500">
+              <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
                 {getCategory(selectedLesson)}
               </p>
             </div>
@@ -324,18 +328,18 @@ export default function AdminDashboard({ onClose, onPublish }) {
               type="button"
               onClick={() => setSelectedLesson(null)}
               aria-label="Vorschau schließen"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-stone-100 text-xl text-stone-600 transition hover:bg-stone-200"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--chemvibe-muted-soft)] text-xl text-[var(--chemvibe-muted)] transition hover:bg-[var(--chemvibe-muted-soft)]/80"
             >
               ×
             </button>
           </header>
 
           <div className="overflow-y-auto px-6 py-6 sm:px-8">
-            <div className="rounded-2xl bg-amber-50/70 p-5 ring-1 ring-inset ring-amber-100 sm:p-6">
-              <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-700">
+            <div className="rounded-2xl bg-[var(--chemvibe-amber-soft)]/70 p-5 ring-1 ring-inset ring-[var(--chemvibe-amber-soft)] sm:p-6">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--chemvibe-amber)]">
                 Theorie
               </p>
-              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-stone-700">
+              <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-[var(--chemvibe-ink)]">
                 {selectedLesson.theory || "Keine Theorie hinterlegt."}
               </p>
             </div>
@@ -343,31 +347,31 @@ export default function AdminDashboard({ onClose, onPublish }) {
             <div className="mt-6">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">
+                  <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--chemvibe-indigo)]">
                     Übung
                   </p>
-                  <h3 className="mt-1 text-lg font-bold text-stone-900">
+                  <h3 className="mt-1 text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">
                     {getActivityLabel(challenge.type)}
                   </h3>
                 </div>
                 {challenge.difficulty && (
-                  <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold capitalize text-indigo-700">
+                  <span className="rounded-full bg-[var(--chemvibe-indigo-soft)] px-3 py-1.5 text-xs font-semibold capitalize text-[var(--chemvibe-indigo)]">
                     {challenge.difficulty}
                   </span>
                 )}
               </div>
-              <p className="mt-4 rounded-2xl border border-stone-200 bg-white p-4 leading-6 text-stone-700">
+              <p className="mt-4 rounded-2xl border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] p-4 leading-6 text-[var(--chemvibe-ink-secondary)]">
                 {challenge.question || "Keine Frage hinterlegt."}
               </p>
 
               {challenge.type === "tutorial" ? (
                 <ol className="mt-4 space-y-3">
                   {(challenge.steps || []).map((step, index) => (
-                    <li key={`${step.title}-${index}`} className="rounded-2xl bg-stone-100/80 p-4">
-                      <p className="text-xs font-bold uppercase tracking-wide text-stone-500">
+                    <li key={`${step.title}-${index}`} className="rounded-2xl bg-[var(--chemvibe-muted-soft)]/80 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wide text-[var(--chemvibe-muted)]">
                         Schritt {index + 1} · {step.title}
                       </p>
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-stone-700">
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--chemvibe-ink-secondary)]">
                         {step.content}
                       </p>
                     </li>
@@ -382,7 +386,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                         className={`rounded-xl p-3 text-sm ${
                           option.id === challenge.correct_option_id
                             ? "bg-emerald-50 font-semibold text-emerald-800"
-                            : "bg-stone-100 text-stone-700"
+                            : "bg-[var(--chemvibe-muted-soft)] text-[var(--chemvibe-muted)]"
                         }`}
                       >
                         {option.text}
@@ -398,17 +402,17 @@ export default function AdminDashboard({ onClose, onPublish }) {
               ) : (
                 <>
                   <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl bg-stone-100/80 p-4">
-                      <dt className="text-xs font-semibold text-stone-500">Ziel-SMILES</dt>
-                      <dd className="mt-1 break-all font-mono text-sm text-stone-800">
+                    <div className="rounded-2xl bg-[var(--chemvibe-muted-soft)]/80 p-4">
+                      <dt className="text-xs font-semibold text-[var(--chemvibe-muted-soft)]">Ziel-SMILES</dt>
+                      <dd className="mt-1 break-all font-mono text-sm text-[var(--chemvibe-ink-secondary)]">
                         {challenge.target_smiles || "—"}
                       </dd>
                     </div>
-                    <div className="rounded-2xl bg-stone-100/80 p-4">
-                      <dt className="text-xs font-semibold text-stone-500">
+                    <div className="rounded-2xl bg-[var(--chemvibe-muted-soft)]/80 p-4">
+                      <dt className="text-xs font-semibold text-[var(--chemvibe-muted-soft)]">
                         Ziel-Bindungen
                       </dt>
-                      <dd className="mt-1 text-sm font-semibold text-stone-800">
+                      <dd className="mt-1 text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                         {challenge.target_bonds ?? "—"}
                       </dd>
                     </div>
@@ -419,7 +423,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                     ["Vorgeplatzte Atome", challenge.preplaced_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
                   ].map(([label, atoms, describeAtom]) => (
                     <div key={label} className="mt-5">
-                      <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-stone-500">
+                      <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--chemvibe-muted)]">
                         {label}
                       </h4>
                       {atoms?.length ? (
@@ -427,14 +431,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
                           {atoms.map((atom, index) => (
                             <li
                               key={`${label}-${index}`}
-                              className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-700 ring-1 ring-inset ring-stone-200"
+                              className="rounded-full bg-[var(--chemvibe-card)] px-3 py-1.5 text-xs font-medium text-[var(--chemvibe-ink-secondary)] ring-1 ring-inset ring-[var(--chemvibe-border)]"
                             >
                               {describeAtom(atom)}
                             </li>
                           ))}
                         </ul>
                       ) : (
-                        <p className="mt-2 text-sm text-stone-400">Keine Angaben</p>
+                        <p className="mt-2 text-sm text-[var(--chemvibe-muted-soft)]">Keine Angaben</p>
                       )}
                     </div>
                   ))}
@@ -443,11 +447,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           </div>
 
-          <footer className="flex flex-col-reverse gap-2 border-t border-stone-200 bg-white px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
+          <footer className="flex flex-col-reverse gap-2 border-t border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
             <button
               type="button"
               onClick={() => setSelectedLesson(null)}
-              className="rounded-xl border border-stone-200 px-5 py-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-50"
+              className="rounded-xl border border-[var(--chemvibe-border)] px-5 py-2.5 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)]"
             >
               Zurück zur Übersicht
             </button>
@@ -455,7 +459,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               type="button"
               onClick={() => handlePublish(selectedLesson.id)}
               disabled={publishing === selectedLesson.id}
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60"
+              className="rounded-xl bg-[var(--chemvibe-emerald)] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[var(--chemvibe-emerald)]/90 disabled:opacity-60"
             >
               {publishing === selectedLesson.id ? "Wird veröffentlicht…" : "Lektion veröffentlichen"}
             </button>
@@ -466,8 +470,8 @@ export default function AdminDashboard({ onClose, onPublish }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f7f5f0] text-stone-900">
-      <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-[#fffdf9]/95 backdrop-blur">
+    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+      <header className="sticky top-0 z-40 border-b border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-3.5 sm:px-8">
           <div className="flex items-center gap-3">
             <button
@@ -475,29 +479,29 @@ export default function AdminDashboard({ onClose, onPublish }) {
               onClick={onClose}
               title="Zurück zur App"
               aria-label="Zurück zur App"
-              className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 bg-white text-lg text-stone-600 transition hover:bg-stone-100"
+              className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-lg text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-card-hover)]"
             >
               ←
             </button>
-            <div className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-rose-400 via-amber-400 to-emerald-400 text-lg font-black text-white shadow-sm">
+            <div className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-amber)] to-[var(--chemvibe-emerald)] text-lg font-black text-white shadow-sm">
               C
             </div>
             <div>
-              <p className="text-sm font-extrabold tracking-tight text-stone-900">
+              <p className="text-sm font-extrabold tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
                 ChemVibe
               </p>
-              <p className="text-xs font-medium text-stone-500">Content studio</p>
+              <p className="text-xs font-medium text-[var(--chemvibe-muted)]">Content studio</p>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
-            <span className="hidden items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200 sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span className="hidden items-center gap-2 rounded-full bg-[var(--chemvibe-emerald-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--chemvibe-emerald)] ring-1 ring-inset ring-[var(--chemvibe-border)] sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--chemvibe-emerald)]" />
               Admin-Modus
             </span>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-3 py-2 text-sm font-semibold text-stone-600 transition hover:bg-stone-100 hover:text-stone-900 sm:px-4"
+              className="rounded-xl px-3 py-2 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] hover:text-[var(--chemvibe-ink)] sm:px-4"
             >
               Admin verlassen
             </button>
@@ -506,20 +510,20 @@ export default function AdminDashboard({ onClose, onPublish }) {
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 pb-16 pt-8 sm:px-8 sm:pt-12">
-        <section className="relative overflow-hidden rounded-[2rem] bg-[#252a46] px-6 py-8 text-white shadow-[0_24px_70px_-38px_rgba(37,42,70,0.65)] sm:px-10 sm:py-10">
-          <div className="pointer-events-none absolute -right-10 -top-24 h-72 w-72 rounded-full bg-rose-400/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-36 right-1/3 h-64 w-64 rounded-full bg-amber-300/15 blur-3xl" />
+        <section className="relative overflow-hidden rounded-[2rem] bg-[var(--chemvibe-indigo)] px-6 py-8 text-white shadow-[0_24px_70px_-38px_rgba(37,42,70,0.65)] sm:px-10 sm:py-10">
+          <div className="pointer-events-none absolute -right-10 -top-24 h-72 w-72 rounded-full bg-[var(--chemvibe-rose)]/20 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-36 right-1/3 h-64 w-64 rounded-full bg-[var(--chemvibe-amber)]/15 blur-3xl" />
           <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
-              <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-amber-200">
-                <span className="h-px w-6 bg-amber-200/70" />
+              <p className="mb-3 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[var(--chemvibe-amber)]">
+                <span className="h-px w-6 bg-[var(--chemvibe-amber)]/70" />
                 ChemVibe · Redaktion
               </p>
               <h1 className="text-3xl font-black tracking-tight sm:text-5xl">
                 Gute Lektionen
-                <span className="block text-rose-200">beginnen hier.</span>
+                <span className="block text-[var(--chemvibe-rose)]/20">beginnen hier.</span>
               </h1>
-              <p className="mt-4 max-w-xl text-sm leading-6 text-indigo-100/80 sm:text-base">
+              <p className="mt-4 max-w-xl text-sm leading-6 text-[var(--chemvibe-muted-soft)] sm:text-base">
                 Prüfe neue Chemie-Inhalte, wirf einen Blick auf die Challenges und
                 bringe fertige Lektionen mit einem Klick in den Lernpfad.
               </p>
@@ -529,7 +533,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 type="button"
                 onClick={loadDrafts}
                 disabled={loading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-bold text-white transition hover:bg-white/15 disabled:cursor-wait disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] px-4 py-3 text-sm font-bold text-[var(--chemvibe-ink)] transition hover:bg-[var(--chemvibe-glass-strong)] disabled:cursor-wait disabled:opacity-60"
               >
                 <span aria-hidden="true" className={loading ? "animate-spin" : ""}>
                   ↻
@@ -542,25 +546,25 @@ export default function AdminDashboard({ onClose, onPublish }) {
 
         <section
           aria-labelledby="generate-lesson-title"
-          className="mt-7 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-[0_8px_30px_-24px_rgba(70,50,35,0.3)] sm:p-7"
+          className="mt-7 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] p-5 shadow-sm sm:p-7"
         >
           <div className="mb-5">
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-700">
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--chemvibe-emerald)]">
               KI-Lektionsgenerator
             </p>
             <h2
               id="generate-lesson-title"
-              className="mt-1 text-xl font-black tracking-tight text-stone-900"
+              className="mt-1 text-xl font-black tracking-tight text-[var(--chemvibe-ink)]"
             >
               Neue Lektion erstellen
             </h2>
-            <p className="mt-1 text-sm text-stone-500">
+            <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
               Das Thema wird recherchiert und als Entwurf zur Prüfung gespeichert.
             </p>
           </div>
           <form onSubmit={handleGenerate} className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_180px_190px_auto] lg:items-end">
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+              <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Chemie-Thema
               </span>
               <input
@@ -569,17 +573,17 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 onChange={(event) => setGenerationTopic(event.target.value)}
                 placeholder="z. B. Nukleophile Substitution"
                 required
-                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm text-[var(--chemvibe-ink)] outline-none transition placeholder:text-[var(--chemvibe-muted)] focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+              <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Schwierigkeitsgrad
               </span>
               <select
                 value={generationDifficulty}
                 onChange={(event) => setGenerationDifficulty(event.target.value)}
-                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
               >
                 <option value="easy">Einfach</option>
                 <option value="medium">Mittel</option>
@@ -587,17 +591,17 @@ export default function AdminDashboard({ onClose, onPublish }) {
               </select>
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+              <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Lektionsformat
               </span>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setGenerationFormat("single")}
-                className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                className={`flex-1 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
                   generationFormat === "single"
-                    ? "bg-indigo-600 text-white border-indigo-600"
-                    : "bg-white/70 text-gray-700 border-white/40 hover:bg-white/80"
+                    ? "bg-[var(--chemvibe-indigo)] text-white border-[var(--chemvibe-indigo)]"
+                    : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                 }`}
                 >
                 Einzelaktivität
@@ -605,10 +609,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <button
                   type="button"
                   onClick={() => setGenerationFormat("combined")}
-                className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                className={`flex-1 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
                   generationFormat === "combined"
-                    ? "bg-indigo-600 text-white border-indigo-600"
-                    : "bg-white/70 text-gray-700 border-white/40 hover:bg-white/80"
+                    ? "bg-[var(--chemvibe-indigo)] text-white border-[var(--chemvibe-indigo)]"
+                    : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                 }`}
                 >
                 Kombiniert
@@ -617,14 +621,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </label>
             {generationFormat === "combined" ? (
               <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Aktivitätstypen
                 </span>
                 <div className="grid gap-2 grid-cols-3">
                 {["molecule_builder", "tutorial", "quiz"].map((type) => (
                   <label
                     key={type}
-                    className="flex items-center gap-2 rounded-xl border p-2 text-sm cursor-pointer transition hover:bg-amber-50"
+                    className="flex items-center gap-2 rounded-[var(--chemvibe-radius)] border p-2 text-sm cursor-pointer transition hover:bg-[var(--chemvibe-amber-soft)]"
                   >
                     <input
                       type="checkbox"
@@ -638,7 +642,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                           );
                         }
                       }}
-                      className="rounded text-stone-700 focus:ring-indigo-300"
+                      className="rounded text-[var(--chemvibe-ink-secondary)] focus:ring-[var(--chemvibe-indigo-soft)]"
                     />
                     <span>{getActivityLabel(type)}</span>
                   </label>
@@ -647,13 +651,13 @@ export default function AdminDashboard({ onClose, onPublish }) {
               </label>
             ) : (
               <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+                <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Lektionstyp
                 </span>
                 <select
                 value={generationType}
                 onChange={(event) => setGenerationType(event.target.value)}
-                className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
                 >
                 <option value="molecule_builder">Molekül-Baukasten</option>
                 <option value="tutorial">Geführtes Tutorial</option>
@@ -662,17 +666,17 @@ export default function AdminDashboard({ onClose, onPublish }) {
               </label>
             )}
             <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-stone-700">
+              <span className="mb-1.5 block text-sm font-semibold text-[var(--chemvibe-ink-secondary)]">
                 Generierungsmethode
               </span>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setGenerationMethod("spider")}
-                  className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                  className={`flex-1 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
                     generationMethod === "spider"
-                      ? "bg-indigo-600 text-white border-indigo-600"
-                      : "bg-white/70 text-stone-700 border-white/40 hover:bg-white/80"
+                      ? "bg-[var(--chemvibe-indigo)] text-white border-[var(--chemvibe-indigo)]"
+                      : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                   }`}
                 >
                   Spider (Scrapy)
@@ -680,10 +684,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <button
                   type="button"
                   onClick={() => setGenerationMethod("agent")}
-                  className={`flex-1 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                  className={`flex-1 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
                     generationMethod === "agent"
-                      ? "bg-indigo-600 text-white border-indigo-600"
-                      : "bg-white/70 text-stone-700 border-white/40 hover:bg-white/80"
+                      ? "bg-[var(--chemvibe-indigo)] text-white border-[var(--chemvibe-indigo)]"
+                      : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                   }`}
                 >
                   Agent (Zyte)
@@ -693,9 +697,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
             <button
               type="submit"
               disabled={generating}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-sm shadow-emerald-900/10 transition hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-emerald)] px-5 text-sm font-bold text-white shadow-sm shadow-[var(--chemvibe-shadow)] transition hover:bg-[var(--chemvibe-emerald)]/90 disabled:cursor-wait disabled:opacity-60"
             >
-              {generating ? "Wird erstellt…" : "Lektion generieren"}
+              {generating ? "Wird erstellt… (bis zu 1–2 Min.)" : "Lektion generieren"}
             </button>
           </form>
         </section>
@@ -703,7 +707,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
         {error && (
           <div
             role="alert"
-            className="mt-6 flex items-start justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-900"
+            className="mt-6 flex items-start justify-between gap-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] px-4 py-3.5 text-sm text-[var(--chemvibe-rose)]"
           >
             <div className="flex gap-3">
               <span aria-hidden="true" className="font-bold">!</span>
@@ -713,7 +717,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               type="button"
               onClick={() => setError(null)}
               aria-label="Fehlermeldung schließen"
-              className="text-rose-600 hover:text-rose-900"
+              className="text-[var(--chemvibe-rose)] hover:text-[var(--chemvibe-ink)]"
             >
               ×
             </button>
@@ -722,7 +726,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
         {generationSuccess && (
           <p
             role="status"
-            className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm font-medium text-emerald-900"
+            className="mt-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-emerald-soft)] bg-[var(--chemvibe-emerald-soft)] px-4 py-3.5 text-sm font-medium text-[var(--chemvibe-emerald)]"
           >
             {generationSuccess}
           </p>
@@ -735,39 +739,39 @@ export default function AdminDashboard({ onClose, onPublish }) {
               value: loading ? "…" : drafts.length,
               detail: "Entwürfe warten auf Review",
               icon: "✳",
-              color: "bg-amber-100 text-amber-800",
+              color: "text-[var(--chemvibe-amber)]",
             },
             {
               label: "Themenbereiche",
               value: loading ? "…" : categories.length,
               detail: "Verschiedene Kategorien",
               icon: "◈",
-              color: "bg-indigo-100 text-indigo-800",
+              color: "text-[var(--chemvibe-indigo)]",
             },
             {
               label: "Zuletzt eingegangen",
               value: loading ? "…" : formatDate(newestDraft?.createdAt),
               detail: newestDraft?.title || "Noch keine Entwürfe",
               icon: "↗",
-              color: "bg-emerald-100 text-emerald-800",
+              color: "text-[var(--chemvibe-emerald)]",
             },
           ].map((stat) => (
             <article
               key={stat.label}
-              className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-[0_8px_30px_-24px_rgba(70,50,35,0.3)] sm:p-6"
+              className="chemvibe-slide p-5 sm:p-6 shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-stone-500">{stat.label}</p>
-                  <p className="mt-2 text-3xl font-black tracking-tight text-stone-900">
+                  <p className="text-sm font-medium text-[var(--chemvibe-muted)]">{stat.label}</p>
+                  <p className="mt-2 text-3xl font-black tracking-tight text-[var(--chemvibe-ink)]">
                     {stat.value}
                   </p>
                 </div>
-                <span className={`grid h-11 w-11 place-items-center rounded-2xl text-lg ${stat.color}`}>
+                <span className={`grid h-11 w-11 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-muted-soft)] text-lg ${stat.color}`}>
                   {stat.icon}
                 </span>
               </div>
-              <p className="mt-3 truncate text-xs text-stone-500">{stat.detail}</p>
+              <p className="mt-3 truncate text-xs text-[var(--chemvibe-muted)]">{stat.detail}</p>
             </article>
           ))}
         </section>
@@ -776,14 +780,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
           <div className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-black tracking-tight text-stone-900">
+                <h2 className="text-2xl font-black tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
                   Entwürfe
                 </h2>
-                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold tabular-nums text-stone-600 ring-1 ring-inset ring-stone-200">
+                <span className="rounded-full bg-[var(--chemvibe-card)] px-2.5 py-1 text-xs font-bold tabular-nums text-[var(--chemvibe-muted)] ring-1 ring-inset ring-[var(--chemvibe-border)]">
                   {loading ? "…" : visibleDrafts.length}
                 </span>
               </div>
-              <p className="mt-1.5 text-sm text-stone-500">
+              <p className="mt-1.5 text-sm text-[var(--chemvibe-muted)]">
                 Öffne eine Vorschau oder veröffentliche geprüfte Inhalte.
               </p>
             </div>
@@ -791,7 +795,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
             <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_170px_160px] lg:w-[660px]">
               <label className="relative block">
                 <span className="sr-only">Entwürfe durchsuchen</span>
-                <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">
+                <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--chemvibe-muted)]">
                   ⌕
                 </span>
                 <input
@@ -799,7 +803,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Titel, Thema oder Text…"
-                  className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-10 pr-3 text-sm text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                  className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] pl-10 pr-3 text-sm text-[var(--chemvibe-ink)] outline-none transition placeholder:text-[var(--chemvibe-muted)] focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
                 />
               </label>
               <label>
@@ -807,7 +811,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <select
                   value={categoryFilter}
                   onChange={(event) => setCategoryFilter(event.target.value)}
-                  className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                  className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
                 >
                   <option value="all">Alle Kategorien</option>
                   {categories.map((category) => (
@@ -820,7 +824,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 <select
                   value={sortOrder}
                   onChange={(event) => setSortOrder(event.target.value)}
-                  className="h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm font-medium text-stone-700 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                  className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
                 >
                   <option value="newest">Neueste zuerst</option>
                   <option value="oldest">Älteste zuerst</option>
@@ -835,36 +839,36 @@ export default function AdminDashboard({ onClose, onPublish }) {
               {[1, 2, 3].map((item) => (
                 <div
                   key={item}
-                  className="h-[340px] animate-pulse rounded-3xl border border-stone-200 bg-white p-6"
+                  className="h-[340px] animate-pulse rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] p-6"
                 >
-                  <div className="h-5 w-28 rounded-full bg-stone-200" />
-                  <div className="mt-7 h-6 w-3/4 rounded bg-stone-200" />
-                  <div className="mt-3 h-4 w-full rounded bg-stone-100" />
-                  <div className="mt-2 h-4 w-5/6 rounded bg-stone-100" />
-                  <div className="mt-8 h-20 rounded-2xl bg-indigo-50" />
-                  <div className="mt-8 h-10 rounded-xl bg-stone-100" />
+                  <div className="h-5 w-28 rounded-full bg-[var(--chemvibe-muted-soft)]" />
+                  <div className="mt-7 h-6 w-3/4 rounded bg-[var(--chemvibe-muted-soft)]" />
+                  <div className="mt-3 h-4 w-full rounded bg-[var(--chemvibe-muted-soft)]" />
+                  <div className="mt-2 h-4 w-5/6 rounded bg-[var(--chemvibe-muted-soft)]" />
+                  <div className="mt-8 h-20 rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-indigo-soft)]" />
+                  <div className="mt-8 h-10 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-muted-soft)]" />
                 </div>
               ))}
             </div>
           ) : drafts.length === 0 ? (
-            <div className="rounded-[2rem] border border-dashed border-stone-300 bg-white/70 px-6 py-16 text-center">
-              <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-emerald-50 text-3xl text-emerald-700">
+            <div className="rounded-[var(--chemvibe-radius-lg)] border border-dashed border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-6 py-16 text-center">
+              <span className="mx-auto grid h-16 w-16 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-3xl text-[var(--chemvibe-emerald)]">
                 ✓
               </span>
-              <h3 className="mt-5 text-xl font-bold text-stone-900">Alles aufgeräumt</h3>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-500">
+              <h3 className="mt-5 text-xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Alles aufgeräumt</h3>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--chemvibe-muted)]">
                 Es warten gerade keine Entwürfe auf Review. Neue generierte Inhalte
                 erscheinen hier automatisch.
               </p>
-              <p className="mt-5 inline-block rounded-lg bg-stone-100 px-3 py-2 font-mono text-xs text-stone-600">
+              <p className="mt-5 inline-block rounded-lg bg-[var(--chemvibe-muted-soft)] px-3 py-2 font-mono text-xs text-[var(--chemvibe-muted)]">
                 POST /generate-agent-lesson
               </p>
             </div>
           ) : visibleDrafts.length === 0 ? (
-            <div className="rounded-3xl border border-stone-200 bg-white px-6 py-14 text-center">
+            <div className="rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-6 py-14 text-center">
               <span className="text-3xl" aria-hidden="true">⌕</span>
-              <h3 className="mt-3 text-lg font-bold text-stone-900">Nichts gefunden</h3>
-              <p className="mt-1 text-sm text-stone-500">
+              <h3 className="mt-3 text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Nichts gefunden</h3>
+              <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
                 Passe deine Suche oder den ausgewählten Themenbereich an.
               </p>
               <button
@@ -873,7 +877,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   setSearch("");
                   setCategoryFilter("all");
                 }}
-                className="mt-4 text-sm font-bold text-indigo-700 hover:text-indigo-900"
+                className="mt-4 text-sm font-bold text-[var(--chemvibe-indigo)] hover:text-[var(--chemvibe-ink)]"
               >
                 Filter zurücksetzen
               </button>

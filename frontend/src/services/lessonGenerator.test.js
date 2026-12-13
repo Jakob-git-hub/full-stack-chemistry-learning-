@@ -86,6 +86,71 @@ describe("generateLesson", () => {
     );
   });
 
+  it("polls the job endpoint until the lesson is ready", async () => {
+    vi.useFakeTimers();
+    try {
+      const lesson = { id: "lesson-job", title: "SN2 Async", lesson_type: "molecule_builder" };
+      const fetchMock = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ job_id: "job-123", status: "pending" }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ job_id: "job-123", status: "pending" }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ job_id: "job-123", status: "done", lesson }),
+        });
+
+      const promise = generateLesson({ topic: "SN2", difficulty: "medium" });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2500);
+      await vi.advanceTimersByTimeAsync(2500);
+
+      await expect(promise).resolves.toEqual(lesson);
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining("/generate-jobs/job-123"),
+        expect.objectContaining({
+          headers: expect.objectContaining({ "X-Appwrite-JWT": "signed-session-jwt" }),
+        })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("surfaces the backend error when the generation job fails", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ job_id: "job-err", status: "pending" }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            job_id: "job-err",
+            status: "failed",
+            status_code: 502,
+            error: "LangChain LLM-Fehler",
+          }),
+        });
+
+      const promise = generateLesson({ topic: "SN2", difficulty: "medium" });
+      const assertion = expect(promise).rejects.toThrow("LangChain LLM-Fehler");
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(2500);
+      await assertion;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports when the backend ignores a non-default lesson type", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,

@@ -11,9 +11,9 @@ export default function XPBar({ level, xp }) {
         <span>Level {level}</span>
         <span>{xpForNextLevel} XP bis Level {level + 1}</span>
       </div>
-      <div className="w-full bg-white/20 rounded-full h-2.5 overflow-hidden border border-white/30">
+      <div className="w-full bg-[var(--chemvibe-bg-secondary)] rounded-full h-2.5 overflow-hidden border border-[var(--chemvibe-border)]">
         <div
-          className="h-full bg-gradient-to-r from-rose-400 via-amber-400 to-indigo-400 transition-all duration-1000"
+          className="h-full bg-gradient-to-r from-[var(--chemvibe-rose)] via-[var(--chemvibe-amber)] to-[var(--chemvibe-indigo)] transition-all duration-1000"
           style={{ width: `${levelPct}%` }}
         />
       </div>

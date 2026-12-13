@@ -52,14 +52,14 @@ function buildHints(challenge) {
 // ---------------------------------------------------------------------------
 function DidYouKnow({ fact }) {
   return (
-    <div className="p-5 rounded-2xl border border-amber-200 bg-amber-50/50 backdrop-blur-sm shadow-sm">
+    <div className="p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
       <div className="flex items-start gap-3 mb-2">
         <span className="text-2xl">💡</span>
         <div>
-          <p className="font-bold text-amber-800 text-sm uppercase tracking-wider">
+          <p className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider">
             Wusstest du schon?
           </p>
-          <p className="text-amber-700 text-sm leading-relaxed">{fact}</p>
+          <p className="text-[var(--chemvibe-amber)] text-sm leading-relaxed">{fact}</p>
         </div>
       </div>
     </div>
@@ -94,7 +94,7 @@ function AnimatedXPCounter({ xp }) {
     return () => cancelAnimationFrame(frame);
   }, [xp]);
   return (
-    <span className="flex items-center gap-1.5 text-indigo-600 font-bold text-sm">
+    <span className="flex items-center gap-1.5 text-[var(--chemvibe-indigo)] font-bold text-sm">
       ⚡ {displayed} XP
     </span>
   );
@@ -107,26 +107,26 @@ function ProgressBar({ lessonPct, theoryPct, challengePct, currentSection, total
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
+        <span className="text-xs font-semibold text-[var(--chemvibe-ink-secondary)] uppercase tracking-wider">
           Lektion Fortschritt
         </span>
-        <span className="text-xs font-bold text-indigo-600">{Math.round(lessonPct)}%</span>
+        <span className="text-xs font-bold text-[var(--chemvibe-indigo)]">{Math.round(lessonPct)}%</span>
       </div>
-      <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden border border-gray-200">
+      <div className="w-full bg-[var(--chemvibe-muted-soft)] rounded-full h-3 overflow-hidden border border-[var(--chemvibe-border)]">
         <div
-          className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-700"
+          className="h-full bg-gradient-to-r from-[var(--chemvibe-indigo)] to-[var(--chemvibe-emerald)] transition-all duration-700"
           style={{ width: `${Math.round(lessonPct)}%` }}
         ></div>
       </div>
-      <div className="flex justify-between text-xs text-gray-500 mt-1">
+      <div className="flex justify-between text-xs text-[var(--chemvibe-muted)] mt-1">
         <span>Theorie {theoryPct}%</span>
         <span>Aktivität {challengePct}%</span>
       </div>
-      <div className="flex items-center gap-2 text-xs text-gray-400">
+      <div className="flex items-center gap-2 text-xs text-[var(--chemvibe-muted)]">
         <span className="font-semibold">{currentSection}</span>
         <span>/</span>
-        <span className="font-medium text-gray-600">{totalSections}</span>
-        <span className="ml-auto text-gray-500">Abschnitt</span>
+        <span className="font-medium text-[var(--chemvibe-ink-secondary)]">{totalSections}</span>
+        <span className="ml-auto text-[var(--chemvibe-muted)]">Abschnitt</span>
       </div>
     </div>
   );
@@ -142,13 +142,13 @@ function HeartsDisplay({ hearts, shaking }) {
         <span
           key={i}
           className={`text-2xl transition-transform duration-200 ${
-            i <= hearts ? "text-rose-500" : "text-gray-200"
+            i <= hearts ? "text-[var(--chemvibe-rose)]" : "text-[var(--chemvibe-muted-soft)]"
           }`}
         >
           ❤️
         </span>
       ))}
-      <span className="ml-1 text-xs font-semibold text-gray-500">{hearts} / 3</span>
+      <span className="ml-1 text-xs font-semibold text-[var(--chemvibe-muted)]">{hearts} / 3</span>
     </div>
   );
 }
@@ -258,41 +258,41 @@ export default function LessonInProgress({
   }, [hints.length]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-amber-50 via-rose-50 to-indigo-50 text-gray-800">
+    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
       {/* Kopfzeile (Glasmorphism) mit XP, Herzen, Pause, Hinweis */}
-      <header className="bg-white/60 backdrop-blur-md border-b border-white/40 sticky top-0 z-40">
+      <header className="bg-[var(--chemvibe-glass)] backdrop-blur-md border-b border-[var(--chemvibe-border)] sticky top-0 z-40">
         <div className="max-w-6xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <button
                 onClick={onBack}
-                className="w-10 h-10 rounded-xl bg-white/70 hover:bg-white/80 flex items-center justify-center text-gray-600 border border-white/40"
+                className="w-10 h-10 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)]"
                 title="Zurück zum Lernpfad"
               >
                 ←
               </button>
               <div className="hidden sm:flex flex-col">
-                <h1 className="font-bold text-sm text-gray-800">ChemVibe</h1>
-                <p className="text-xs text-gray-500">{lesson?.title}</p>
+                <h1 className="font-bold text-sm text-[var(--chemvibe-ink)] chemvibe-serif">ChemVibe</h1>
+                <p className="text-xs text-[var(--chemvibe-muted)]">{lesson?.title}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
               <AnimatedXPCounter xp={xpEarnedThisLesson} />
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/40 border border-white/40">
-                <span className="text-yellow-600 font-bold text-sm">🔥 {streak}</span>
-                <span className="text-xs text-gray-500">Streak</span>
+              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-amber)] font-bold text-sm">🔥 {streak}</span>
+                <span className="text-xs text-[var(--chemvibe-muted)]">Streak</span>
               </div>
-              <div className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/40 border border-white/40">
-                <span className="text-indigo-600 font-bold text-sm">⚡ {xp}</span>
-                <span className="text-xs text-gray-500">XP · Level {level}</span>
+              <div className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
+                <span className="text-[var(--chemvibe-indigo)] font-bold text-sm">⚡ {xp}</span>
+                <span className="text-xs text-[var(--chemvibe-muted)]">XP · Level {level}</span>
               </div>
               <HeartsDisplay hearts={hearts} shaking={heartsShaking} />
               <button
                 onClick={togglePause}
-                className={`px-4 py-2 rounded-xl text-sm font-semibold transition-all border ${
+                className={`px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
                   isPaused
-                    ? "bg-emerald-100 text-emerald-700 border-emerald-200"
-                    : "bg-white/70 text-gray-700 border-white/40 hover:bg-white/80"
+                    ? "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)] border-[var(--chemvibe-emerald-soft)]"
+                    : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                 }`}
               >
                 {isPaused ? "▶ Fortsetzen" : "⏸ Pause"}
@@ -300,7 +300,7 @@ export default function LessonInProgress({
               {hints.length > 0 && (
                 <button
                   onClick={toggleHints}
-                  className="px-3 py-2 rounded-xl text-sm font-semibold bg-white/70 text-gray-700 border border-white/40 hover:bg-white/80"
+                  className="px-3 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                   title="Hinweis"
                 >
                   💡 Hinweis
@@ -313,13 +313,15 @@ export default function LessonInProgress({
 
       {isPaused && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center">
-          <div className="bg-white rounded-3xl shadow-2xl p-8 text-center max-w-md mx-auto">
+          <div className="chemvibe-slide shadow-2xl p-8 text-center max-w-md mx-auto">
             <div className="text-4xl mb-4">⏸</div>
-            <h2 className="text-xl font-bold text-gray-800 mb-2">Lektion pausiert</h2>
-            <p className="text-gray-500 mb-6">Nimm dir eine kurze Pause. Dein Fortschritt wird gespeichert.</p>
+            <h2 className="text-xl font-bold text-[var(--chemvibe-ink)] mb-2 chemvibe-serif">Lektion pausiert</h2>
+            <p className="text-[var(--chemvibe-muted)] mb-6">
+              Nimm dir eine kurze Pause. Dein Fortschritt wird gespeichert.
+            </p>
             <button
               onClick={togglePause}
-              className="px-6 py-3 rounded-xl font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
+              className="px-6 py-3 rounded-[var(--chemvibe-radius)] font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 btn-press"
             >
               Weiterlernen
             </button>
@@ -343,44 +345,44 @@ export default function LessonInProgress({
 
             {/* Lektions-Navigation (Vorherige / Nächster Abschnitt) */}
             <div className="flex items-center justify-between mb-6">
-              <div className="text-sm text-gray-500">
+              <div className="text-sm text-[var(--chemvibe-muted)]">
                 Abschnitt {currentSectionIndex + 1} von {sections.length}
               </div>
               <div className="flex gap-2">
                 <button
                   onClick={goToPrevSection}
                   disabled={currentSectionIndex === 0}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-white/70 text-gray-700 border border-white/40 hover:bg-white/80"
+                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] btn-press"
                 >
                   ◀ Vorherige
                 </button>
                 <button
                   onClick={goToNextSection}
                   disabled={currentSectionIndex === sections.length - 1}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-white/70 text-gray-700 border border-white/40 hover:bg-white/80"
+                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] btn-press"
                 >
                   Nächste ▶
                 </button>
               </div>
             </div>
 
-            <div className="bg-white/70 backdrop-blur rounded-3xl shadow-xl border border-white/40 overflow-hidden">
+            <div className="chemvibe-slide shadow-xl overflow-hidden">
               {/* Theorie-Panel */}
               {currentSection?.type === "theory" && currentSection?.content && (
                 <div
                   onScroll={handleTheoryScroll}
-                  className="p-8 border-b border-white/30 bg-white/40"
+                  className="p-8 border-b border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)]"
                 >
                   <div className="flex items-center gap-3 mb-4">
-                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-600 border border-indigo-200">
+                    <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] border border-[var(--chemvibe-border)]">
                       {lesson?.category}
                     </span>
-                    <span className="text-xs text-gray-400">• Theorie</span>
+                    <span className="text-xs text-[var(--chemvibe-muted)]">• Theorie</span>
                   </div>
-                  <h2 className="text-2xl font-bold text-gray-800 mb-3">
+                  <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-3 chemvibe-serif">
                     {currentSection?.title || lesson?.title}
                   </h2>
-                  <div className="prose prose-sm text-gray-600 leading-relaxed max-w-none">
+                  <div className="prose prose-sm text-[var(--chemvibe-ink-secondary)] leading-relaxed max-w-none">
                     {renderTheoryContent(currentSection?.content || "")}
                   </div>
                 </div>
@@ -391,14 +393,14 @@ export default function LessonInProgress({
                 {currentSection?.type === "challenge" && currentSection?.challenge && (
                   <>
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-gray-800">
+                      <h3 className="text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">
                         {currentSection.challenge.type === "tutorial"
                           ? "Geführtes Tutorial"
                           : currentSection.challenge.type === "quiz"
                           ? "Wissens-Quiz"
                           : "Molekül-Baukasten"}
                       </h3>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] border border-[var(--chemvibe-border)]">
                         Aktivität
                       </span>
                     </div>
@@ -415,19 +417,19 @@ export default function LessonInProgress({
 
             {/* Hinweis-System */}
             {hintsVisible && hints.length > 0 && (
-              <div className="mt-6 p-5 rounded-2xl border border-amber-200 bg-amber-50/50 backdrop-blur-sm shadow-sm">
+              <div className="mt-6 p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
                 <div className="flex items-center gap-3 mb-3">
                   <span className="text-2xl">💡</span>
-                  <h4 className="font-bold text-amber-800 text-sm uppercase tracking-wider">
+                  <h4 className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider chemvibe-serif">
                     Hinweis
                   </h4>
                 </div>
-                <p className="text-amber-700 text-sm leading-relaxed mb-4">
+                <p className="text-[var(--chemvibe-amber)] text-sm leading-relaxed mb-4">
                   {hints[hintIndex % hints.length]}
                 </p>
                 <button
                   onClick={revealNextHint}
-                  className="px-4 py-2 rounded-xl text-sm font-semibold text-amber-700 bg-amber-100 hover:bg-amber-200 transition"
+                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold text-[var(--chemvibe-amber)] bg-[var(--chemvibe-amber-soft)] hover:bg-[var(--chemvibe-border)] transition btn-press"
                 >
                   {hints.length > 1 ? "Nächster Tipp" : "Schließen"}
                 </button>
@@ -453,7 +455,7 @@ function renderTheoryContent(theory) {
       return <DidYouKnow key={i} fact={fact} />;
     }
     return (
-      <p key={i} className="mb-4 text-gray-600 leading-relaxed text-sm">
+      <p key={i} className="mb-4 text-[var(--chemvibe-muted)] leading-relaxed text-sm">
         {trimmed}
       </p>
     );
