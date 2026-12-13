@@ -58,12 +58,11 @@ All commands run from the repository root unless noted.
 
 Runs on push to `main` and pull requests targeting `main`:
 
-- **frontend job:** `npm ci` → ESLint → Vitest → Vite build → upload `frontend-dist` artifact (`actions/upload-artifact`)
+- **frontend job:** `npm ci` → ESLint → Vitest → Vite build
 - **backend job:** `pip install -r requirements.txt` → Ruff → Pytest
 - **spider job:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
-- **appwrite-deploy job:** installs the Appwrite CLI, downloads the `frontend-dist` artifact, and runs `appwrite deploy --path ./frontend/dist` to Appwrite Hosting, push to `main` only, gated on `frontend`, `backend`, and `spider`
 
-Add these repository secrets (Settings → Secrets and variables → Actions): `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`. Set up Appwrite Hosting for the project.
+Frontend deployment is handled by the Appwrite GitHub integration (Appwrite Hosting builds and deploys on push to `main`); CI has no deploy job.
 
 Always run lint and tests locally before pushing; do not rely on CI to catch failures.
 
