@@ -209,6 +209,21 @@
 }
 
 /* -------------------------------------------------------------------------
+   Glass utilities – used by UserMenu trigger and dropdown
+   ------------------------------------------------------------------------- */
+.glass {
+  background: var(--chemvibe-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-strong {
+  background: var(--chemvibe-glass-strong);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* -------------------------------------------------------------------------
    Floating glassware orbs – lab flasks & beakers instead of plain circles
    ------------------------------------------------------------------------- */
 .chemvibe-orb {
@@ -320,11 +335,11 @@
 }
 
 @keyframes orb-pulse {
-  "0%, 100%" {
+  0%, 100% {
     opacity: 0.5;
     transform: scale(1);
   }
-  "50%" {
+  50% {
     opacity: 0.3;
     transform: scale(1.12);
   }
@@ -375,9 +390,6 @@ h1, h2, h3, h4, .chemvibe-serif {
   font-size: clamp(1.5rem, 1.25rem + 1.5vw, 2.5rem);
   line-height: 1.2;
 }
-.csSEOF
-echo "index.css written"
-
 /* -------------------------------------------------------------------------
    Preloader – Labor-Tagebuch Eintritts-Sequenz
    ------------------------------------------------------------------------- */
