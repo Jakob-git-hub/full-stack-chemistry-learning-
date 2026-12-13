@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   # -------------------------------------------------------------------------
-  # Frontend: install, lint, test, build + upload build artifact
+  # Frontend: install, lint, test, build
   # -------------------------------------------------------------------------
   frontend:
     runs-on: ubuntu-latest
@@ -45,12 +45,6 @@ jobs:
           # Production backend (Heroku app "chem-learner"); override with repo variable VITE_BACKEND_API_URL if it ever moves
           VITE_BACKEND_API_URL: ${{ vars.VITE_BACKEND_API_URL || 'https://chem-learner-02d4ba9375c6.herokuapp.com' }}
 
-      - name: Upload frontend build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dist
-          path: ./frontend/dist
-
   # -------------------------------------------------------------------------
   # Spider: validate Scrapy project (no network calls)
   # -------------------------------------------------------------------------
@@ -75,38 +69,6 @@ jobs:
 
       - name: Validate spider (scrapy check)
         run: scrapy check
-
-  # -------------------------------------------------------------------------
-  # Frontend: deploy to Appwrite Hosting (push to main only)
-  # -------------------------------------------------------------------------
-  appwrite-deploy:
-    runs-on: ubuntu-latest
-    needs: [frontend, backend, spider]
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install Appwrite CLI
-        run: npm install -g appwrite
-
-      - name: Download frontend build artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: frontend-dist
-          path: ./frontend/dist
-
-      - name: Deploy frontend build to Appwrite Hosting
-        run: appwrite deploy --path ./frontend/dist
-        env:
-          APPWRITE_ENDPOINT: ${{ secrets.APPWRITE_ENDPOINT }}
-          APPWRITE_PROJECT_ID: ${{ secrets.APPWRITE_PROJECT_ID }}
-          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
 
   # -------------------------------------------------------------------------
   # Backend: install, lint, test
