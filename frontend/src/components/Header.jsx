@@ -54,17 +54,16 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
     // damit der Umschalter sofort den tatsächlichen Theme widerspiegelt und nicht
     // von der Render-/Effect-Reihenfolge zwischen App und Header abhaengt.
     let saved = "light";
-    if (typeof document !== "undefined" && document.documentElement) {
-      const dom = document.documentElement.dataset.theme;
-      if (dom) saved = dom;
-    }
-    if (typeof localStorage !== "undefined") {
-      try {
-        const ls = localStorage.getItem("chemvibe_theme");
-        if (ls) saved = ls;
-      } catch {
-        // localStorage nicht verfuegbar (z. B. privater Modus) -> Fallback bleibt
+    try {
+      if (typeof document !== "undefined" && document.documentElement) {
+        const dom = document.documentElement.dataset.theme;
+        if (dom) saved = dom;
       }
+      const ls = localStorage.getItem("chemvibe_theme");
+      if (ls) saved = ls;
+    } catch {
+      // document/localStorage nicht verfuegbar (z. B. privater Modus,
+      // opaker Ursprung) -> Fallback bleibt
     }
     return saved;
   });
