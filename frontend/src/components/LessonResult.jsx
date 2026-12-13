@@ -178,12 +178,20 @@ export default function LessonResult({
   // Static grade color classes. Tailwind cannot generate dynamic
   // text-[var(--chemvibe-${color})] arbitrary values at build time,
   // so we use explicit static classes that the compiler can scan.
-  const GRADE_CLASSES = {
+  // GRADE_BADGE_CLASSES includes background/border/shadow for the grade tile.
+  // GRADE_TEXT_CLASSES is text-only for the grade label (no background).
+  const GRADE_BADGE_CLASSES = {
     emerald: "bg-emerald-100 border-emerald-200 shadow-emerald-200/40 text-emerald-600",
     indigo: "bg-indigo-100 border-indigo-200 shadow-indigo-200/40 text-indigo-600",
     amber: "bg-amber-100 border-amber-200 shadow-amber-200/40 text-amber-600",
     rose: "bg-rose-100 border-rose-200 shadow-rose-200/40 text-rose-600",
-  };;
+  };
+  const GRADE_TEXT_CLASSES = {
+    emerald: "text-emerald-600",
+    indigo: "text-indigo-600",
+    amber: "text-amber-600",
+    rose: "text-rose-600",
+  };
   const grade = getGrade(score);
 
   // Confetti: beim Start, bei Lektionswechsel, bei Levelaufstieg und bei perfekter Punktzahl
@@ -285,7 +293,7 @@ export default function LessonResult({
           <div className="chemvibe-slide p-6 md:p-8">
             <div className="flex flex-col md:flex-row items-center justify-center gap-4 md:gap-6 text-center md:text-left">
               <div
-                className={`text-6xl font-black rounded-[var(--chemvibe-radius-lg)] p-4 md:p-6 ${GRADE_CLASSES[grade.color]}`}
+                className={`text-6xl font-black rounded-[var(--chemvibe-radius-lg)] p-4 md:p-6 ${GRADE_BADGE_CLASSES[grade.color]}`}
               >
                 {grade.letter}
               </div>
@@ -293,7 +301,7 @@ export default function LessonResult({
                 <p className="text-sm font-semibold text-[var(--chemvibe-muted)] uppercase tracking-wider">
                   {score}% Punktzahl
                 </p>
-                <p className={`text-2xl font-bold ${GRADE_CLASSES[grade.color]}`}>{grade.label}</p>
+                <p className={`text-2xl font-bold ${GRADE_TEXT_CLASSES[grade.color]}`}>{grade.label}</p>
               </div>
             </div>
           </div>
