@@ -121,4 +121,19 @@ describe("App", () => {
       await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
     ).toBeInTheDocument();
   });
+
+  it("applies a saved dark theme and shows the light-mode toggle", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    // Repliziere App's Modul-Level-Initialisierung: persisted Wert in
+    // localStorage und data-theme, bevor die Komponente gerendert wird.
+    localStorage.setItem("chemvibe_theme", "dark");
+    document.documentElement.dataset.theme = "dark";
+    render(<App />);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    // Der Umschalter muss den Dunkle-Modus widerspiegeln (bietet Hellmodus an),
+    // statt beim gespeicherten "dark"-Theme auf "Dunkel"/Lichtmodus zu stehen.
+    expect(
+      await screen.findByRole("button", { name: /Hellmodus aktivieren/ })
+    ).toBeInTheDocument();
+  });
 })

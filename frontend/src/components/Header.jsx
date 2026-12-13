@@ -51,10 +51,22 @@ function ThemeToggle({ isDark, onToggle }) {
 export default function Header({ view, onMenuItem, onLogin, onProfile, user, isAdmin }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [theme, setTheme] = useState(() => {
-    if (typeof document !== "undefined" && document.documentElement) {
-      return document.documentElement.dataset.theme || "light";
+    // Initialisiere aus dem selben persistierten Quellwert wie App (localStorage),
+    // damit der Umschalter sofort den tatsächlichen Theme widerspiegelt und nicht
+    // von der Render-/Effect-Reihenfolge zwischen App und Header abhaengt.
+    let saved = "light";
+    try {
+      if (typeof document !== "undefined" && document.documentElement) {
+        const dom = document.documentElement.dataset.theme;
+        if (dom) saved = dom;
+      }
+      const ls = localStorage.getItem("chemvibe_theme");
+      if (ls) saved = ls;
+    } catch {
+      // document/localStorage nicht verfuegbar (z. B. privater Modus,
+      // opaker Ursprung) -> Fallback bleibt
     }
-    return "light";
+    return saved;
   });
   const isDark = theme === "dark";
   const scrollY = useMotionValue(0);
