@@ -661,7 +661,7 @@ def test_list_lessons_success(appwrite_db):
     appwrite_db.list_documents.assert_called_once_with(
         database_id="chemvibe",
         collection_id="lessons",
-        queries=[],
+        queries=['{"method":"limit","values":[500]}'],
     )
 
 
@@ -674,7 +674,10 @@ def test_list_lessons_with_status_filter(appwrite_db):
 
     kwargs = appwrite_db.list_documents.call_args.kwargs
     # AppwriteQuery.equal() returns a JSON string; compare by value
-    assert kwargs["queries"] == ['{"method":"equal","attribute":"status","values":["draft"]}']
+    assert kwargs["queries"] == [
+        '{"method":"limit","values":[500]}',
+        '{"method":"equal","attribute":"status","values":["draft"]}',
+    ]
 
 
 def test_list_lessons_appwrite_not_configured(monkeypatch):
@@ -696,7 +699,10 @@ def test_list_drafts_uses_draft_filter(appwrite_db):
     assert response.status_code == status.HTTP_200_OK
 
     kwargs = appwrite_db.list_documents.call_args.kwargs
-    assert kwargs["queries"] == ['{"method":"equal","attribute":"status","values":["draft"]}']
+    assert kwargs["queries"] == [
+        '{"method":"limit","values":[500]}',
+        '{"method":"equal","attribute":"status","values":["draft"]}',
+    ]
 
 
 def test_get_lesson_success(appwrite_db):
