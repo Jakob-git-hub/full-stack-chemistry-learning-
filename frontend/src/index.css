@@ -804,3 +804,46 @@
   border-color: #818cf8;
 }
 
+/* -------------------------------------------------------------------------
+   AdminDashboard dark-mode overrides
+   stone colors (#f7f5f0 shell, stone-100/50/950/200 borders, text-stone-*)
+   and hex backgrounds (#fffdf9 header) used exclusively by AdminDashboard.jsx
+   ------------------------------------------------------------------------- */
+[data-theme="dark"] .bg-\[\#f7f5f0\] {
+  background-color: var(--chemvibe-bg);
+}
+[data-theme="dark"] .bg-\[\#fffdf9\] {
+  background-color: var(--chemvibe-bg-secondary);
+}
+[data-theme="dark"] .text-stone-900,
+[data-theme="dark"] .text-stone-800,
+[data-theme="dark"] .text-stone-950 {
+  color: var(--chemvibe-ink);
+}
+[data-theme="dark"] .text-stone-700 {
+  color: var(--chemvibe-ink-secondary);
+}
+[data-theme="dark"] .text-stone-600 {
+  color: var(--chemvibe-muted);
+}
+[data-theme="dark"] .text-stone-500 {
+  color: #a1a1aa;
+}
+[data-theme="dark"] .text-stone-400 {
+  color: #71717a;
+}
+[data-theme="dark"] .text-indigo-950 {
+  color: var(--chemvibe-indigo);
+}
+[data-theme="dark"] .bg-stone-100,
+[data-theme="dark"] .bg-stone-100\/80 {
+  background-color: rgba(15, 15, 20, 0.5);
+}
+[data-theme="dark"] .bg-stone-50 {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+[data-theme="dark"] .border-stone-200,
+[data-theme="dark"] .border-stone-200\/80 {
+  border-color: var(--chemvibe-border);
+}
+
