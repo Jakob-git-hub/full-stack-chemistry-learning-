@@ -77,6 +77,17 @@ function parseChallenge(challenge) {
   return challenge;
 }
 
+/** Stabile Sortierung: Lektionen mit gesetzter `order` (aufsteigend) zuerst, danach Rest nach Erstellungsdatum. */
+function sortLessonsByOrder(lessons) {
+  const weight = (lesson) =>
+    typeof lesson.order === "number" ? lesson.order : Number.MAX_SAFE_INTEGER;
+  return [...lessons].sort((a, b) => {
+    const diff = weight(a) - weight(b);
+    if (diff !== 0) return diff;
+    return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+  });
+}
+
 function mapLessonDocument(doc) {
   return {
     id: doc.$id,
@@ -86,6 +97,7 @@ function mapLessonDocument(doc) {
     challenge: parseChallenge(doc.challenge),
     status: doc.status,
     topic: doc.topic,
+    order: typeof doc.order === "number" ? doc.order : null,
     createdAt: doc.$createdAt,
     updatedAt: doc.$updatedAt,
   };
@@ -108,7 +120,7 @@ export async function fetchLessons(statusFilter = null) {
       queries
     );
 
-    return response.documents.map(mapLessonDocument);
+    return sortLessonsByOrder(response.documents.map(mapLessonDocument));
   } catch (error) {
     console.error("Fehler beim Laden der Lektionen:", error);
     throw error;

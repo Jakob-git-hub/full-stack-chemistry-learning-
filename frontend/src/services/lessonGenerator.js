@@ -345,3 +345,28 @@ export async function deleteLesson(lessonId) {
     method: "DELETE",
   });
 }
+
+export async function fetchLessonsAdmin() {
+  const data = await requestAdminEndpoint("/lessons");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function fetchLessonAdmin(lessonId) {
+  return requestAdminEndpoint(`/lessons/${encodeURIComponent(lessonId)}`);
+}
+
+export async function updateLesson(lessonId, patch) {
+  return requestAdminEndpoint(`/lessons/${encodeURIComponent(lessonId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function reorderLessons(updates) {
+  return requestAdminEndpoint("/lessons/reorder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ updates }),
+  });
+}

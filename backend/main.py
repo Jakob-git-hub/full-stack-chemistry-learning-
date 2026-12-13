@@ -626,6 +626,30 @@ class LessonResponse(BaseModel):
     theory: Optional[str] = None
     challenge: Optional["Challenge"] = None
     sections: Optional[list["Section"]] = None
+    order: Optional[int] = None
+    difficulty: Optional[str] = None
+    topic: Optional[str] = None
+
+
+class LessonUpdateRequest(BaseModel):
+    """Admin-Editierbare Felder einer Lektion. Nicht gesetzte Felder bleiben unveraendert."""
+
+    title: Optional[str] = Field(default=None, max_length=300)
+    category: Optional[str] = Field(default=None, max_length=120)
+    topic: Optional[str] = Field(default=None, max_length=300)
+    theory: Optional[str] = None
+    status: Optional[Literal["draft", "published"]] = None
+    difficulty: Optional[Literal["easy", "medium", "hard"]] = None
+    order: Optional[int] = Field(default=None, ge=0)
+
+
+class LessonReorderItem(BaseModel):
+    id: str
+    order: int = Field(ge=0)
+
+
+class LessonReorderRequest(BaseModel):
+    updates: list[LessonReorderItem] = Field(min_length=1, max_length=1000)
 
 
 class TutorialStep(BaseModel):
@@ -1898,7 +1922,7 @@ async def list_lessons(
 
     databases = get_databases()
 
-    queries = []
+    queries = [AppwriteQuery.limit(500)]
     if status_filter:
         queries.append(AppwriteQuery.equal("status", status_filter))
 
@@ -1927,6 +1951,7 @@ async def list_lessons(
                 lesson_type = stored_lesson_type or challenge_data.get(
                     "type", "molecule_builder"
                 )
+            raw_order = doc.get("order")
             lessons.append(
                 LessonResponse(
                     id=doc["$id"],
@@ -1935,6 +1960,11 @@ async def list_lessons(
                     lesson_type=lesson_type,
                     status=doc.get("status", "draft"),
                     created_at=doc.get("$createdAt", ""),
+                    topic=doc.get("topic"),
+                    order=raw_order if isinstance(raw_order, int) else None,
+                    difficulty=challenge_data.get("difficulty")
+                    if isinstance(challenge_data, dict)
+                    else None,
                 )
             )
         return lessons
@@ -2073,6 +2103,135 @@ async def delete_lesson(
         raise _api_error(
             status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler beim Löschen", exc
         )
+
+
+@app.patch("/lessons/{lesson_id}")
+async def update_lesson(
+    lesson_id: str,
+    payload: LessonUpdateRequest,
+    _: None = Depends(require_admin_mutation),
+):
+    """Aktualisiert admin-editierbare Felder einer Lektion.
+
+    Nicht übergebene Felder bleiben unverändert. Für das Difficulty-Feld wird
+    das eingebettete Challenge-JSON aktualisiert.
+    """
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Appwrite-Credentials sind nicht konfiguriert",
+        )
+
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Keine Änderungen übergeben",
+        )
+
+    for field in ("title", "category"):
+        value = updates.get(field)
+        if value is not None and not value.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Feld '{field}' darf nicht leer sein",
+            )
+        if isinstance(value, str):
+            updates[field] = value.strip()
+
+    databases = get_databases()
+
+    difficulty = updates.pop("difficulty", None)
+    if difficulty is not None:
+        try:
+            doc = await run_appwrite(
+                databases.get_document,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_COLLECTION_ID,
+                document_id=lesson_id,
+            )
+        except AppwriteException as exc:
+            if _is_appwrite_not_found(exc):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Lektion nicht gefunden",
+                ) from exc
+            raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc) from exc
+        raw_challenge = doc.get("challenge")
+        challenge_data: Optional[dict] = None
+        if isinstance(raw_challenge, str) and raw_challenge.strip():
+            try:
+                parsed = json.loads(raw_challenge)
+                if isinstance(parsed, dict):
+                    challenge_data = parsed
+            except json.JSONDecodeError:
+                challenge_data = None
+        elif isinstance(raw_challenge, dict):
+            challenge_data = dict(raw_challenge)
+        if challenge_data is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Diese Lektion hat keine lesbare Challenge; der Schwierigkeitsgrad kann nicht gesetzt werden",
+            )
+        challenge_data["difficulty"] = difficulty
+        updates["challenge"] = json.dumps(challenge_data, ensure_ascii=False)
+
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    try:
+        doc = await run_appwrite(
+            databases.update_document,
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=lesson_id,
+            data=updates,
+        )
+    except AppwriteException as exc:
+        if _is_appwrite_not_found(exc):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Lektion nicht gefunden",
+            ) from exc
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
+
+    return {"id": doc.get("$id", lesson_id), "status": doc.get("status"), "updated": sorted(updates)}
+
+
+@app.post("/lessons/reorder")
+async def reorder_lessons(
+    payload: LessonReorderRequest, _: None = Depends(require_admin_mutation)
+):
+    """Setzt das ``order``-Feld mehrerer Lektionen (0-basierte Reihenfolge im Lernpfad)."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Appwrite-Credentials sind nicht konfiguriert",
+        )
+
+    databases = get_databases()
+    updated: list[str] = []
+    for item in payload.updates:
+        try:
+            await run_appwrite(
+                databases.update_document,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_COLLECTION_ID,
+                document_id=item.id,
+                data={"order": item.order},
+            )
+            updated.append(item.id)
+        except AppwriteException as exc:
+            if _is_appwrite_not_found(exc):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Lektion nicht gefunden: {item.id}",
+                ) from exc
+            raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise _api_error(status.HTTP_502_BAD_GATEWAY, "Appwrite-Fehler", exc)
+    return {"updated": len(updated), "ids": updated}
 
 
 @app.get("/health")
