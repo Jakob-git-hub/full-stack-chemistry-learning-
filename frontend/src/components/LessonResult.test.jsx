@@ -46,9 +46,13 @@ describe("LessonResult", () => {
 
   it("zeigt XP, Herzen und Streak an", () => {
     render(<LessonResult {...defaultProps} />);
-    expect(screen.getByText(/⚡ 100/)).toBeInTheDocument();
-    expect(screen.getByText(/❤️ 2/)).toBeInTheDocument();
-    expect(screen.getByText(/🔥 3/)).toBeInTheDocument();
+    // Emojis wurden durch SVG-Icons ersetzt: Icon und Wert werden getrennt gerendert
+    expect(screen.getByText("100")).toBeInTheDocument(); // XP (Blitz-Icon + Wert)
+    expect(screen.getAllByText("2")).toHaveLength(2); // Herzen: Header + Karte "Leben übrig"
+    const streakCard = screen.getByText("Streak").closest(".chemvibe-slide");
+    expect(streakCard.querySelector("svg")).toBeInTheDocument(); // Feuer-Icon
+    expect(streakCard.textContent).toMatch(/3/); // Streak-Wert
+    expect(screen.queryByText(/⚡|❤️|🔥/)).not.toBeInTheDocument();
   });
 
   it("zeigt den animierten XP-Zähler an", () => {
@@ -88,10 +92,10 @@ describe("LessonResult", () => {
   it("#124 verwendet statische Tailwind-Klassen für die Noten-Kachel (keine dynamischen Template-Literale)", () => {
     render(<LessonResult {...defaultProps} score={96} lesson={{ id: "lesson-1", title: "Methan", category: "Organic Chemistry" }} />);
     // Note "Exzellent!" (emerald) → literal bg-emerald-100, kein dynamisches ${grade.color}-100
-    expect(screen.getByText("A+")).toHaveClass("bg-emerald-100");
-    expect(screen.getByText("A+")).toHaveClass("border-emerald-200");
-    expect(screen.getByText("A+")).toHaveClass("shadow-emerald-200/40");
-    expect(screen.getByText("Exzellent!")).toHaveClass("text-emerald-600");
+    expect(screen.getByText("A+")).toHaveClass("bg-[var(--chemvibe-emerald-soft)]");
+    expect(screen.getByText("A+")).toHaveClass("border-[var(--chemvibe-emerald)]");
+    expect(screen.getByText("A+")).toHaveClass("shadow-[var(--chemvibe-shadow)]");
+    expect(screen.getByText("Exzellent!")).toHaveClass("text-[var(--chemvibe-emerald)]");
   });
 
   it("#121 kündigt jeden Erfolg nur einmal pro Sitzung an (überlebt Remount)", async () => {

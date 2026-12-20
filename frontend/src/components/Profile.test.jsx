@@ -65,9 +65,10 @@ describe("Profile", () => {
     render(<Profile {...defaultProps} />);
     expect(screen.getByText(/Testnutzer/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Level 2/i)).toHaveLength(2);
-    expect(screen.getByText(/⚡ 150/)).toBeInTheDocument();
-    expect(screen.getByText(/🔥 5/)).toBeInTheDocument();
-    expect(screen.getAllByText(/❤️ 3/)).toHaveLength(2);
+    expect(screen.getAllByText("150")).toHaveLength(2); // XP: Header + große XP-Anzeige (jeweils Zap-Icon + Wert)
+    expect(screen.getByText("5")).toBeInTheDocument(); // Streak: Flame-Icon + Wert
+    expect(screen.getAllByText("3")).toHaveLength(2); // Herzen: Header + StatCard
+    expect(screen.queryByText(/⚡|❤️|🔥/)).not.toBeInTheDocument();
   });
 
   it("zeigt die XP-Bar und Fortschritt zum nächsten Level an", () => {
