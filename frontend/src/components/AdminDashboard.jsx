@@ -6,6 +6,7 @@ import {
   publishLesson,
   deleteLesson,
 } from "../services/lessonGenerator";
+import LearningTreeEditor from "./LearningTreeEditor";
 import { formatDate } from "../utils/formatUtils";
 
 const getCategory = (lesson) => lesson.category || "Ohne Kategorie";
@@ -36,6 +37,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [generationMethod, setGenerationMethod] = useState("spider");
   const [generating, setGenerating] = useState(false);
   const [generationSuccess, setGenerationSuccess] = useState("");
+  const [view, setView] = useState("drafts");
 
   const loadDrafts = useCallback(async () => {
     try {
@@ -544,8 +546,35 @@ export default function AdminDashboard({ onClose, onPublish }) {
           </div>
         </section>
 
-        <section
-          aria-labelledby="generate-lesson-title"
+        <div className="mt-7 flex gap-2 border-b border-[var(--chemvibe-border)] pb-2">
+          <button
+            type="button"
+            onClick={() => setView("drafts")}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition ${
+              view === "drafts"
+                ? "border-[var(--chemvibe-indigo)] text-[var(--chemvibe-indigo)]"
+                : "border-transparent text-[var(--chemvibe-ink-secondary)] hover:text-[var(--chemvibe-ink)] hover:bg-[var(--chemvibe-muted-soft)] rounded-[var(--chemvibe-radius-sm)]"
+            }`}
+          >
+            Entwürfe
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("tree")}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition ${
+              view === "tree"
+                ? "border-[var(--chemvibe-indigo)] text-[var(--chemvibe-indigo)]"
+                : "border-transparent text-[var(--chemvibe-ink-secondary)] hover:text-[var(--chemvibe-ink)] hover:bg-[var(--chemvibe-muted-soft)] rounded-[var(--chemvibe-radius-sm)]"
+            }`}
+          >
+            Lernbaum bearbeiten
+          </button>
+        </div>
+
+        {view === "drafts" ? (
+          <>
+            <section
+              aria-labelledby="generate-lesson-title"
           className="mt-7 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] p-5 shadow-sm sm:p-7"
         >
           <div className="mb-5">
@@ -888,6 +917,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           )}
         </section>
+            </>
+
+            {view === "tree" && (
+              <LearningTreeEditor onLessonsChanged={onPublish} />
+            )}
       </main>
       {renderDetailModal()}
     </div>
