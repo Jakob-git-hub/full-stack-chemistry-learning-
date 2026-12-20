@@ -749,7 +749,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
           </button>
         </div>
 
-        {view === "drafts" ? (
+        {view === "drafts" && (
           <>
             <section
               aria-labelledby="generate-lesson-title"
@@ -1095,9 +1095,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           )}
         </section>
-            </>
+          </>
+        )
+        }
 
-            {view === "tree" && (
+        {view === "tree" && (
               <LearningTreeEditor onLessonsChanged={onPublish} />
             )}
       </main>
