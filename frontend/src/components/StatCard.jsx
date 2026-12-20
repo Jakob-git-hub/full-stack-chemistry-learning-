@@ -100,14 +100,21 @@ const TimerIcon = ({ className = "" }) => (
   </svg>
 );
 
-// Emoji → SVG Icon Mapping. Unbekannte Icons werden als-is gerendert.
+// Emoji → SVG Icon Mapping. Auch Icon-Namen (z. B. "flame") werden aufgelöst;
+// unbekannte Werte werden als-is gerendert.
 const ICON_MAP = {
   "📖": BookIcon,
+  book: BookIcon,
   "⚡": ZapIcon,
+  zap: ZapIcon,
   "🔥": FireIcon,
+  flame: FireIcon,
   "❤️": HeartIcon,
+  heart: HeartIcon,
   "🎯": TargetIcon,
+  target: TargetIcon,
   "⏱️": TimerIcon,
+  timer: TimerIcon,
 };
 
 export default function StatCard({ label, value, icon }) {
