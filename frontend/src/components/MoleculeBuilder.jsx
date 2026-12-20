@@ -6,10 +6,10 @@ import { parseSmiles, moleculesAreIsomorphic } from "../utils/smilesUtils";
 // Atom-Typen und ihre Eigenschaften
 // ---------------------------------------------------------------------------
 const ATOM_TYPES = {
-  carbon: { symbol: "C", name: "Kohlenstoff", color: "#4A4A4A", radius: 18 },
-  hydrogen: { symbol: "H", name: "Wasserstoff", color: "#FFFFFF", radius: 12 },
-  oxygen: { symbol: "O", name: "Sauerstoff", color: "#FF4D4D", radius: 16 },
-  nitrogen: { symbol: "N", name: "Stickstoff", color: "#4D4DFF", radius: 16 },
+  carbon: { symbol: "C", name: "Kohlenstoff", color: "var(--chemvibe-ink)", radius: 18 },
+  hydrogen: { symbol: "H", name: "Wasserstoff", color: "var(--chemvibe-card)", radius: 12 },
+  oxygen: { symbol: "O", name: "Sauerstoff", color: "var(--chemvibe-rose)", radius: 16 },
+  nitrogen: { symbol: "N", name: "Stickstoff", color: "var(--chemvibe-indigo)", radius: 16 },
 };
 
 // Maximale Valenz pro Element-Typ (gebundene Elektronenpaare)
@@ -21,8 +21,90 @@ const MAX_VALENCY = {
   halogen: 1,
 };
 
-const BOND_COLOR = "#6B7280";
+const BOND_COLOR = "var(--chemvibe-muted)";
 const BOND_STROKE_WIDTH = 4;
+
+// ---------------------------------------------------------------------------
+// SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
+// ---------------------------------------------------------------------------
+const CheckIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+const CrossIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+const LinkIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+);
+
+const SearchIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
+const TrashIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </svg>
+);
 const BOND_ORDERS = [
   { value: 1, label: "Einfachbindung" },
   { value: 2, label: "Doppelbindung" },
@@ -99,7 +181,7 @@ const AtomItem = memo(function AtomItem({
       <circle
         r={typeInfo.radius}
         fill={typeInfo.color}
-        stroke={isSelected ? "#FBBF24" : "#374151"}
+        stroke={isSelected ? "var(--chemvibe-amber)" : "var(--chemvibe-ink-secondary)"}
         strokeWidth={isSelected ? 3 : 2}
         filter="url(#atomShadow)"
       />
@@ -107,7 +189,7 @@ const AtomItem = memo(function AtomItem({
         x={0}
         y={4}
         textAnchor="middle"
-        fill={atom.type === "hydrogen" ? "#374151" : "#FFFFFF"}
+        fill={atom.type === "hydrogen" ? "var(--chemvibe-ink-secondary)" : "var(--chemvibe-card)"}
         fontSize={typeInfo.radius * 0.6}
         fontWeight="bold"
         fontFamily="system-ui, sans-serif"
@@ -120,7 +202,7 @@ const AtomItem = memo(function AtomItem({
           cx={typeInfo.radius - 6}
           cy={-typeInfo.radius + 6}
           r={6}
-          fill="#EF4444"
+          fill="var(--chemvibe-rose)"
           onClick={(e) => {
             e.stopPropagation();
             onRemove(atom.id);
@@ -187,6 +269,15 @@ export default function MoleculeBuilder({
   const [validationResult, setValidationResult] = useState(null); // null | "correct" | "incorrect"
   const [isValidating, setIsValidating] = useState(false);
   const [xpAwarded, setXpAwarded] = useState(false);
+
+  // prefers-reduced-motion respektieren: Animationen nur bei Bedarf.
+  const prefersReducedMotion = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    []
+  );
 
   // -------------------------------------------------------------------------
   // Atom zum Canvas hinzufügen
@@ -670,7 +761,13 @@ export default function MoleculeBuilder({
                   boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
                 }}
               >
-                <span className="text-white font-bold text-sm">
+                <span
+                  className={`font-bold text-sm ${
+                    atomType.type === "hydrogen"
+                      ? "text-[var(--chemvibe-ink-secondary)]"
+                      : "text-[var(--chemvibe-card)]"
+                  }`}
+                >
                   {typeInfo.symbol}
                 </span>
               </div>
@@ -690,19 +787,21 @@ export default function MoleculeBuilder({
     const isCorrect = validationResult === "correct";
     return (
       <div
-        className={`px-6 py-3 rounded-xl font-semibold flex items-center gap-3 animate-bounce ${
+        className={`px-6 py-3 rounded-xl font-semibold flex items-center gap-3 ${
+          !prefersReducedMotion && "animate-bounce"
+        } ${
           isCorrect
             ? "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)] border border-[var(--chemvibe-emerald-soft)]"
             : "bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] border border-[var(--chemvibe-rose-soft)]"
         }`}
       >
-        {isCorrect ? "✅" : "❌"}
+        {isCorrect ? <CheckIcon /> : <CrossIcon />}
         {isCorrect
           ? `Richtig! ${xpReward} XP verdient.`
           : "Noch nicht ganz richtig. Versuche es erneut."}
       </div>
     );
-  }, [validationResult, xpReward]);
+  }, [validationResult, xpReward, prefersReducedMotion]);
 
   // -------------------------------------------------------------------------
   // Haupt-Render
@@ -802,7 +901,7 @@ export default function MoleculeBuilder({
             <path
               d="M 40 0 L 0 0 0 40"
               fill="none"
-              stroke="#E5E7EB"
+              stroke="var(--chemvibe-border)"
               strokeWidth="1"
             />
           </pattern>
@@ -829,7 +928,15 @@ export default function MoleculeBuilder({
                 : "bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-bg-secondary)]"
             }`}
           >
-            {bondMode ? "✓ Atome verbinden" : "🔗 Atome verbinden"}
+            {bondMode ? (
+              <>
+                <CheckIcon className="mr-1" /> Atome verbinden
+              </>
+            ) : (
+              <>
+                <LinkIcon className="mr-1" /> Atome verbinden
+              </>
+            )}
           </button>
           <p aria-live="polite" className="basis-full text-sm text-[var(--chemvibe-ink-secondary)]">
             {bondMode
@@ -861,7 +968,9 @@ export default function MoleculeBuilder({
             onClick={resetMolecule}
             className="min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-[var(--chemvibe-rose)] bg-[var(--chemvibe-card)] border border-[var(--chemvibe-rose-soft)] hover:bg-[var(--chemvibe-rose-soft)]"
           >
-            🗑️ Zurücksetzen
+            <>
+              <TrashIcon className="mr-1" /> Zurücksetzen
+            </>
           </button>
         </div>
       </div>
@@ -889,7 +998,11 @@ export default function MoleculeBuilder({
                   : "bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 hover:shadow-[var(--chemvibe-shadow-hover)] btn-press"
               }`}
             >
-              {isValidating ? "Prüfe..." : "🔍 Überprüfen"}
+              {isValidating ? "Prüfe..." : (
+                <>
+                  <SearchIcon className="mr-1" /> Überprüfen
+                </>
+              )}
             </button>
           </div>
         </div>

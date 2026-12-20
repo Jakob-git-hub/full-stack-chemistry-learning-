@@ -126,6 +126,152 @@ const BASE_LESSONS = [
 ];
 
 // ---------------------------------------------------------------------------
+// SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
+// ---------------------------------------------------------------------------
+const FireIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M7 20l5-15 5 15" />
+    <path d="M12 17a4 4 0 0 0-4-4 4 4 0 0 1-4-4" />
+  </svg>
+);
+
+const ZapIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="13 2 3 14 12 14 11 22" />
+  </svg>
+);
+
+const HeartIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M4 9c0-1.1.45-2.3 1.24-3.16C6.69 4.81 8 5.49 8 9c0 2.8 2.65 5 5 5s5-2.2 5-5c0-3.51 1.31-4.19 3.76-3.16C19.55 6.7 20 7.9 20 9c0 2.8 2.65 5 5 5" />
+  </svg>
+);
+
+const TargetIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="3" />
+    <circle cx="12" cy="12" r="5" />
+    <circle cx="12" cy="12" r="7" />
+    <circle cx="12" cy="12" r="9" />
+  </svg>
+);
+
+const CheckIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
+const BookIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+  </svg>
+);
+
+const PencilIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M12 19l7-7 3 3-7 7-3-3z" />
+    <path d="M18 13l-1.5-7.5A2 2 0 0 0 13 5h-7A2 2 0 0 0 4 9l2 2h7z" />
+  </svg>
+);
+
+const FlaskIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M11 3h2l2 4 2.66 7.66A2 2 0 0 1 16.66 16H7.34a2 2 0 0 1-1.66-.99L8.34 7 10.34 3H11z" />
+    <path d="M9 17v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+
+const ArrowRightIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <line x1="5" y1="12" x2="19" y2="12" />
+    <polyline points="12 5 19 12 12 19" />
+  </svg>
+);
+
+// ---------------------------------------------------------------------------
 // Inner App Component (mit Auth)
 // ---------------------------------------------------------------------------
 // -------------------------------------------------------------------------
@@ -580,16 +726,16 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold chemvibe-slide">
-              🔥 {streak} Streak
+              <FireIcon className="mr-1" /> {streak} Streak
             </div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
-              ⚡ {xp} XP
+              <ZapIcon className="mr-1" /> {xp} XP
             </div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold chemvibe-slide">
-              ❤️ {hearts} Leben
+              <HeartIcon className="mr-1" /> {hearts} Leben
             </div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
-              📊 Lvl {level}
+              <TargetIcon className="mr-1" /> Lvl {level}
             </div>
           </div>
         </div>
@@ -606,7 +752,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             ).length;
             return (
               <div key={category} className="chemvibe-slide rounded-2xl overflow-hidden">
-                <div className="p-4 border-b border-white/60 flex items-center justify-between bg-white/40 chemvibe-slide">
+                <div className="p-4 border-b border-[var(--chemvibe-border)] flex items-center justify-between bg-[var(--chemvibe-card-hover)] chemvibe-slide">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] font-bold">
                       {category.slice(0, 1)}
@@ -638,7 +784,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                         type="button"
                         key={lesson.id}
                         aria-label={`${completed ? "Lektion wiederholen" : "Lektion starten"}: ${lesson.title}`}
-                        className={`group w-full text-left chemvibe-slide rounded-xl border border-white/60 focus-visible:ring-2 focus-visible:ring-[var(--chemvibe-indigo)] focus-visible:ring-offset-2 transition-colors p-4 ${
+                        className={`group w-full text-left chemvibe-slide rounded-xl border-[var(--chemvibe-border)] focus-visible:ring-2 focus-visible:ring-[var(--chemvibe-indigo)] focus-visible:ring-offset-2 transition-colors p-4 ${
                           completed
                             ? "border-[var(--chemvibe-emerald)] bg-[var(--chemvibe-emerald-soft)]"
                             : "hover:border-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-card-hover)]"
@@ -654,21 +800,36 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                         </span>
                         <span className="chemvibe-serif mb-2 block text-base font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
                           {lesson.title}
-                          {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]">✅</span>}
+                          {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]"><CheckIcon /></span>}
                         </span>
                         <span className="mb-3 block text-sm text-[var(--chemvibe-muted)] line-clamp-2">
                           {lesson.theory?.slice(0, 100)}...
                         </span>
-                        <span className="flex items-center justify-between pt-2 border-t border-white/40">
+                        <span className="flex items-center justify-between pt-2 border-t border-[var(--chemvibe-border)]">
                           <span className="text-xs text-[var(--chemvibe-muted)]">
                             {lesson.challenge?.type === "tutorial"
-                              ? "📘 Geführtes Tutorial"
+                              ? (
+                                <span className="flex items-center gap-1">
+                                  <BookIcon className="mr-1" />
+                                  Geführtes Tutorial
+                                </span>
+                              )
                               : lesson.challenge?.type === "quiz"
-                              ? "📝 Wissens-Quiz"
-                              : "🧪 Molekül-Baukasten"}
+                              ? (
+                                <span className="flex items-center gap-1">
+                                  <PencilIcon className="mr-1" />
+                                  Wissens-Quiz
+                                </span>
+                              )
+                              : (
+                                <span className="flex items-center gap-1">
+                                  <FlaskIcon className="mr-1" />
+                                  Molekül-Baukasten
+                                </span>
+                              )}
                           </span>
                           <span className="text-xs font-semibold text-[var(--chemvibe-indigo)]">
-                            {completed ? "Wiederholen" : "Starten"} ▸
+                            {completed ? "Wiederholen" : "Starten"} <ArrowRightIcon className="ml-1" />
                           </span>
                         </span>
                       </button>

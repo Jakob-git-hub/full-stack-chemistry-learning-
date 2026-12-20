@@ -17,6 +17,186 @@ const getActivityLabel = (type) =>
     quiz: "Multiple-Choice-Quiz",
   })[type || "molecule_builder"] || "Lernaktivität";
 
+// ---------------------------------------------------------------------------
+// SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
+// ---------------------------------------------------------------------------
+const ArrowLeftIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
+  </svg>
+);
+
+const RefreshIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M1 4v6a5 5 0 0 0 5 5h6" />
+    <polyline points="13 5 18 5 13 10" />
+  </svg>
+);
+
+const SearchIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
+const PlusIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </svg>
+);
+
+const DiamondIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="16 2 22 12 16 22 10 12" />
+  </svg>
+);
+
+const MoleculeIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="4" strokeWidth="0" />
+    <circle cx="5" cy="5" r="2" strokeWidth="0" />
+    <circle cx="19" cy="19" r="2" strokeWidth="0" />
+    <line x1="5" y1="5" x2="12" y2="12" />
+    <line x1="12" y1="12" x2="19" y2="19" />
+  </svg>
+);
+
+const ArrowUpRightIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <line x1="17" y1="7" x2="7" y2="17" />
+    <polyline points="17 7 7 7 7 17" />
+  </svg>
+);
+
+const ReviewIcon = ({ className = "" }) => (
+  <svg
+    className={`w-5 h-5 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path d="M9 12l2 2 4-4" />
+    <circle cx="5" cy="5" r="2" />
+  </svg>
+);
+
+const CategoryIcon = ({ className = "" }) => (
+  <svg
+    className={`w-5 h-5 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="4" />
+    <path d="M5 20V10L12 3l7 7v10" />
+  </svg>
+);
+
+const InboxIcon = ({ className = "" }) => (
+  <svg
+    className={`w-5 h-5 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="22 12 16 12 14 15 17 21" />
+    <path d="M3 3l7 7" />
+  </svg>
+);
+
+const CheckIcon = ({ className = "" }) => (
+  <svg
+    className={`w-4 h-4 ${className}`}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+
 export default function AdminDashboard({ onClose, onPublish }) {
   const [drafts, setDrafts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -213,12 +393,12 @@ export default function AdminDashboard({ onClose, onPublish }) {
         key={lesson.id}
         className="group flex flex-col overflow-hidden rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] shadow-[var(--chemvibe-shadow)] transition duration-200 hover:-translate-y-1 hover:shadow-[var(--chemvibe-shadow-hover)]"
       >
-        <div className="h-1.5 bg-gradient-to-r from-rose-300 via-amber-300 to-emerald-300" />
+        <div className="h-1.5 bg-gradient-to-r from-[var(--chemvibe-rose-soft)] via-[var(--chemvibe-amber-soft)] to-[var(--chemvibe-emerald-soft)]" />
         <div className="flex flex-1 flex-col p-5 sm:p-6">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-800 ring-1 ring-inset ring-amber-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--chemvibe-amber-soft)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--chemvibe-amber)] ring-1 ring-inset ring-[var(--chemvibe-amber-soft)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--chemvibe-amber)]" />
                 Entwurf
               </span>
               <span className="max-w-[170px] truncate rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 text-xs font-medium text-[var(--chemvibe-muted)]">
@@ -238,11 +418,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
           </p>
 
           {challenge.question && (
-            <div className="mt-5 rounded-2xl bg-indigo-50/80 p-4 ring-1 ring-inset ring-indigo-100">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">
+            <div className="mt-5 rounded-2xl bg-[var(--chemvibe-indigo-soft)]/80 p-4 ring-1 ring-inset ring-[var(--chemvibe-indigo-soft)]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--chemvibe-indigo)]">
                 Challenge
               </p>
-              <p className="mt-1.5 line-clamp-2 text-sm font-medium leading-5 text-indigo-950">
+              <p className="mt-1.5 line-clamp-2 text-sm font-medium leading-5 text-[var(--chemvibe-indigo)]">
                 {challenge.question}
               </p>
             </div>
@@ -282,7 +462,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 onClick={() => handleDelete(lesson.id)}
                 aria-label={`Lektion ${lesson.title || ""} löschen`}
                 title="Entwurf löschen"
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-rose-100 text-rose-600 transition hover:border-rose-200 hover:bg-rose-50"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--chemvibe-border)] text-[var(--chemvibe-ink-secondary)] transition hover:border-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)]"
               >
                 <span aria-hidden="true">×</span>
               </button>
@@ -309,11 +489,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="lesson-preview-title"
-          className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[2rem] bg-[#fffdf9] shadow-2xl"
+          className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[2rem] bg-[var(--chemvibe-card)] shadow-[var(--chemvibe-shadow)]"
         >
           <header className="flex items-start justify-between gap-4 border-b border-[var(--chemvibe-border)] px-6 py-5 sm:px-8">
             <div className="min-w-0">
-              <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-amber-800 ring-1 ring-inset ring-amber-200">
+              <span className="inline-flex rounded-full bg-[var(--chemvibe-amber-soft)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--chemvibe-amber)] ring-1 ring-inset ring-[var(--chemvibe-amber-soft)]">
                 Entwurf · Vorschau
               </span>
               <h2
@@ -387,7 +567,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                         key={option.id}
                         className={`rounded-xl p-3 text-sm ${
                           option.id === challenge.correct_option_id
-                            ? "bg-emerald-50 font-semibold text-emerald-800"
+                            ? "bg-[var(--chemvibe-emerald-soft)] font-semibold text-[var(--chemvibe-emerald)]"
                             : "bg-[var(--chemvibe-muted-soft)] text-[var(--chemvibe-muted)]"
                         }`}
                       >
@@ -396,7 +576,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                     ))}
                   </ul>
                   {challenge.explanation && (
-                    <p className="rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+                    <p className="rounded-xl bg-[var(--chemvibe-indigo-soft)] p-3 text-sm text-[var(--chemvibe-indigo)]">
                       {challenge.explanation}
                     </p>
                   )}
@@ -483,10 +663,10 @@ export default function AdminDashboard({ onClose, onPublish }) {
               aria-label="Zurück zur App"
               className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-lg text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-card-hover)]"
             >
-              ←
+              <ArrowLeftIcon />
             </button>
             <div className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-amber)] to-[var(--chemvibe-emerald)] text-lg font-black text-white shadow-sm">
-              C
+              <MoleculeIcon className="w-5 h-5" />
             </div>
             <div>
               <p className="text-sm font-extrabold tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
@@ -537,9 +717,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 disabled={loading}
                 className="inline-flex items-center justify-center gap-2 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] px-4 py-3 text-sm font-bold text-[var(--chemvibe-ink)] transition hover:bg-[var(--chemvibe-glass-strong)] disabled:cursor-wait disabled:opacity-60"
               >
-                <span aria-hidden="true" className={loading ? "animate-spin" : ""}>
-                  ↻
-                </span>
+                <RefreshIcon className={loading ? "animate-spin" : ""} />
                 Aktualisieren
               </button>
             </div>
@@ -571,7 +749,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
           </button>
         </div>
 
-        {view === "drafts" ? (
+        {view === "drafts" && (
           <>
             <section
               aria-labelledby="generate-lesson-title"
@@ -767,21 +945,21 @@ export default function AdminDashboard({ onClose, onPublish }) {
               label: "Zu prüfen",
               value: loading ? "…" : drafts.length,
               detail: "Entwürfe warten auf Review",
-              icon: "✳",
+              icon: <ReviewIcon />,
               color: "text-[var(--chemvibe-amber)]",
             },
             {
               label: "Themenbereiche",
               value: loading ? "…" : categories.length,
               detail: "Verschiedene Kategorien",
-              icon: "◈",
+              icon: <CategoryIcon />,
               color: "text-[var(--chemvibe-indigo)]",
             },
             {
               label: "Zuletzt eingegangen",
               value: loading ? "…" : formatDate(newestDraft?.createdAt),
               detail: newestDraft?.title || "Noch keine Entwürfe",
-              icon: "↗",
+              icon: <InboxIcon />,
               color: "text-[var(--chemvibe-emerald)]",
             },
           ].map((stat) => (
@@ -796,7 +974,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                     {stat.value}
                   </p>
                 </div>
-                <span className={`grid h-11 w-11 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-muted-soft)] text-lg ${stat.color}`}>
+                <span className={`grid h-11 w-11 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-muted-soft)] ${stat.color}`}>
                   {stat.icon}
                 </span>
               </div>
@@ -824,9 +1002,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
             <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_170px_160px] lg:w-[660px]">
               <label className="relative block">
                 <span className="sr-only">Entwürfe durchsuchen</span>
-                <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--chemvibe-muted)]">
-                  ⌕
-                </span>
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--chemvibe-muted)]" />
                 <input
                   type="search"
                   value={search}
@@ -881,9 +1057,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           ) : drafts.length === 0 ? (
             <div className="rounded-[var(--chemvibe-radius-lg)] border border-dashed border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-6 py-16 text-center">
-              <span className="mx-auto grid h-16 w-16 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-3xl text-[var(--chemvibe-emerald)]">
-                ✓
-              </span>
+              <div className="mx-auto mt-8 h-10 w-10 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-3xl text-[var(--chemvibe-emerald)]">
+                <CheckIcon className="mx-auto" />
+              </div>
               <h3 className="mt-5 text-xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Alles aufgeräumt</h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--chemvibe-muted)]">
                 Es warten gerade keine Entwürfe auf Review. Neue generierte Inhalte
@@ -895,7 +1071,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           ) : visibleDrafts.length === 0 ? (
             <div className="rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-6 py-14 text-center">
-              <span className="text-3xl" aria-hidden="true">⌕</span>
+              <span className="mx-auto grid h-16 w-16 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)]">
+                <SearchIcon className="mx-auto w-10 h-10" />
+              </span>
               <h3 className="mt-3 text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Nichts gefunden</h3>
               <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
                 Passe deine Suche oder den ausgewählten Themenbereich an.
@@ -917,9 +1095,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </div>
           )}
         </section>
-            </>
+          </>
+        )
+        }
 
-            {view === "tree" && (
+        {view === "tree" && (
               <LearningTreeEditor onLessonsChanged={onPublish} />
             )}
       </main>

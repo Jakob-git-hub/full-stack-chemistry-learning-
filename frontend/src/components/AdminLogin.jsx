@@ -34,8 +34,10 @@ export default function AdminLogin({ onSuccess, onBack }) {
     <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)] flex items-center justify-center p-6">
       <div className="chemvibe-slide rounded-[var(--chemvibe-radius-lg)] shadow-[var(--chemvibe-shadow)] border border-[var(--chemvibe-border)] p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-indigo)] to-[var(--chemvibe-emerald)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 shadow-[var(--chemvibe-shadow)]">
-            🔐
+          <div className="w-16 h-16 rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-indigo)] to-[var(--chemvibe-emerald)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 shadow-[var(--chemvibe-shadow)]" aria-hidden="true">
+            <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
           </div>
           <h1 className="text-2xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Admin-Login</h1>
           <p className="text-[var(--chemvibe-muted)] mt-2">
@@ -46,9 +48,12 @@ export default function AdminLogin({ onSuccess, onBack }) {
         {error && (
           <div
             role="alert"
+            aria-live="polite"
             className="mb-6 p-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2"
           >
-            <span>⚠️</span>
+            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.188 3 1.732 3z" />
+            </svg>
             <span>{error}</span>
           </div>
         )}
@@ -106,7 +111,10 @@ export default function AdminLogin({ onSuccess, onBack }) {
             onClick={onBack}
             className="text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-ink)] text-sm font-medium flex items-center gap-1"
           >
-            ← Zurück zur App
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+            Zurück zur App
           </button>
         </div>
       </div>
