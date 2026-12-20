@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("appwrite", () => ({
   Client: vi.fn(() => ({
@@ -31,6 +31,13 @@ const mockQueryEqual = Query.equal;
 describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Keep the tests out of demo mode (which short-circuits fetchDrafts
+    // without hitting Appwrite) regardless of local .env contents.
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   const lessonDoc = {

@@ -19,9 +19,7 @@ export default function BaseView({
 }) {
   return (
     <div className="min-h-screen relative text-[var(--chemvibe-ink)]">
-      {/* Labor-Tagebuch Raster (Papier-Textur) */}
-      <div className="chemvibe-grid" aria-hidden="true" />
-      {/* Schwebende Glasapparate (Orbs) – immer sichtbar, Dark Mode leuchtet mehr */}
+      {/* Schwebende Glasapparate (Orbs) – nur im Dark Mode sichtbar, leuchtend */}
       <div className="chemvibe-orb chemvibe-orb--flask" aria-hidden="true" />
       <div className="chemvibe-orb chemvibe-orb--beaker" aria-hidden="true" />
       <div className="chemvibe-orb chemvibe-orb--vial" aria-hidden="true" />

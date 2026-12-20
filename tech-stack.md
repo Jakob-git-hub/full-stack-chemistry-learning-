@@ -167,13 +167,11 @@ Defined in `UserProfileContext.jsx` (`ACHIEVEMENT_DEFINITIONS`):
 ## 8. CI/CD (GitHub Actions)
 
 Workflow (`.github/workflows/ci-cd.yml`):
-- **frontend:** ESLint + Vitest + Vite Build → upload `frontend-dist` artifact
+- **frontend:** ESLint + Vitest + Vite build
 - **backend:** Ruff + Pytest
 - **spider:** install `spider-requirements.txt` → `scrapy check` (validates the Scrapy project without network calls; `scrapy.cfg` stays at repo root)
-- **appwrite-deploy:** installs the Appwrite CLI, downloads the `frontend-dist` artifact, and deploys `./frontend/dist` to Appwrite Hosting (`appwrite deploy`), push to `main` only, gated on `frontend`, `backend`, and `spider`
 
-**Still to do (manual, not via CLI):** Add Appwrite secrets to the repository (Settings → Secrets and variables → Actions):
-`APPWRITE_ENDPOINT`, `APPWRITE_PROJECT_ID`, `APPWRITE_API_KEY`. Set up Appwrite Hosting for the project and point it at the deployed files.
+**Frontend deployment:** handled by the Appwrite GitHub integration (Appwrite Hosting builds and deploys on push to `main`); there is no `appwrite-deploy` job in CI.
 
 ---
 

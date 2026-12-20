@@ -15,16 +15,36 @@ function AuthConsumer() {
       <span data-testid="user">{user ? user.name || user.email : "none"}</span>
       <span data-testid="loading">{loading ? "true" : "false"}</span>
       <span data-testid="error">{error || "-"}</span>
-      <button data-testid="btn-register" onClick={() => auth.register("a@b.de", "pw", "A")}>
+      <button
+        data-testid="btn-register"
+        onClick={() => {
+          auth.register("a@b.de", "pw", "A").catch(() => {});
+        }}
+      >
         Register
       </button>
-      <button data-testid="btn-login" onClick={() => auth.login("a@b.de", "pw")}>
+      <button
+        data-testid="btn-login"
+        onClick={() => {
+          auth.login("a@b.de", "pw").catch(() => {});
+        }}
+      >
         Login
       </button>
-      <button data-testid="btn-logout" onClick={auth.logout}>
+      <button
+        data-testid="btn-logout"
+        onClick={() => {
+          auth.logout?.().catch?.(() => {});
+        }}
+      >
         Logout
       </button>
-      <button data-testid="btn-checksession" onClick={auth.checkSession}>
+      <button
+        data-testid="btn-checksession"
+        onClick={() => {
+          auth.checkSession?.().catch?.(() => {});
+        }}
+      >
         CheckSession
       </button>
     </div>
