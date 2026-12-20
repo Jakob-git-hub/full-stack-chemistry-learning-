@@ -66,8 +66,10 @@ describe("Profile", () => {
     expect(screen.getByText(/Testnutzer/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Level 2/i)).toHaveLength(2);
     expect(screen.getAllByText("150")).toHaveLength(2); // XP: Header + große XP-Anzeige (jeweils Zap-Icon + Wert)
-    expect(screen.getByText("5")).toBeInTheDocument(); // Streak: Flame-Icon + Wert
-    expect(screen.getAllByText("3")).toHaveLength(2); // Herzen: Header + StatCard
+    const streakCard = screen.getByText("Aktueller Streak").closest(".chemvibe-slide");
+    expect(streakCard.querySelector("svg")).toBeInTheDocument(); // Flame-Icon ersetzt Emoji
+    expect(streakCard.textContent).toContain("5"); // Streak-Wert 5
+    expect(screen.getAllByText("3")).toHaveLength(3); // Herzen: Header + Leben-Stat (Übersichtskarte) + StatCard
     expect(screen.queryByText(/⚡|❤️|🔥/)).not.toBeInTheDocument();
   });
 
