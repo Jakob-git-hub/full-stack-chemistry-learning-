@@ -133,7 +133,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
       }}
       transition={{ type: "spring", stiffness: 400, damping: 28, duration: 0.25 }}
       className={`sticky top-0 z-40 ${
-        scrolled ? "chemvibe-slide" : "bg-white/90 backdrop-blur-md"
+        scrolled ? "chemvibe-slide" : "bg-[var(--chemvibe-glass)] backdrop-blur-md"
       } border-b border-[var(--chemvibe-border)]`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
