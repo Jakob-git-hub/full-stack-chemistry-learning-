@@ -487,6 +487,53 @@ def test_list_lessons_appwrite_error(appwrite_db):
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
+def test_list_lessons_single_format_maps_to_challenge_type(appwrite_db):
+    """Legacy single-format docs (lesson_type='single') map to their challenge type."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            {
+                "$id": "lesson-single",
+                "title": "Single",
+                "category": "Cat",
+                "lesson_type": "single",
+                "challenge": {"type": "tutorial"},
+                "status": "draft",
+                "$createdAt": "2024-01-01T00:00:00Z",
+            }
+        ]
+    }
+
+    response = client.get("/lessons", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["id"] == "lesson-single"
+    assert data[0]["lesson_type"] == "tutorial"
+
+
+def test_list_lessons_combined_uses_document_level_type(appwrite_db):
+    """Combined lessons use the document-level lesson_type, not challenge type."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            {
+                "$id": "lesson-combined",
+                "title": "Combined",
+                "category": "Cat",
+                "lesson_type": "combined",
+                "challenge": None,
+                "status": "draft",
+                "$createdAt": "2024-01-01T00:00:00Z",
+            }
+        ]
+    }
+
+    response = client.get("/lessons", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["lesson_type"] == "combined"
+
+
 def test_list_drafts_uses_draft_filter(appwrite_db):
     appwrite_db.list_documents.return_value = {"documents": []}
 
@@ -554,11 +601,48 @@ def test_publish_lesson_success(appwrite_db):
     assert data["status"] == "published"
     assert data["message"] == "Lektion veröffentlicht"
 
+
+def test_publish_lesson_combined_without_challenge(appwrite_db):
+    """Combined lessons (challenge=None) can be published without a flat challenge field."""
+    combined_doc = {
+        "$id": "lesson-combined",
+        "title": "Combined Lesson",
+        "category": "Cat",
+        "lesson_type": "combined",
+        "challenge": None,
+        "sections": [
+            {
+                "title": "Quiz",
+                "type": "challenge",
+                "challenge": {
+                    "type": "quiz",
+                    "question": "Was ist eine Säure?",
+                    "difficulty": "easy",
+                    "options": [
+                        {"id": "a", "text": "Protonendonator"},
+                        {"id": "b", "text": "Protonenakzeptor"},
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": "Säuren spenden Protonen.",
+                },
+            }
+        ],
+        "status": "draft",
+    }
+    appwrite_db.get_document.return_value = combined_doc
+    appwrite_db.update_document.return_value = {"$id": "lesson-combined", "status": "published"}
+
+    response = client.post("/lessons/lesson-combined/publish", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert data["id"] == "lesson-combined"
+    assert data["status"] == "published"
+
     appwrite_db.update_document.assert_called_once()
     kwargs = appwrite_db.update_document.call_args.kwargs
     assert kwargs["database_id"] == "chemvibe"
     assert kwargs["collection_id"] == "lessons"
-    assert kwargs["document_id"] == "lesson-1"
+    assert kwargs["document_id"] == "lesson-combined"
     assert kwargs["data"]["status"] == "published"
     assert "updated_at" in kwargs["data"]
 
@@ -589,6 +673,66 @@ def test_publish_lesson_appwrite_not_configured(monkeypatch):
     monkeypatch.setattr(main, "APPWRITE_PROJECT_ID", "")
     response = client.post("/lessons/lesson-1/publish", headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
+# ---------------------------------------------------------------------------
+# /lessons/complete — idempotency & race protection (#97)
+# ---------------------------------------------------------------------------
+def test_complete_lesson_idempotent_no_duplicate_entry(appwrite_db):
+    """Completing the same lesson twice does not create a duplicate entry and
+    awards 0 XP on the second completion."""
+    profile_doc = {
+        "$id": "profile-1",
+        "user_id": "test-admin-user",
+        "completed_lessons": [],
+        "xp": 0,
+        "level": 1,
+        "streak": 0,
+        "hearts": 3,
+        "last_lesson_date": None,
+    }
+    lesson_doc = {
+        "$id": "lesson-1",
+        "challenge": {"difficulty": "medium"},
+    }
+    appwrite_db.list_documents.return_value = {"documents": [profile_doc]}
+    appwrite_db.get_document.return_value = lesson_doc
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    headers = APPWRITE_ADMIN_HEADERS
+    payload = {
+        "lesson_id": "lesson-1",
+        "lesson_title": "SN2",
+        "lesson_category": "Reaktionsmechanismen",
+        "xp_reward": 30,
+        "score": 100,
+        "hearts_remaining": 3,
+    }
+
+    # First completion
+    r1 = client.post("/lessons/complete", json=payload, headers=headers)
+    assert r1.status_code == status.HTTP_200_OK
+    assert r1.json()["lessonEntry"]["xpEarned"] == 30  # medium difficulty
+    assert r1.json()["xp"] == 30
+
+    update_kwargs = appwrite_db.update_document.call_args.kwargs
+    completed = update_kwargs["data"]["completed_lessons"]
+    lesson_entries = [e for e in completed if isinstance(e, dict) and e.get("lessonId") == "lesson-1"]
+    assert len(lesson_entries) == 1  # no duplicate
+
+    # Sync the mocked profile so the second request sees the completed lesson.
+    appwrite_db.list_documents.return_value["documents"][0]["completed_lessons"] = completed
+    appwrite_db.list_documents.return_value["documents"][0]["xp"] = 30
+
+    # Second completion of the same lesson -> 0 XP, still one entry
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+    r2 = client.post("/lessons/complete", json=payload, headers=headers)
+    assert r2.status_code == status.HTTP_200_OK
+    assert r2.json()["lessonEntry"]["xpEarned"] == 0  # already completed
+    update_kwargs2 = appwrite_db.update_document.call_args.kwargs
+    completed2 = update_kwargs2["data"]["completed_lessons"]
+    lesson_entries2 = [e for e in completed2 if isinstance(e, dict) and e.get("lessonId") == "lesson-1"]
+    assert len(lesson_entries2) == 1  # still only one entry
 
 
 def test_ingest_scraped_data_endpoint():
@@ -787,6 +931,21 @@ def public_dns(monkeypatch):
     ],
 )
 async def test_is_allowed_url_blocks_private_ip_literals(url):
+    assert await main.is_allowed_url(url) is False
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # IPv4-mapped IPv6 literal: ::ffff:127.0.0.1 must be blocked as loopback
+        "http://[::ffff:127.0.0.1]/",
+        # IPv4-mapped IPv6 for RFC1918
+        "http://[::ffff:10.0.0.1]/",
+        "http://[::ffff:192.168.1.1]/",
+    ],
+)
+async def test_is_allowed_url_blocks_ipv4_mapped_ipv6(url):
+    """IPv4-mapped IPv6 literals must be normalized to IPv4 before the private-network check."""
     assert await main.is_allowed_url(url) is False
 
 
@@ -1238,6 +1397,29 @@ def test_list_lessons_requires_admin_api_key():
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
 
+def test_admin_mutation_falls_through_to_jwt_when_admin_key_wrong(appwrite_db, monkeypatch):
+    """A wrong x-admin-api-key does NOT disable the Appwrite-JWT path."""
+    # Valid JWT user (allowlisted), but wrong admin API key -> should still authorize via JWT
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-admin-key")
+    with patch("main.Account.get", return_value={"$id": "test-admin-user"}):
+        response = client.get(
+            "/lessons",
+            headers={"X-Admin-API-Key": "wrong-key", "X-Appwrite-JWT": "test-appwrite-jwt"},
+        )
+    assert response.status_code == status.HTTP_200_OK
+
+
+def test_admin_mutation_rejects_when_both_keys_invalid(monkeypatch):
+    """Neither a valid admin key nor a valid JWT -> 401/403."""
+    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-admin-key")
+    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+        response = client.get(
+            "/lessons",
+            headers={"X-Admin-API-Key": "wrong-key", "X-Appwrite-JWT": "test-appwrite-jwt"},
+        )
+    assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
+
+
 def test_list_drafts_requires_admin_api_key():
     """GET /lessons/drafts returns 401 when ADMIN_API_KEY header missing."""
     response = client.get("/lessons/drafts")
@@ -1351,6 +1533,30 @@ def test_rate_limiting_allows_then_blocks(monkeypatch):
         assert r1.status_code == status.HTTP_200_OK
         assert r2.status_code == status.HTTP_200_OK
         assert r3.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    finally:
+        main_module._rate_limit_state = {}
+
+
+def test_rate_limiting_evicts_stale_entries(monkeypatch):
+    """Stale IP entries (all hits outside the window) are evicted to keep state bounded."""
+    import main as main_module
+
+    monkeypatch.setattr(main_module, "RATE_LIMIT_REQUESTS", 5)
+    monkeypatch.setattr(main_module, "RATE_LIMIT_WINDOW_SECONDS", 1)
+    main_module._rate_limit_state = {}
+    try:
+        import time
+
+        # Record a hit for ip-A
+        main_module._rate_limit_state["ip-a"] = [time.time() - 120]  # outside window
+        # Record a current hit for ip-B
+        main_module._rate_limit_state["ip-b"] = [time.time()]
+
+        # ip-a should be evicted (stale), ip-b kept
+        r = client.get("/")
+        assert r.status_code == status.HTTP_200_OK
+        assert "ip-a" not in main_module._rate_limit_state
+        assert "ip-b" in main_module._rate_limit_state
     finally:
         main_module._rate_limit_state = {}
 
@@ -1488,17 +1694,21 @@ async def test_constant_time_compare_empty_true():
 
 
 @pytest.mark.asyncio
-async def test_require_admin_api_key_not_configured_allows(monkeypatch):
-    """When ADMIN_API_KEY is not set, the endpoint stays open (with a warning)."""
+async def test_require_admin_api_key_not_configured_raises_503(monkeypatch):
+    """When ADMIN_API_KEY is not set, the endpoint raises 503 instead of failing open."""
     monkeypatch.setattr(main, "ADMIN_API_KEY", "")
-    assert await main.require_admin_api_key(None) is None
+    with pytest.raises(HTTPException) as exc:
+        await main.require_admin_api_key(None)
+    assert exc.value.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
 
 
 @pytest.mark.asyncio
-async def test_require_spider_api_key_not_configured_allows(monkeypatch):
-    """When SPIDER_API_KEY is not set, the ingestion endpoint stays open."""
+async def test_require_spider_api_key_not_configured_raises_503(monkeypatch):
+    """When SPIDER_API_KEY is not set, the endpoint raises 503 instead of failing open."""
     monkeypatch.setattr(main, "SPIDER_API_KEY", "")
-    assert await main.require_spider_api_key(None) is None
+    with pytest.raises(HTTPException) as exc:
+        await main.require_spider_api_key(None)
+    assert exc.value.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
 
 
 @pytest.mark.asyncio
