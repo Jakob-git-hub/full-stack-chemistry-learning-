@@ -54,7 +54,9 @@ function DidYouKnow({ fact }) {
   return (
     <div className="p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
       <div className="flex items-start gap-3 mb-2">
-        <span className="text-2xl">💡</span>
+        <svg className="w-5 h-5 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
+        </svg>
         <div>
           <p className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider">
             Wusstest du schon?
@@ -95,7 +97,10 @@ function AnimatedXPCounter({ xp }) {
   }, [xp]);
   return (
     <span className="flex items-center gap-1.5 text-[var(--chemvibe-indigo)] font-bold text-sm">
-      ⚡ {displayed} XP
+      <svg className="w-4 h-4 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+      </svg>
+      {displayed} XP
     </span>
   );
 }
@@ -141,11 +146,14 @@ function HeartsDisplay({ hearts, shaking }) {
       {[1, 2, 3].map((i) => (
         <span
           key={i}
-          className={`text-2xl transition-transform duration-200 ${
+          className={`text-2xl transition-transform duration-200 shrink-0 ${
             i <= hearts ? "text-[var(--chemvibe-rose)]" : "text-[var(--chemvibe-muted-soft)]"
           }`}
+          aria-hidden="true"
         >
-          ❤️
+          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
         </span>
       ))}
       <span className="ml-1 text-xs font-semibold text-[var(--chemvibe-muted)]">{hearts} / 3</span>
@@ -269,7 +277,9 @@ export default function LessonInProgress({
                 className="w-10 h-10 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)]"
                 title="Zurück zum Lernpfad"
               >
-                ←
+                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M19 12H5M5 12l4-4-4-4" />
+                </svg>
               </button>
               <div className="hidden sm:flex flex-col">
                 <h1 className="font-bold text-sm text-[var(--chemvibe-ink)] chemvibe-serif">ChemVibe</h1>
@@ -279,11 +289,21 @@ export default function LessonInProgress({
             <div className="flex items-center gap-3">
               <AnimatedXPCounter xp={xpEarnedThisLesson} />
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <span className="text-[var(--chemvibe-amber)] font-bold text-sm">🔥 {streak}</span>
+                <span className="text-[var(--chemvibe-amber)] font-bold text-sm flex items-center gap-1">
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9m2 3h1v2a2 2 0 012 2h2a2 2 0 012-2v-2h1m0 0l3 3m-3-3l3-3" />
+                </svg>
+                {streak}
+              </span>
                 <span className="text-xs text-[var(--chemvibe-muted)]">Streak</span>
               </div>
               <div className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <span className="text-[var(--chemvibe-indigo)] font-bold text-sm">⚡ {xp}</span>
+                <span className="text-[var(--chemvibe-indigo)] font-bold text-sm flex items-center gap-1">
+                  <svg className="w-4 h-4 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                  </svg>
+                  {xp}
+                </span>
                 <span className="text-xs text-[var(--chemvibe-muted)]">XP · Level {level}</span>
               </div>
               <HeartsDisplay hearts={hearts} shaking={heartsShaking} />
@@ -303,7 +323,10 @@ export default function LessonInProgress({
                   className="px-3 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
                   title="Hinweis"
                 >
-                  💡 Hinweis
+                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
+                  </svg>
+                  Hinweis
                 </button>
               )}
             </div>
@@ -419,7 +442,9 @@ export default function LessonInProgress({
             {hintsVisible && hints.length > 0 && (
               <div className="mt-6 p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
                 <div className="flex items-center gap-3 mb-3">
-                  <span className="text-2xl">💡</span>
+                  <svg className="w-5 h-5 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
+                  </svg>
                   <h4 className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider chemvibe-serif">
                     Hinweis
                   </h4>

@@ -82,8 +82,14 @@ export default function AuthForm({ mode = "login", onSuccess }) {
 
         {/* Error Messages */}
         {(authError || formError) && (
-          <div className="mb-6 p-4 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2">
-            <span>⚠️</span>
+          <div
+            role="alert"
+            aria-live="polite"
+            className="mb-6 p-4 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2"
+          >
+            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.188 3 1.732 3z" />
+            </svg>
             <span>{formError || authError}</span>
           </div>
         )}
@@ -209,8 +215,11 @@ export default function AuthForm({ mode = "login", onSuccess }) {
         </div>
 
         {/* Demo Hint */}
-        <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center">
-          💡 Demo-Modus: Appwrite nicht konfiguriert? Die App funktioniert auch ohne Login mit lokalen Daten.
+        <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center flex items-center justify-center gap-2">
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
+          </svg>
+          Demo-Modus: Appwrite nicht konfiguriert? Die App funktioniert auch ohne Login mit lokalen Daten.
         </div>
       </div>
     </div>
