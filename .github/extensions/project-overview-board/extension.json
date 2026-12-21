@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "project-overview-board",
+      "displayName": "Project overview board",
+      "description": "Kanban board for tracking tasks in this project session.",
+      "actions": [
+        {
+          "name": "refresh",
+          "description": "Reload the board state from disk."
+        },
+        {
+          "name": "add_card",
+          "description": "Add a new card to a column.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "columnId": { "type": "string" },
+              "assignee": { "type": "string" },
+              "priority": { "type": "string", "enum": ["low", "medium", "high"] }
+            },
+            "required": ["title", "columnId"]
+          }
+        },
+        {
+          "name": "move_card",
+          "description": "Move a card to another column.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "cardId": { "type": "string" },
+              "columnId": { "type": "string" }
+            },
+            "required": ["cardId", "columnId"]
+          }
+        },
+        {
+          "name": "update_card",
+          "description": "Update a card's title, assignee, or priority.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "cardId": { "type": "string" },
+              "title": { "type": "string" },
+              "assignee": { "type": "string" },
+              "priority": { "type": "string", "enum": ["low", "medium", "high"] }
+            },
+            "required": ["cardId"]
+          }
+        },
+        {
+          "name": "delete_card",
+          "description": "Remove a card from the board.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "cardId": { "type": "string" }
+            },
+            "required": ["cardId"]
+          }
+        }
+      ]
+    }
+  ]
+}
