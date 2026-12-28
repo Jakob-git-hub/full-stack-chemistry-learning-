@@ -100,8 +100,6 @@ backend runs on Heroku.
 
 ## Known issues (checked 2026-12-28)
 
-- `npm run lint` fails with one error: `react-hooks/set-state-in-effect` at
-  `frontend/src/components/LearningTreeEditor.jsx:75`.
 - Backend tests resolve real hostnames; without DNS, 11 of 165 fail. With DNS
   stubbed, all pass.
 - `backend/requirements.txt` has no `scrapy`, which `/generate-spider-lesson`
