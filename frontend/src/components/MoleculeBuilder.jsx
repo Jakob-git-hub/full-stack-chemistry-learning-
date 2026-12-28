@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo, useEffect, memo } from "react";
 import { countAtomsByType } from "../utils/formatUtils";
 import { parseSmiles, moleculesAreIsomorphic } from "../utils/smilesUtils";
+import { difficultyLabel } from "../utils/labels";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -10,6 +11,8 @@ const ATOM_TYPES = {
   hydrogen: { symbol: "H", name: "Wasserstoff", color: "var(--chemvibe-card)", radius: 12 },
   oxygen: { symbol: "O", name: "Sauerstoff", color: "var(--chemvibe-rose)", radius: 16 },
   nitrogen: { symbol: "N", name: "Stickstoff", color: "var(--chemvibe-indigo)", radius: 16 },
+  // Sammeltyp für F, Cl, Br, I; das konkrete Element steht im Atom-Symbol.
+  halogen: { symbol: "X", name: "Halogen", color: "var(--chemvibe-emerald)", radius: 16 },
 };
 
 // Maximale Valenz pro Element-Typ (gebundene Elektronenpaare)
@@ -108,7 +111,14 @@ const TrashIcon = ({ className = "" }) => (
 const BOND_ORDERS = [
   { value: 1, label: "Einfachbindung" },
   { value: 2, label: "Doppelbindung" },
+  { value: 3, label: "Dreifachbindung" },
 ];
+// Versatz der Bindungslinien in Vielfachen von BOND_STROKE_WIDTH (Linien bleiben optisch getrennt)
+const BOND_LINE_OFFSETS = {
+  1: [0],
+  2: [-1, 1],
+  3: [-2, 0, 2],
+};
 const CANVAS_WIDTH = 700;
 const CANVAS_HEIGHT = 500;
 const GRID_SIZE = 40;
@@ -128,6 +138,7 @@ function createPreplacedAtoms(preplacedAtoms) {
   return preplacedAtoms.map((atom, index) => ({
     id: `pre-${index}`,
     type: atom.type,
+    symbol: atom.symbol,
     x: atom.x ?? 200 + index * 60,
     y: atom.y ?? 200,
     locked: true,
@@ -150,7 +161,6 @@ const AtomItem = memo(function AtomItem({
   onSelect,
   onStartDrag,
   onRemove,
-  pointerCapture,
 }) {
   const isSelected = selectedAtomId === atom.id;
   const isLocked = atom.locked;
@@ -158,7 +168,6 @@ const AtomItem = memo(function AtomItem({
 
   return (
     <g
-      key={atom.id}
       transform={`translate(${atom.x},${atom.y})`}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -170,8 +179,8 @@ const AtomItem = memo(function AtomItem({
           }
           return;
         }
-        pointerCapture(e);
         if (!isLocked) {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
           onSelect(atom.id);
           onStartDrag(atom.id);
         }
@@ -195,7 +204,7 @@ const AtomItem = memo(function AtomItem({
         fontFamily="system-ui, sans-serif"
         pointerEvents="none"
       >
-        {typeInfo.symbol}
+        {atom.symbol ?? typeInfo.symbol}
       </text>
       {!isLocked && (
         <circle
@@ -203,6 +212,9 @@ const AtomItem = memo(function AtomItem({
           cy={-typeInfo.radius + 6}
           r={6}
           fill="var(--chemvibe-rose)"
+          // Ohne stopPropagation würde der Atom-Handler den Zeiger einfangen und der
+          // Klick auf den Punkt ginge an das Atom statt an diesen Handler.
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onRemove(atom.id);
@@ -267,6 +279,7 @@ export default function MoleculeBuilder({
   const [draggingAtomId, setDraggingAtomId] = useState(null);
   const [bondMode, setBondMode] = useState(false);
   const [validationResult, setValidationResult] = useState(null); // null | "correct" | "incorrect"
+  const [validationMessage, setValidationMessage] = useState("");
   const [isValidating, setIsValidating] = useState(false);
   const [xpAwarded, setXpAwarded] = useState(false);
 
@@ -283,7 +296,7 @@ export default function MoleculeBuilder({
   // Atom zum Canvas hinzufügen
   // -------------------------------------------------------------------------
   const addAtom = useCallback(
-    (type, x, y) => {
+    (type, x, y, symbol) => {
       // Wenn keine Koordinaten angegeben, platziere den Atom nicht stapelnd
       // (verschiebe ihn leicht vom letzten Atom oder in die Mitte)
       let placeX = x;
@@ -296,6 +309,7 @@ export default function MoleculeBuilder({
       const newAtom = {
         id: `atom-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         type,
+        symbol,
         x: snapToGrid(placeX),
         y: snapToGrid(placeY),
         locked: false,
@@ -449,7 +463,8 @@ export default function MoleculeBuilder({
         const used = atomBondOrder[atom.id] || 0;
         if (used > maxValency) {
           valencyOk = false;
-          valencyMessage = `Das ${atom.type} hat zu viele Bindungen (${used} > ${maxValency}).`;
+          const symbol = atom.symbol ?? ATOM_TYPES[atom.type]?.symbol ?? "?";
+          valencyMessage = `Ein Atom (${symbol}) hat zu viele Bindungen (${used} > ${maxValency}).`;
         }
       });
 
@@ -506,7 +521,11 @@ export default function MoleculeBuilder({
         } else {
           // Atome und Bindungen des selbstgebauten Moleküls als Graph
           const atomIndexById = new Map(atoms.map((atom, i) => [atom.id, i]));
-          const userAtoms = atoms.map((atom) => ({ id: atom.id, type: atom.type }));
+          const userAtoms = atoms.map((atom) => ({
+            id: atom.id,
+            type: atom.type,
+            symbol: atom.symbol,
+          }));
           const userBonds = bonds
             .map((bond) => {
               const a = atomIndexById.get(bond.atom1);
@@ -566,13 +585,15 @@ export default function MoleculeBuilder({
           if (!bondsOk) {
             message = bondsMessage;
           } else if (!valencyOk) {
-            message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
+            message = valencyMessage || "Prüfe die Valenz der Atome.";
           } else if (!connectivityOk) {
             message = connectivityMessage;
+          } else if (isCorrect) {
+            message = "Das Molekül wurde korrekt aufgebaut.";
+          } else if (!isomorphic) {
+            message = "Die Struktur stimmt nicht mit der Ziel-SMILES überein.";
           } else {
-            message = isomorphic
-              ? "Richtig! Das Molekül wurde korrekt aufgebaut."
-              : "Noch nicht ganz richtig. Die Struktur stimmt nicht mit der Ziel-SMILES überein.";
+            message = "Anzahl der Atome oder Bindungen stimmt nicht mit der Zielangabe überein.";
           }
         }
       } else if (target_atoms && target_atoms.length > 0) {
@@ -590,13 +611,13 @@ export default function MoleculeBuilder({
         if (!bondsOk) {
           message = bondsMessage;
         } else if (!valencyOk) {
-          message = valencyMessage || "Noch nicht ganz richtig. Prüfe die Valenz der Atome.";
+          message = valencyMessage || "Prüfe die Valenz der Atome.";
         } else if (!connectivityOk) {
           message = connectivityMessage;
         } else {
           message = isCorrect
-            ? "Richtig! Das Molekül wurde korrekt aufgebaut."
-            : "Noch nicht ganz richtig. Prüfe die Struktur.";
+            ? "Das Molekül wurde korrekt aufgebaut."
+            : "Prüfe die Struktur.";
         }
       } else {
         isCorrect = false;
@@ -604,6 +625,7 @@ export default function MoleculeBuilder({
       }
 
       setValidationResult(isCorrect ? "correct" : "incorrect");
+      setValidationMessage(message);
 
       if (isCorrect && !xpAwarded && onComplete) {
         setXpAwarded(true);
@@ -625,6 +647,7 @@ export default function MoleculeBuilder({
       setBonds([]);
       setSelectedAtomId(null);
       setValidationResult(null);
+      setValidationMessage("");
       setXpAwarded(false);
       setBondMode(false);
       setBondOrder(1);
@@ -636,17 +659,14 @@ export default function MoleculeBuilder({
   // Reset / Neubau
   // -------------------------------------------------------------------------
   const resetMolecule = useCallback(() => {
-    setAtoms([]);
+    setAtoms(createPreplacedAtoms(preplaced_atoms));
     setBonds([]);
     setSelectedAtomId(null);
     setValidationResult(null);
+    setValidationMessage("");
     setXpAwarded(false);
     setBondMode(false);
     setBondOrder(1);
-
-    if (preplaced_atoms && preplaced_atoms.length > 0) {
-      setAtoms(createPreplacedAtoms(preplaced_atoms));
-    }
   }, [preplaced_atoms]);
 
   // Atom-Positionen einmal pro Render als Map, statt pro Bindung ein .find()
@@ -670,7 +690,7 @@ export default function MoleculeBuilder({
       const length = Math.hypot(dx, dy) || 1;
       const offsetX = (-dy / length) * BOND_STROKE_WIDTH;
       const offsetY = (dx / length) * BOND_STROKE_WIDTH;
-      const offsets = (bond.order ?? 1) === 2 ? [-1, 1] : [0];
+      const offsets = BOND_LINE_OFFSETS[bond.order ?? 1] ?? [0];
 
       return offsets.map((offset) => (
         <line
@@ -692,45 +712,21 @@ export default function MoleculeBuilder({
   // Wird per useCallback stabil gehalten, damit AtomItem nicht unnötig re-rendert.
   // -------------------------------------------------------------------------
   const renderAtom = useCallback(
-    (atom) => {
-      const typeInfo = ATOM_TYPES[atom.type] || ATOM_TYPES.carbon;
-      const handlePointerDown = (e) => {
-        e.stopPropagation();
-        if (bondMode) {
-          if (selectedAtomId && selectedAtomId !== atom.id) {
-            toggleBond(selectedAtomId, atom.id, bondOrder);
-          } else if (!selectedAtomId) {
-            setSelectedAtomId(atom.id);
-          }
-          setDraggingAtomId(null);
-          return;
-        }
-        if (e.pointerId != null) {
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        }
-        if (!atom.locked) {
-          setSelectedAtomId(atom.id);
-          setDraggingAtomId(atom.id);
-          setBondMode(false);
-        }
-      };
-
-      return (
-        <AtomItem
-          atom={atom}
-          typeInfo={typeInfo}
-          selectedAtomId={selectedAtomId}
-          draggingAtomId={draggingAtomId}
-          bondMode={bondMode}
-          bondOrder={bondOrder}
-          onBondToggle={toggleBond}
-          onSelect={setSelectedAtomId}
-          onStartDrag={(id) => setDraggingAtomId(id)}
-          onRemove={removeAtom}
-          pointerCapture={handlePointerDown}
-        />
-      );
-    },
+    (atom) => (
+      <AtomItem
+        key={atom.id}
+        atom={atom}
+        typeInfo={ATOM_TYPES[atom.type] || ATOM_TYPES.carbon}
+        selectedAtomId={selectedAtomId}
+        draggingAtomId={draggingAtomId}
+        bondMode={bondMode}
+        bondOrder={bondOrder}
+        onBondToggle={toggleBond}
+        onSelect={setSelectedAtomId}
+        onStartDrag={setDraggingAtomId}
+        onRemove={removeAtom}
+      />
+    ),
     [selectedAtomId, draggingAtomId, bondMode, bondOrder, toggleBond, removeAtom]
   );
 
@@ -744,8 +740,8 @@ export default function MoleculeBuilder({
           const typeInfo = ATOM_TYPES[atomType.type] || ATOM_TYPES.carbon;
           return (
             <button
-              key={atomType.type}
-              onClick={() => addAtom(atomType.type)}
+              key={atomType.symbol ?? atomType.type}
+              onClick={() => addAtom(atomType.type, undefined, undefined, atomType.symbol)}
               className={`w-12 h-12 rounded-[var(--chemvibe-radius-sm)] flex items-center justify-center border-2 transition-all ${
                 selectedAtomId && bondMode
                   ? "border-[var(--chemvibe-amber)] bg-[var(--chemvibe-amber-soft)]"
@@ -768,7 +764,7 @@ export default function MoleculeBuilder({
                       : "text-[var(--chemvibe-card)]"
                   }`}
                 >
-                  {typeInfo.symbol}
+                  {atomType.symbol ?? typeInfo.symbol}
                 </span>
               </div>
             </button>
@@ -796,12 +792,19 @@ export default function MoleculeBuilder({
         }`}
       >
         {isCorrect ? <CheckIcon /> : <CrossIcon />}
-        {isCorrect
-          ? `Richtig! ${xpReward} XP verdient.`
-          : "Noch nicht ganz richtig. Versuche es erneut."}
+        <div className="flex flex-col">
+          <span>
+            {isCorrect
+              ? `Richtig! ${xpReward} XP verdient.`
+              : "Noch nicht ganz richtig. Versuche es erneut."}
+          </span>
+          {validationMessage && (
+            <span className="text-sm font-normal">{validationMessage}</span>
+          )}
+        </div>
       </div>
     );
-  }, [validationResult, xpReward, prefersReducedMotion]);
+  }, [validationResult, validationMessage, xpReward, prefersReducedMotion]);
 
   // -------------------------------------------------------------------------
   // Haupt-Render
@@ -815,7 +818,7 @@ export default function MoleculeBuilder({
             Molekül-Baukasten
           </span>
           <span className="px-2 py-1 rounded-full text-xs font-semibold bg-[var(--chemvibe-card)] border border-[var(--chemvibe-border)]">
-            {difficulty}
+            {difficultyLabel(difficulty)}
           </span>
         </div>
         <h3 className="text-lg font-semibold text-[var(--chemvibe-ink)]">{question}</h3>

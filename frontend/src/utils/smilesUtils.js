@@ -3,10 +3,11 @@
 //
 // Unterstützt eine Teilmenge von SMILES, ausreichend für organische
 // Chemie-Lektionen:
-//   - Atome: C, O, N, H (und zweibuchstabige Elemente wie Cl, Br)
+//   - Atome: C, O, N, H, Halogene F, Cl, Br, I (zweibuchstabige Elemente wie Cl, Br)
 //   - Bindungen: - (einfach), = (doppel), # (dreifach), Default = einfach
 //   - Verzweigungen in Klammern: z. B. CC(C)O
 //   - Ringverschlüsse (Ziffern): erzeugen schließende Bindungen, z. B. C1CCCCC1
+//     oder C=1CCCCC=1 (Bindungssymbol vor der Ziffer)
 // ---------------------------------------------------------------------------
 
 // SMILES-Bindungssymbol → Bindungsreihenfolge
@@ -17,12 +18,16 @@ const BOND_ORDER = {
   ":": 1, // aromatisch, vereinfacht als einfach
 };
 
-// SMILES-Element-Symbol → interner Atom-Typ (wie in MoleculeBuilder verwendet)
+// SMILES-Element-Symbol → interner Atom-Typ (wie in MoleculeBuilder und im Backend verwendet)
 const SMILES_TO_ATOM_TYPE = {
   C: "carbon",
   O: "oxygen",
   N: "nitrogen",
   H: "hydrogen",
+  F: "halogen",
+  Cl: "halogen",
+  Br: "halogen",
+  I: "halogen",
 };
 
 /**
@@ -71,14 +76,14 @@ export function parseSmiles(smiles) {
     return s.slice(start, index);
   }
 
-  // Liest optionales Bindungssymbol, Default = einfach.
+  // Liest optionales Bindungssymbol; null, wenn keins angegeben ist.
   function parseBond() {
     const ch = peek();
     if (ch in BOND_ORDER) {
       index++;
       return BOND_ORDER[ch];
     }
-    return 1;
+    return null;
   }
 
   // Parst eine Kette von Atomen; jedes neue Atom wird an `current` angebunden.
@@ -99,17 +104,18 @@ export function parseSmiles(smiles) {
         index++; // ')' überspringen
         continue;
       }
-      const order = parseBond();
-      if (/[0-9]/.test(ch)) {
-        const digit = ch;
+      const explicitOrder = parseBond();
+      const next = peek();
+      if (/[0-9]/.test(next)) {
+        const digit = next;
         index++;
         const pending = ringOpenings.get(digit);
         if (pending === undefined) {
           // Erstes Auftreten dieser Ziffer: Ringöffnung merken
-          ringOpenings.set(digit, { atomId: current, bondOrder: order });
+          ringOpenings.set(digit, { atomId: current, bondOrder: explicitOrder });
         } else {
           // Zweites Auftreten: schließende Bindung erstellen
-          const ringBondOrder = pending.bondOrder ?? order;
+          const ringBondOrder = pending.bondOrder ?? explicitOrder ?? 1;
           if (current !== null && pending.atomId !== null) {
             bonds.push({ a: pending.atomId, b: current, order: ringBondOrder });
           }
@@ -125,7 +131,7 @@ export function parseSmiles(smiles) {
       const id = atoms.length;
       atoms.push({ id, symbol, type });
       if (current !== null) {
-        bonds.push({ a: current, b: id, order });
+        bonds.push({ a: current, b: id, order: explicitOrder ?? 1 });
       }
       current = id;
     }
@@ -197,7 +203,7 @@ export function moleculesAreIsomorphic(atoms1, bonds1, atoms2, bonds2) {
     const i = order[pos];
     for (let j = 0; j < n; j++) {
       if (used[j]) continue;
-      if (atoms1[i].type !== atoms2[j].type) continue;
+      if (!isSameElement(atoms1[i], atoms2[j])) continue;
       if (!consistent(i, j)) continue;
       mapping[i] = j;
       used[j] = true;
@@ -209,6 +215,13 @@ export function moleculesAreIsomorphic(atoms1, bonds1, atoms2, bonds2) {
   }
 
   return backtrack(0);
+}
+
+// "halogen" ist ein Sammeltyp: nur dort entscheidet zusätzlich das Symbol (z. B. Cl oder Br),
+// sofern beide Atome eines haben.
+function isSameElement(a, b) {
+  if (a.type !== b.type) return false;
+  return a.type !== "halogen" || !a.symbol || !b.symbol || a.symbol === b.symbol;
 }
 
 function buildAdjacency(n, bonds) {

@@ -393,3 +393,133 @@ describe("MoleculeBuilder mobile interactions", () => {
     expect(onComplete).toHaveBeenCalledWith(30);
   });
 });
+
+describe("MoleculeBuilder Rückmeldung, Löschen, Dreifachbindung und Halogene", () => {
+  it("zeigt die Begründung neben der Überschrift, ohne sie zu wiederholen", () => {
+    vi.useFakeTimers();
+    render(<MoleculeBuilder challenge={{ question: "Ohne Ziel." }} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText("Keine Zielstruktur definiert.")).toBeInTheDocument();
+    expect(screen.getByText("Noch nicht ganz richtig. Versuche es erneut.")).toBeInTheDocument();
+    expect(screen.getAllByText(/Noch nicht ganz richtig/)).toHaveLength(1);
+  });
+
+  it("zeigt die Schwierigkeit als deutsches Label", () => {
+    render(<MoleculeBuilder challenge={{ ...challenge, difficulty: "hard" }} />);
+
+    expect(screen.getByText("Schwer")).toBeInTheDocument();
+    expect(screen.queryByText("hard")).not.toBeInTheDocument();
+  });
+
+  it("löscht ein Atom über den Löschpunkt, ohne den Zeiger am Atom einzufangen", () => {
+    const { container } = render(<MoleculeBuilder challenge={challenge} />);
+    const canvas = container.querySelector("svg");
+    const captureSpy = vi.fn();
+    Element.prototype.setPointerCapture = captureSpy;
+
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+      const atom = canvas.querySelector("g[transform]");
+      const deleteDot = atom.querySelectorAll("circle")[1];
+
+      fireEvent.pointerDown(deleteDot, { pointerId: 1 });
+      expect(captureSpy).not.toHaveBeenCalled();
+
+      fireEvent.click(deleteDot);
+      expect(canvas.querySelectorAll("g[transform]")).toHaveLength(0);
+    } finally {
+      delete Element.prototype.setPointerCapture;
+    }
+  });
+
+  it("zeichnet eine Dreifachbindung als drei Linien und akzeptiert C#C", () => {
+    vi.useFakeTimers();
+    const onComplete = vi.fn();
+    const alkyneChallenge = {
+      ...challenge,
+      target_smiles: "C#C",
+      target_atoms: [{ type: "carbon" }, { type: "carbon" }],
+      target_bonds: 3,
+    };
+    const { container } = render(
+      <MoleculeBuilder challenge={alkyneChallenge} onComplete={onComplete} />
+    );
+    const canvas = container.querySelector("svg");
+    const paletteButton = screen.getByRole("button", { name: "Kohlenstoff hinzufügen" });
+
+    fireEvent.click(paletteButton);
+    fireEvent.click(paletteButton);
+    const [firstAtom, secondAtom] = canvas.querySelectorAll("g[transform]");
+
+    fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Dreifachbindung" }));
+    fireEvent.pointerDown(firstAtom, { pointerId: 1 });
+    fireEvent.pointerDown(secondAtom, { pointerId: 2 });
+    expect(canvas.querySelectorAll("line")).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+    expect(onComplete).toHaveBeenCalledWith(30);
+  });
+
+  describe("Halogen-Ziel CCl", () => {
+    const chloromethaneChallenge = {
+      question: "Baue Chlormethan.",
+      palette_atoms: [
+        { type: "carbon", symbol: "C", name: "Kohlenstoff" },
+        { type: "halogen", symbol: "Cl", name: "Chlor" },
+        { type: "halogen", symbol: "Br", name: "Brom" },
+      ],
+      target_smiles: "CCl",
+      target_atoms: [{ type: "carbon" }, { type: "halogen" }],
+      target_bonds: 1,
+    };
+
+    function buildAndCheck(halogenName) {
+      const onComplete = vi.fn();
+      const { container } = render(
+        <MoleculeBuilder challenge={chloromethaneChallenge} onComplete={onComplete} />
+      );
+      const canvas = container.querySelector("svg");
+
+      fireEvent.click(screen.getByRole("button", { name: "Kohlenstoff hinzufügen" }));
+      fireEvent.click(screen.getByRole("button", { name: `${halogenName} hinzufügen` }));
+      const [carbon, halogen] = canvas.querySelectorAll("g[transform]");
+      fireEvent.click(screen.getByRole("button", { name: /Atome verbinden/ }));
+      fireEvent.pointerDown(carbon, { pointerId: 1 });
+      fireEvent.pointerDown(halogen, { pointerId: 2 });
+      fireEvent.click(screen.getByRole("button", { name: /Überprüfen/ }));
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      return onComplete;
+    }
+
+    it("akzeptiert das richtige Halogen (Chlor)", () => {
+      vi.useFakeTimers();
+      const onComplete = buildAndCheck("Chlor");
+
+      expect(screen.getByText(/Richtig!/)).toBeInTheDocument();
+      expect(onComplete).toHaveBeenCalledWith(30);
+    });
+
+    it("lehnt ein anderes Halogen (Brom) an derselben Stelle ab", () => {
+      vi.useFakeTimers();
+      const onComplete = buildAndCheck("Brom");
+
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(
+        screen.getByText("Die Struktur stimmt nicht mit der Ziel-SMILES überein.")
+      ).toBeInTheDocument();
+    });
+  });
+});
