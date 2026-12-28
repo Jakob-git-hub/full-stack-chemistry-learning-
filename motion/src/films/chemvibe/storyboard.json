@@ -1,0 +1,200 @@
+{
+ "film": "ChemVibe",
+ "style": "cinematic",
+ "bpm": 120,
+ "fps": 60,
+ "size": [
+  1920,
+  1080
+ ],
+ "bars": 12,
+ "ring": 1.5,
+ "song": {
+  "file": "song.wav",
+  "start": 0
+ },
+ "accent": "#4f46e5",
+ "shots": [
+  {
+   "at": "1.1",
+   "kind": "macro",
+   "camera": "Makro 8.5x, rx26 ry-24, fährt auf 6x zurück",
+   "ground": "cream",
+   "shows": "Kohlenstoffatom, der bernsteinfarbene Ring geht an"
+  },
+  {
+   "at": "1.2",
+   "kind": "claim",
+   "camera": "Baukasten weich dahinter, Flug durch den Titel auf 2.2",
+   "ground": "cream",
+   "lines": [
+    "ChemVibe",
+    "Organische Chemie zum _Anfassen._"
+   ],
+   "wordsOut": "2.2"
+  },
+  {
+   "at": "2.2",
+   "kind": "captioned",
+   "camera": "Raked 3x, rx26 ry-28, ruht auf jedem Einrasten",
+   "ground": "cream",
+   "lines": [
+    "Baue Moleküle _selbst._"
+   ],
+   "shows": "Vier H-Atome werden gezogen und rasten um das C ein"
+  },
+  {
+   "at": "4.1",
+   "kind": "proof",
+   "camera": "Gegenschuss ry+32, zieht zurück mit jeder Bindung",
+   "ground": "cream",
+   "shows": "Vier Bindungen ziehen sich"
+  },
+  {
+   "at": "5.1",
+   "kind": "proof",
+   "camera": "Makro auf Überprüfen ry-30, Whip auf das Ergebnis",
+   "ground": "cream",
+   "shows": "Klick, Prüfe..., Richtig! 30 XP verdient."
+  },
+  {
+   "at": "6.3",
+   "kind": "captioned",
+   "camera": "Fahrt über die Karten, dann zurück auf Levelaufstieg",
+   "ground": "cream",
+   "lines": [
+    "XP, Streak, _Level._"
+   ],
+   "shows": "XP zählt auf 30, Streak 6 auf 7, Levelaufstieg"
+  },
+  {
+   "at": "8.1",
+   "kind": "proof",
+   "camera": "ry+26, Schwenk auf die Herzen, ry-16 auf die richtige Antwort",
+   "ground": "cream",
+   "shows": "Falsche Antwort kostet ein Leben, dann richtig"
+  },
+  {
+   "at": "9.1",
+   "kind": "proof",
+   "camera": "Flache Fahrt entlang der Karten, zieht auf",
+   "ground": "cream",
+   "shows": "Lernpfad: drei Haken landen"
+  },
+  {
+   "at": "10.1",
+   "kind": "tagline",
+   "camera": "frontal, langsamer Push",
+   "ground": "accent",
+   "lines": [
+    "Lernen wie",
+    "ein Spiel."
+   ]
+  },
+  {
+   "at": "11.1",
+   "kind": "end",
+   "camera": "Zeichen im Makro, zieht zurück",
+   "ground": "cream",
+   "lines": [
+    "ChemVibe",
+    "Organische Chemie, Molekül für Molekül."
+   ],
+   "shows": "Zeichen mit Ring, Name und Zeile"
+  }
+ ],
+ "hits": [
+  {
+   "at": "2.1",
+   "what": "Treffer"
+  },
+  {
+   "at": "2.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "2.4",
+   "what": "Treffer"
+  },
+  {
+   "at": "3.1",
+   "what": "Treffer"
+  },
+  {
+   "at": "3.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "4.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "4.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "4.4",
+   "what": "Treffer"
+  },
+  {
+   "at": "5.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "6.1",
+   "what": "Treffer"
+  },
+  {
+   "at": "7.1",
+   "what": "Treffer"
+  },
+  {
+   "at": "7.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "7.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "8.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "8.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "8.4",
+   "what": "Treffer"
+  },
+  {
+   "at": "9.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "9.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "9.4",
+   "what": "Treffer"
+  },
+  {
+   "at": "10.2",
+   "what": "Treffer"
+  },
+  {
+   "at": "11.3",
+   "what": "Treffer"
+  },
+  {
+   "at": "12.1",
+   "what": "Treffer"
+  },
+  {
+   "at": "13.1",
+   "what": "Treffer"
+  }
+ ]
+}
