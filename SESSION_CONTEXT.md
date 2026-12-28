@@ -79,8 +79,7 @@ full-stack-chemistry-learning-/
 │
 └── chem_spider/                     # Scrapy Spider (Zyte Scrapy Cloud Deploy)
     ├── __init__.py
-    ├── items.py                     # ChemistryPageItem, ChemistryTopicItem
-    ├── middlewares.py               # Spider/Downloader Middlewares
+    ├── items.py                     # ChemistryPageItem
     ├── pipelines.py                 # JSON-Save + POST zu Backend API
     ├── settings.py                  # Scrapy Settings (Throttling, Retry, Zyte-Config)
     ├── spiders/

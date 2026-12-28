@@ -82,7 +82,7 @@ chem-vibe-project/
 │
 ├── chem_spider/              # Scrapy spider (Zyte Scrapy Cloud deploy)
 │   ├── spiders/chemistry.py  # Main spider (URLs, topic, category, difficulty)
-│   ├── items.py, middlewares.py, pipelines.py, settings.py
+│   ├── items.py, pipelines.py, settings.py
 │
 ├── scrapy.cfg                # Scrapy config (ROOT level for Zyte deploy)
 ├── spider-requirements.txt   # Python deps for spider
