@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import LessonResult from "./LessonResult";
 
 // Mock des UserProfileContext
@@ -110,5 +110,97 @@ describe("LessonResult", () => {
     await waitFor(() => {
       expect(screen.queryByText(/Neue Erfolge freigeschaltet/)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("Confetti", () => {
+  let frames;
+  let nextFrameId;
+  let now;
+  let ctx;
+
+  // Führt alle wartenden Animationsframes einmal aus (manuelle rAF-Warteschlange)
+  const flushFrame = () => {
+    const pending = [...frames.values()];
+    frames.clear();
+    act(() => {
+      pending.forEach((cb) => {
+        now += 16;
+        cb(now);
+      });
+    });
+  };
+  const flushFrames = (count) => {
+    for (let i = 0; i < count; i++) flushFrame();
+  };
+  const flushTimers = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const drawCount = () => ctx.clearRect.mock.calls.length;
+
+  beforeEach(() => {
+    frames = new Map();
+    nextFrameId = 1;
+    now = 0;
+    ctx = {
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      const id = nextFrameId++;
+      frames.set(id, cb);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+      frames.delete(id);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("zeichnet über mehrere Frames und hört nach dem Ausklingen auf", async () => {
+    const { container } = render(<LessonResult {...defaultProps} />);
+    await flushTimers();
+    flushFrames(5);
+    expect(drawCount()).toBeGreaterThanOrEqual(5);
+
+    flushFrames(100);
+    expect(frames.size).toBe(0);
+    expect(container.querySelector("canvas")).toHaveClass("opacity-0");
+  });
+
+  it("animiert erneut, wenn ein neuer Auslöser nach einem abgeschlossenen Ausbruch kommt", async () => {
+    const { container, rerender } = render(<LessonResult {...defaultProps} />);
+    await flushTimers();
+    flushFrames(100);
+    expect(frames.size).toBe(0);
+
+    const before = drawCount();
+    rerender(<LessonResult {...defaultProps} lesson={{ ...defaultProps.lesson, id: "lesson-2" }} />);
+    await flushTimers();
+    flushFrames(5);
+    expect(drawCount()).toBeGreaterThanOrEqual(before + 5);
+    expect(container.querySelector("canvas")).toHaveClass("opacity-100");
+  });
+
+  it("bricht die Animation beim Unmount ab", async () => {
+    const { unmount } = render(<LessonResult {...defaultProps} />);
+    await flushTimers();
+    flushFrames(2);
+
+    unmount();
+    expect(window.cancelAnimationFrame).toHaveBeenCalled();
+    expect(frames.size).toBe(0);
+    const before = drawCount();
+    flushFrames(3);
+    expect(drawCount()).toBe(before);
   });
 });

@@ -155,9 +155,10 @@ function Confetti({ trigger = 0 }) {
     }
 
     setActive(true);
+    let running = true;
     let frame;
     const animate = () => {
-      if (!active) return;
+      if (!running) return;
       ctx.clearRect(0, 0, width, height);
       let alive = false;
       particles.forEach((p) => {
@@ -191,7 +192,10 @@ function Confetti({ trigger = 0 }) {
       }
     };
     frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
   }, [trigger, prefersReduced]);
 
   return (
@@ -251,8 +255,6 @@ export default function LessonResult({
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const [leveledUp, setLeveledUp] = useState(false);
   const [newBadges, setNewBadges] = useState([]);
-  // Ankündigte Erfolge über Komponenten-Remounts hinweg merken (einmal pro Sitzung)
-  const announcedBadgeIds = announcedBadgeIdsModule;
 
   const xp = profile?.xp ?? 0;
   const streak = profile?.streak ?? 0;
@@ -330,8 +332,8 @@ export default function LessonResult({
   useEffect(() => {
     if (!getAchievements) return;
     const unlocked = (getAchievements() ?? []).filter((a) => a.unlocked);
-    const newly = unlocked.filter((a) => !announcedBadgeIds.has(a.id));
-    newly.forEach((a) => announcedBadgeIds.add(a.id));
+    const newly = unlocked.filter((a) => !announcedBadgeIdsModule.has(a.id));
+    newly.forEach((a) => announcedBadgeIdsModule.add(a.id));
     if (newly.length > 0) {
       // setState außerhalb des synchronischen Effekt-Körpers, um
       // react-hooks/set-state-in-effect zu vermeiden
