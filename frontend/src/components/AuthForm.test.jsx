@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AuthForm from "./AuthForm";
 
@@ -16,8 +16,8 @@ vi.mock("../context/AuthContext", () => ({
   })),
 }));
 
-function renderForm({ mode = "login", onSuccess } = {}) {
-  return render(<AuthForm mode={mode} onSuccess={onSuccess} />);
+function renderForm({ mode = "login", onSuccess, onBack } = {}) {
+  return render(<AuthForm mode={mode} onSuccess={onSuccess} onBack={onBack} />);
 }
 
 describe("AuthForm", () => {
@@ -25,6 +25,11 @@ describe("AuthForm", () => {
     vi.clearAllMocks();
     mockLogin.mockResolvedValue({});
     mockRegister.mockResolvedValue({});
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("rendert das Login-Formular standardmäßig", () => {
@@ -65,15 +70,56 @@ describe("AuthForm", () => {
     expect(mockRegister).not.toHaveBeenCalled();
   });
 
-  it("Register: blockiert bei Passwort kürzer als 6 Zeichen", async () => {
+  it("Register: Passwort-Feld hat minLength 8", () => {
+    renderForm({ mode: "register" });
+    expect(screen.getByLabelText(/^Passwort\s*$/i)).toHaveAttribute("minLength", "8");
+  });
+
+  it("Register: blockiert bei Passwort kürzer als 8 Zeichen", async () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "kurz" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "kurz" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "sieben7" } });
+    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "sieben7" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
-    expect(screen.getByText(/Passwort muss mindestens 6 Zeichen haben/i)).toBeInTheDocument();
+    expect(screen.getByText(/Passwort muss mindestens 8 Zeichen haben/i)).toBeInTheDocument();
     expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it("Login: kein Mindestlänge-Check clientseitig", async () => {
+    renderForm({ mode: "login" });
+    expect(screen.getByLabelText(/^Passwort\s*$/i)).not.toHaveAttribute("minLength");
+    fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: /Anmelden/i }));
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith("a@b.de", "abc");
+    });
+  });
+
+  it("zeigt den Zurück-Button nur wenn onBack übergeben wird", () => {
+    const { unmount } = renderForm({ mode: "login" });
+    expect(screen.queryByRole("button", { name: /Zurück/i })).not.toBeInTheDocument();
+    unmount();
+
+    const onBack = vi.fn();
+    renderForm({ mode: "login", onBack });
+    const backButton = screen.getByRole("button", { name: /Zurück/i });
+    expect(backButton).toHaveAttribute("type", "button");
+    fireEvent.click(backButton);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(mockLogin).not.toHaveBeenCalled();
+  });
+
+  it("zeigt den Demo-Hinweis nur wenn Appwrite nicht konfiguriert ist", () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "");
+    const { unmount } = renderForm({ mode: "login" });
+    expect(screen.getByText(/Demo-Modus/i)).toBeInTheDocument();
+    unmount();
+
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project");
+    renderForm({ mode: "login" });
+    expect(screen.queryByText(/Demo-Modus/i)).not.toBeInTheDocument();
   });
 
   it("Register: blockiert bei fehlendem Namen", async () => {
