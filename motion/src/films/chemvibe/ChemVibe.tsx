@@ -155,8 +155,8 @@ const Results = () => (
 // 8.1 Quiz: falsche Antwort kostet ein Leben, dann richtig
 const camQuiz = (f: number) => camAt(f, [
   [CUTS.quiz, {ax: 680, ay: 430, s: 1.25, rx: 20, ry: 26, rz: 4}],
-  [WRONG, {ax: 690, ay: 440, s: 1.14, rx: 16, ry: 20, rz: 3}],
-  [G.bar(8, 3), {ax: 740, ay: 410, s: 1.16, rx: 18, ry: 10, rz: 1}],
+  [WRONG, {ax: 690, ay: 520, s: 1.12, rx: 16, ry: 20, rz: 3}],
+  [G.bar(8, 3), {ax: 740, ay: 500, s: 1.16, rx: 18, ry: 10, rz: 1}],
   [CORRECT, {ax: 680, ay: 580, s: 1.2, rx: 12, ry: -16, rz: -2}],
   [CUTS.tree, {ax: 680, ay: 585, s: 1.25, rx: 10, ry: -12, rz: -2}],
 ]);
@@ -211,7 +211,7 @@ const End = () => {
         <Mark s={size} ring={0.6 + 0.4 * Math.exp(-Math.max(0, f - G.bar(13, 1)) / 30) * (f >= G.bar(13, 1) ? 1 : 0.6)} />
       </div>
       <Slam text="ChemVibe" at={G.bar(11, 3)} size={0.2} color={C.ink} font={SERIF} weight={700} y={0.57} mode="rise" />
-      <Slam text="Organische Chemie, Molekül für Molekül." at={G.bar(12, 1)} size={0.052} color={C.ink2} weight={500} y={0.77} mode="rise" />
+      <Slam text="Organische Chemie, Molekül für _Molekül._" accent={C.indigo} accentAt={G.bar(12, 3)} at={G.bar(12, 1)} size={0.052} color={C.ink2} weight={500} y={0.77} mode="rise" />
     </AbsoluteFill>
   );
 };
