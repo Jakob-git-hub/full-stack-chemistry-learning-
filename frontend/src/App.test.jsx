@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useEffect } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
 
@@ -27,18 +26,14 @@ vi.mock("./services/appwrite", () => ({
   },
 }));
 
-// Mock Preloader so the entry sequence finishes immediately in tests, making
-// the preloader-gated Header available without waiting on real timers.
-vi.mock("./components/Preloader", () => ({
-  default: function Preloader({ onFinish }) {
-    useEffect(() => {
-      onFinish?.();
-    }, [onFinish]);
-    return null;
+vi.mock("appwrite", async (importOriginal) => ({
+  ...(await importOriginal()),
+  Account: class {
+    get = async () => ({ $id: "user-1", name: "Alice", email: "alice@example.com" });
   },
 }));
 
-import { fetchPublishedLessons, tracking } from "./services/appwrite";
+import { client, fetchPublishedLessons, tracking } from "./services/appwrite";
 
 describe("App", () => {
   beforeEach(() => {
@@ -47,6 +42,24 @@ describe("App", () => {
 
   afterEach(() => {
     localStorage.removeItem("chemvibe_theme");
+    client.config.project = "";
+  });
+
+  it("does not contact Appwrite in demo mode", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" });
+    expect(fetchPublishedLessons).not.toHaveBeenCalled();
+  });
+
+  it("removes the learning path when another view opens", async () => {
+    render(<App />);
+    await screen.findByText("Lektionen entdecken");
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+    expect(await screen.findByText("Erscheinungsbild")).toBeInTheDocument();
+    await waitFor(
+      () => expect(screen.queryByText("Lektionen entdecken")).not.toBeInTheDocument(),
+      { timeout: 3000 }
+    );
   });
 
   it("renders the skill tree view by default", async () => {
@@ -75,6 +88,7 @@ describe("App", () => {
   });
 
   it("keeps the base lesson tree when published lessons are available", async () => {
+    client.config.project = "test-project";
     fetchPublishedLessons.mockResolvedValue([
       {
         id: "published-1",

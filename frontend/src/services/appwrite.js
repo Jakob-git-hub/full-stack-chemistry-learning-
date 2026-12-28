@@ -1,4 +1,4 @@
-import { Analytics, Client, Databases, ID, Query, Tracking } from "appwrite";
+import { Analytics, Client, Databases, Query, Tracking } from "appwrite";
 
 // ---------------------------------------------------------------------------
 // Appwrite Web SDK Konfiguration
@@ -41,6 +41,7 @@ if (tracking) {
  * Aufruf in main.jsx nach React-Mount.
  */
 export async function testAppwriteConnection() {
+  if (!projectId) return false; // Demo-Modus: nichts zu testen
   try {
     await client.ping();
     console.log("✅ Appwrite connected successfully");
@@ -57,10 +58,16 @@ export const APPWRITE_CONFIG = {
   PROFILES_COLLECTION_ID: import.meta.env.VITE_APPWRITE_PROFILES_COLLECTION_ID || "6ae3491c0021a86ab1b0",
 };
 
+const LIST_PAGE_SIZE = 100;
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /**
  * Parst das `challenge`-Feld, falls es als JSON-String gespeichert wurde
  * (z. B. durch `json.dumps()` im Backend). Ist es bereits ein Objekt, wird
- * es unverändert zurückgegeben.
+ * es unverändert zurückgegeben. Ungültiges JSON ergibt `null`.
  */
 function parseChallenge(challenge) {
   if (challenge === null || challenge === undefined) {
@@ -71,10 +78,28 @@ function parseChallenge(challenge) {
       return JSON.parse(challenge);
     } catch (err) {
       console.warn("Fehler beim Parsen des challenge-Felds:", err.message);
-      return challenge;
+      return null;
     }
   }
   return challenge;
+}
+
+/**
+ * Parst das `sections`-Feld kombinierter Lektionen. Liefert `null`, wenn kein
+ * gültiges Array vorliegt, damit die Lektion als Einzellektion behandelt wird.
+ * Jeder Abschnitt bekommt sein eigenes `challenge` ebenfalls geparst.
+ */
+function parseSections(sections) {
+  const parsed = parseChallenge(sections);
+  if (!Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed.map((section) => {
+    if (!isPlainObject(section)) return null;
+    if (section.challenge === undefined) return section;
+    const challenge = parseChallenge(section.challenge);
+    return { ...section, challenge: isPlainObject(challenge) ? challenge : null };
+  }).filter(Boolean);
 }
 
 /** Stabile Sortierung: Lektionen mit gesetzter `order` (aufsteigend) zuerst, danach Rest nach Erstellungsdatum. */
@@ -95,6 +120,8 @@ function mapLessonDocument(doc) {
     category: doc.category,
     theory: doc.theory,
     challenge: parseChallenge(doc.challenge),
+    lesson_type: doc.lesson_type ?? null,
+    sections: parseSections(doc.sections),
     status: doc.status,
     topic: doc.topic,
     order: typeof doc.order === "number" ? doc.order : null,
@@ -114,13 +141,28 @@ export async function fetchLessons(statusFilter = null) {
       queries.push(Query.equal("status", statusFilter));
     }
 
-    const response = await databases.listDocuments(
-      APPWRITE_CONFIG.DATABASE_ID,
-      APPWRITE_CONFIG.COLLECTION_ID,
-      queries
-    );
+    // Appwrite liefert standardmäßig nur 25 Dokumente: seitenweise bis zum Ende laden.
+    const documents = [];
+    let cursor = null;
+    for (;;) {
+      const pageQueries = [...queries, Query.limit(LIST_PAGE_SIZE)];
+      if (cursor) {
+        pageQueries.push(Query.cursorAfter(cursor));
+      }
+      const response = await databases.listDocuments(
+        APPWRITE_CONFIG.DATABASE_ID,
+        APPWRITE_CONFIG.COLLECTION_ID,
+        pageQueries
+      );
+      const page = response.documents || [];
+      documents.push(...page);
+      if (page.length < LIST_PAGE_SIZE) {
+        break;
+      }
+      cursor = page[page.length - 1].$id;
+    }
 
-    return sortLessonsByOrder(response.documents.map(mapLessonDocument));
+    return sortLessonsByOrder(documents.map(mapLessonDocument));
   } catch (error) {
     console.error("Fehler beim Laden der Lektionen:", error);
     throw error;
@@ -146,7 +188,7 @@ export async function fetchLessonById(lessonId) {
 }
 
 /** Demo-Modus: Appwrite ist nicht konfiguriert (keine VITE_APPWRITE_PROJECT_ID). */
-export function isDemoMode() {
+function isDemoMode() {
   return !import.meta.env.VITE_APPWRITE_PROJECT_ID;
 }
 
@@ -223,4 +265,4 @@ export async function fetchPublishedLessons() {
   return fetchLessons("published");
 }
 
-export { client, databases, ID, Query };
+export { client, databases, Query };

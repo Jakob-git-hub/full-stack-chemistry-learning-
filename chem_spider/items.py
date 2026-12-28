@@ -19,13 +19,3 @@ class ChemistryPageItem(scrapy.Item):
     topic = scrapy.Field()
     source = scrapy.Field()
     scraped_at = scrapy.Field()
-
-
-class ChemistryTopicItem(scrapy.Item):
-    """Item representing a chemistry topic with its content."""
-
-    topic = scrapy.Field()
-    category = scrapy.Field()
-    difficulty = scrapy.Field()
-    pages = scrapy.Field()  # List of ChemistryPageItem dicts
-    summary = scrapy.Field()

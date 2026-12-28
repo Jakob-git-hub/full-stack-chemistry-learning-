@@ -105,13 +105,37 @@ function QuizActivity({ challenge, onComplete, onLoseHeart, xpReward }) {
   );
 }
 
+// Aufgabentypen mit eigener Ansicht. Ohne `type` gilt der Molekül-Baukasten
+// (wie im Backend-Standard), damit ältere Lektionen weiter funktionieren.
+const SUPPORTED_CHALLENGE_TYPES = ["molecule_builder", "tutorial", "quiz"];
+
+export function isSupportedChallengeType(challenge) {
+  if (!challenge || typeof challenge !== "object") return false;
+  return !challenge.type || SUPPORTED_CHALLENGE_TYPES.includes(challenge.type);
+}
+
+function UnsupportedActivity() {
+  return (
+    <div
+      role="status"
+      className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] p-4 text-sm leading-6 text-[var(--chemvibe-ink-secondary)]"
+    >
+      Diese Aufgabe kann in der App noch nicht angezeigt werden. Du kannst trotzdem weitermachen.
+    </div>
+  );
+}
+
 export default function LessonActivity({
   challenge,
   onComplete,
   onLoseHeart,
   xpReward = 30,
 }) {
-  if (challenge?.type === "tutorial") {
+  if (!isSupportedChallengeType(challenge)) {
+    return <UnsupportedActivity />;
+  }
+
+  if (challenge.type === "tutorial") {
     return (
       <TutorialActivity
         challenge={challenge}
@@ -121,7 +145,7 @@ export default function LessonActivity({
     );
   }
 
-  if (challenge?.type === "quiz") {
+  if (challenge.type === "quiz") {
     return (
       <QuizActivity
         challenge={challenge}

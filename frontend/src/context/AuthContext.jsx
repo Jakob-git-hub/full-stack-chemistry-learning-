@@ -47,7 +47,7 @@ export function AuthProvider({ children }) {
     try {
       const currentUser = await account.get();
       setUser(currentUser);
-    } catch (err) {
+    } catch {
       // Keine Session - User ist nicht eingeloggt
       setUser(null);
     } finally {
@@ -161,45 +161,6 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // -------------------------------------------------------------------------
-  // Passwort zurücksetzen (E-Mail senden)
-  // -------------------------------------------------------------------------
-  const requestPasswordReset = async (email) => {
-    setError(null);
-    try {
-      await account.createRecovery(email, `${window.location.origin}/reset-password`);
-    } catch (err) {
-      setError(err.message || "Fehler beim Senden der Reset-E-Mail");
-      throw err;
-    }
-  };
-
-  // -------------------------------------------------------------------------
-  // Passwort zurücksetzen (mit Token)
-  // -------------------------------------------------------------------------
-  const resetPassword = async (userId, secret, password, passwordAgain) => {
-    setError(null);
-    try {
-      await account.updateRecovery(userId, secret, password, passwordAgain);
-    } catch (err) {
-      setError(err.message || "Passwort-Reset fehlgeschlagen");
-      throw err;
-    }
-  };
-
-  // -------------------------------------------------------------------------
-  // E-Mail verifizieren
-  // -------------------------------------------------------------------------
-  const sendVerificationEmail = async () => {
-    if (!user) return;
-    try {
-      await account.createVerification(`${window.location.origin}/verify-email`);
-    } catch (err) {
-      setError(err.message || "Verifizierungs-E-Mail konnte nicht gesendet werden");
-      throw err;
-    }
-  };
-
   const value = {
     user,
     loading,
@@ -207,9 +168,6 @@ export function AuthProvider({ children }) {
     register,
     login,
     logout,
-    requestPasswordReset,
-    resetPassword,
-    sendVerificationEmail,
     checkSession,
   };
 

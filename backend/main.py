@@ -13,6 +13,7 @@ Alle API-Schlüssel und Konfigurationen über os.getenv().
 """
 
 import asyncio
+import hmac
 import ipaddress
 import json
 import logging
@@ -27,7 +28,7 @@ from pathlib import Path
 from urllib.parse import quote
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 
 from dotenv import load_dotenv
@@ -270,25 +271,6 @@ def get_authenticated_appwrite_user(
         ) from None
 
 
-async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -> None:
-    """Protect admin-facing mutating endpoints with ADMIN_API_KEY.
-
-    When ADMIN_API_KEY is not configured, the endpoint is unavailable (503)
-    rather than failing open. This prevents accidental unauthenticated access
-    when the key is missing in production.
-    """
-    if not ADMIN_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin API key not configured",
-        )
-    if not x_admin_api_key or not _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Admin API key required",
-        )
-
-
 async def require_admin_mutation(
     x_admin_api_key: Optional[str] = Header(None),
     x_appwrite_jwt: Optional[str] = Header(None),
@@ -410,12 +392,7 @@ async def require_spider_api_key(
 
 def _constant_time_compare(a: str, b: str) -> bool:
     """Constant-time string comparison to avoid timing leaks."""
-    if len(a) != len(b):
-        return False
-    result = 0
-    for x, y in zip(a, b):
-        result |= ord(x) ^ ord(y)
-    return result == 0
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
 
 def _api_error(
@@ -1975,8 +1952,9 @@ async def complete_lesson(
 
             # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
             # Herzstand nach dem Lektionsabschluss).
-            new_hearts = int(request.hearts_remaining or 3)
-            current_hearts = int(profile.get("hearts") or 3)
+            new_hearts = request.hearts_remaining
+            profile_hearts = profile.get("hearts")
+            current_hearts = 3 if profile_hearts is None else int(profile_hearts)
             last_heart_regen = profile.get("last_heart_regen")
             if new_hearts >= 3:
                 last_heart_regen = None
@@ -2009,8 +1987,6 @@ async def complete_lesson(
             if already_completed or last_lesson_date == today:
                 streak = int(profile.get("streak") or 0)
             else:
-                from datetime import timedelta
-
                 yesterday = (now.date() - timedelta(days=1)).isoformat()
                 streak = (
                     int(profile.get("streak") or 0) + 1
@@ -2396,8 +2372,6 @@ async def ingest_scraped_data(
 ):
     """Receives scraped items from the Zyte spider, structures them into a lesson
     via LangChain, and saves the lesson as a draft in Appwrite."""
-    import logging
-
     logger = logging.getLogger("chemvibe.scraped_data")
     logger.info(
         "Received scraped data from spider=%s item_count=%d scraped_at=%s",

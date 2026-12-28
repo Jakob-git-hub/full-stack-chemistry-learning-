@@ -60,6 +60,10 @@ The standalone spider can also push items to `POST /scraped-data`.
 
 - `App.jsx` holds the view state (`view`, no router), the skill tree and the
   hardcoded `BASE_LESSONS`, which are always shown ahead of published lessons.
+- German labels for stored English keys (category, difficulty, activity type) come
+  from `utils/labels.js`.
+- Shared SVG icons live in `components/Icons.jsx`; add new icons there instead of
+  inline copies.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built

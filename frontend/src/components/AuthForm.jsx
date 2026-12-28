@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { BulbIcon } from "./Icons";
 
 // ---------------------------------------------------------------------------
 // Auth Form Component (Login / Register)
 // ---------------------------------------------------------------------------
-export default function AuthForm({ mode = "login", onSuccess }) {
+export default function AuthForm({ mode = "login", onSuccess, onBack }) {
   const { login, register, error: authError } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [formError, setFormError] = useState("");
@@ -16,6 +17,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
   });
 
   const isRegister = mode === "register";
+  const isDemoMode = !import.meta.env.VITE_APPWRITE_PROJECT_ID;
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -31,8 +33,8 @@ export default function AuthForm({ mode = "login", onSuccess }) {
         setFormError("Passwörter stimmen nicht überein");
         return;
       }
-      if (formData.password.length < 6) {
-        setFormError("Passwort muss mindestens 6 Zeichen haben");
+      if (formData.password.length < 8) {
+        setFormError("Passwort muss mindestens 8 Zeichen haben");
         return;
       }
       if (!formData.name.trim()) {
@@ -70,7 +72,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
           <div className="w-16 h-16 rounded-[var(--chemvibe-radius)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)]">
             C
           </div>
-          <h2 className="chemvibe-serif text-fluid-xl text-[var(--chemvibe-ink)]">
+          <h2 className="font-serif text-fluid-xl text-[var(--chemvibe-ink)]">
             {isRegister ? "Account erstellen" : "Willkommen zurück"}
           </h2>
           <p className="text-[var(--chemvibe-ink-secondary)] mt-2">
@@ -143,6 +145,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
               value={formData.password}
               onChange={handleChange}
               required
+              minLength={isRegister ? 8 : undefined}
               autoComplete={isRegister ? "new-password" : "current-password"}
               className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
               placeholder="••••••••"
@@ -214,13 +217,23 @@ export default function AuthForm({ mode = "login", onSuccess }) {
           )}
         </div>
 
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="mt-4 w-full py-2 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] hover:text-[var(--chemvibe-ink)] transition-colors"
+          >
+            Zurück
+          </button>
+        )}
+
         {/* Demo Hint */}
-        <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center flex items-center justify-center gap-2">
-          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-          </svg>
-          Demo-Modus: Appwrite nicht konfiguriert? Die App funktioniert auch ohne Login mit lokalen Daten.
-        </div>
+        {isDemoMode && (
+          <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center flex items-center justify-center gap-2">
+            <BulbIcon className="w-4 h-4" />
+            Demo-Modus: Die App funktioniert auch ohne Login mit lokalen Daten.
+          </div>
+        )}
       </div>
     </div>
   );
