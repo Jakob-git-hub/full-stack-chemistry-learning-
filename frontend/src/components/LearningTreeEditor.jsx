@@ -6,25 +6,7 @@ import {
   updateLesson,
   reorderLessons,
 } from "../services/lessonGenerator";
-
-const CATEGORY_ORDER = [
-  "Organic Chemistry",
-  "Inorganic Chemistry",
-  "Physical Chemistry",
-  "Analytical",
-];
-
-const DEFAULT_CATEGORIES = [
-  { key: "Organic Chemistry", label: "Organische Chemie" },
-  { key: "Inorganic Chemistry", label: "Anorganische Chemie" },
-  { key: "Physical Chemistry", label: "Physikalische Chemie" },
-  { key: "Analytical", label: "Analytik" },
-];
-
-const categoryLabel = (key) => {
-  const found = DEFAULT_CATEGORIES.find((c) => c.key === key);
-  return found ? found.label : key || "Ohne Kategorie";
-};
+import { CATEGORY_ORDER, categoryLabel, difficultyLabel } from "../utils/labels.js";
 
 const statusLabel = (status) =>
   ({
@@ -32,12 +14,12 @@ const statusLabel = (status) =>
     published: "Veröffentlicht",
   }[status] || status);
 
-const difficultyLabel = (d) =>
-  ({
-    easy: "Einfach",
-    medium: "Mittel",
-    hard: "Schwer",
-  }[d] || d);
+/** Gleiche Reihenfolge wie im Lernpfad: gesetzte `order` zuerst, danach nach Erstelldatum. */
+const compareLessons = (a, b) => {
+  const orderA = a.order ?? Number.MAX_SAFE_INTEGER;
+  const orderB = b.order ?? Number.MAX_SAFE_INTEGER;
+  return orderA - orderB || String(a.created_at || "").localeCompare(String(b.created_at || ""));
+};
 
 const chipClass = (kind) => {
   if (kind === "published")
@@ -51,14 +33,17 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
   const [lessons, setLessons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(new Set());
   const [deleting, setDeleting] = useState(new Set());
   const [categoryEdit, setCategoryEdit] = useState(null);
   const categoryEditRef = useRef(null);
+  const cancelCategoryEditRef = useRef(false);
 
   const loadLessons = useCallback(async () => {
     setError(null);
+    setLoadFailed(false);
     setLoading(true);
     try {
       const data = await fetchLessonsAdmin();
@@ -66,6 +51,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
     } catch (err) {
       console.error("Lernbaum laden fehlgeschlagen:", err);
       setError("Lernbaum konnte nicht geladen werden.");
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -123,8 +109,6 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
     await Promise.all(
       updates.map(({ id }) => handleUpdateLesson(id, patch))
     );
-    if (onLessonsChanged) onLessonsChanged();
-    setCategoryEdit(null);
   };
 
   const handleTogglePublish = async (lesson) => {
@@ -152,69 +136,36 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
     }
   };
 
-  const handleMove = async (lessonId, delta) => {
-    const idx = lessons.findIndex((l) => l.id === lessonId);
+  const handleMove = async (categoryLessons, lessonId, delta) => {
+    const idx = categoryLessons.findIndex((l) => l.id === lessonId);
     if (idx === -1) return;
     const targetIdx = idx + delta;
-    if (targetIdx < 0 || targetIdx >= lessons.length) return;
-    const moving = lessons[idx];
-    const target = lessons[targetIdx];
-    const movingOrder = moving.order ?? idx;
-    const targetOrder = target.order ?? targetIdx;
-    setSaving((prev) => new Set([...prev, lessonId, target.id]));
+    if (targetIdx < 0 || targetIdx >= categoryLessons.length) return;
+    const reordered = [...categoryLessons];
+    [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
+    // Vorhandene Plätze weiterverwenden; fehlende oder doppelte neu durchzählen.
+    const orders = categoryLessons.map((l) => l.order);
+    const usable =
+      orders.every((order) => typeof order === "number") &&
+      new Set(orders).size === orders.length;
+    const updates = reordered
+      .map((l, i) => ({ id: l.id, order: usable ? orders[i] : i, previous: l.order }))
+      .filter(({ order, previous }) => order !== previous)
+      .map(({ id, order }) => ({ id, order }));
+    const newOrders = new Map(updates.map(({ id, order }) => [id, order]));
+    setSaving((prev) => new Set([...prev, ...newOrders.keys()]));
     setError(null);
     try {
-      await reorderLessons([
-        { id: lessonId, order: targetOrder },
-        { id: target.id, order: movingOrder },
-      ]);
+      await reorderLessons(updates);
       setLessons((current) =>
-        current.map((l) => {
-          if (l.id === lessonId) return { ...l, order: targetOrder };
-          if (l.id === target.id) return { ...l, order: movingOrder };
-          return l;
-        })
+        current.map((l) => (newOrders.has(l.id) ? { ...l, order: newOrders.get(l.id) } : l))
       );
       if (onLessonsChanged) onLessonsChanged();
     } catch (err) {
       console.error("Verschieben fehlgeschlagen:", err);
       setError("Reihenfolge konnte nicht gespeichert werden.");
     } finally {
-      setSaving((prev) => {
-        const next = new Set(prev);
-        next.delete(lessonId);
-        next.delete(target.id);
-        return next;
-      });
-    }
-  };
-
-  const handleGlobalReorder = async () => {
-    const allLessons = [...lessons].sort(
-      (a, b) => (a.order ?? 0) - (b.order ?? 0) || new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0)
-    );
-    const updates = allLessons.map((l, i) => ({ id: l.id, order: i }));
-    const alreadySorted = updates.every(
-      (u, i) => u.order === (allLessons[i].order ?? i)
-    );
-    if (alreadySorted) return;
-    setSaving((prev) => new Set([...prev, ...updates.map((u) => u.id)]));
-    setError(null);
-    try {
-      await reorderLessons(updates);
-      setLessons(
-        updates.map((u) => ({ ...allLessons.find((l) => l.id === u.id) || {}, order: u.order }))
-      );
-      if (onLessonsChanged) onLessonsChanged();
-    } catch (err) {
-      console.error("Reihenfolge speichern fehlgeschlagen:", err);
-      setError("Reihenfolge konnte nicht gespeichert werden.");
-    } finally {
-      setSaving((prev) => {
-        const next = new Set(prev);
-        updates.forEach((u) => next.delete(u.id));
-        return next;
-      });
+      setSaving((prev) => new Set([...prev].filter((id) => !newOrders.has(id))));
     }
   };
 
@@ -304,10 +255,15 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
     );
   }
 
-  if (error) {
-    return (
-      <div className="p-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)]/50 text-[var(--chemvibe-rose)] text-sm">
-        {error}
+  const visibleCategories = categories.filter((c) => lessonsByCategory[c]?.length);
+
+  const errorBanner = (
+    <div
+      role="alert"
+      className="p-4 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)]/50 text-[var(--chemvibe-rose)] text-sm"
+    >
+      {error}
+      {loadFailed && (
         <button
           type="button"
           onClick={loadLessons}
@@ -315,24 +271,22 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
         >
           Erneut versuchen
         </button>
-      </div>
-    );
-  }
-
-  const visibleCategories = categories.filter((c) => lessonsByCategory[c]?.length);
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
-      {visibleCategories.length === 0 && (
+      {error && !editing && errorBanner}
+
+      {visibleCategories.length === 0 && !error && (
         <div className="flex h-64 items-center justify-center rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] border-dashed bg-[var(--chemvibe-muted-soft)]/30 text-[var(--chemvibe-muted)] text-sm">
           Noch keine Lektionen im Lernbaum.
         </div>
       )}
 
       {visibleCategories.map((categoryKey) => {
-        const catLessons = (lessonsByCategory[categoryKey] || []).sort(
-          (a, b) => (a.order ?? 0) - (b.order ?? 0) || new Date(b.createdAt ?? 0) - new Date(a.createdAt ?? 0)
-        );
+        const catLessons = [...lessonsByCategory[categoryKey]].sort(compareLessons);
         const isEditingCategory = categoryEdit === categoryKey;
         return (
           <section
@@ -347,11 +301,18 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                     autoFocus
                     defaultValue={categoryKey}
                     className="flex-1 bg-transparent border-b border-[var(--chemvibe-amber)] text-sm font-semibold text-[var(--chemvibe-ink)] focus:outline-none focus:border-[var(--chemvibe-amber)]"
-                    onBlur={(e) => handleSaveCategoryEdit(e.target.value, catLessons)}
+                    onBlur={(e) => {
+                      if (cancelCategoryEditRef.current) return;
+                      const next = e.target.value.trim();
+                      setCategoryEdit(null);
+                      if (!next || next === categoryKey) return;
+                      handleSaveCategoryEdit(next, catLessons);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.target.blur();
                       } else if (e.key === "Escape") {
+                        cancelCategoryEditRef.current = true;
                         setCategoryEdit(null);
                       }
                     }}
@@ -361,21 +322,18 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 flex-1 cursor-pointer" onClick={() => setCategoryEdit(categoryKey)}>
+                <div
+                  className="flex items-center gap-2 flex-1 cursor-pointer"
+                  onClick={() => {
+                    cancelCategoryEditRef.current = false;
+                    setCategoryEdit(categoryKey);
+                  }}
+                >
                   <span className="font-semibold text-[var(--chemvibe-ink)]">{categoryLabel(categoryKey)}</span>
                   <span className="text-xs font-medium text-[var(--chemvibe-muted)]">{catLessons.length}</span>
                   <span className="ml-auto text-[var(--chemvibe-muted)] text-sm">↻</span>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => handleGlobalReorder()}
-                disabled={catLessons.length <= 1}
-                title="Kategorie neu sortieren (nach order / Erstelldatum)"
-                className="rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] px-2 py-1.5 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-glass-strong)] disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Reihenfolge neu ordnen
-              </button>
             </div>
             <div className="divide-y divide-[var(--chemvibe-border)]">
               {catLessons.map((lesson, idx) => {
@@ -388,7 +346,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                     <div className="flex items-center gap-2 mt-1">
                       <button
                         type="button"
-                        onClick={() => handleMove(lesson.id, -1)}
+                        onClick={() => handleMove(catLessons, lesson.id, -1)}
                         disabled={idx === 0 || isEditing || isSaving(lesson.id)}
                         title="Nach oben"
                         className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-40 disabled:cursor-not-allowed"
@@ -397,7 +355,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleMove(lesson.id, 1)}
+                        onClick={() => handleMove(catLessons, lesson.id, 1)}
                         disabled={idx === catLessons.length - 1 || isEditing || isSaving(lesson.id)}
                         title="Nach unten"
                         className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-40 disabled:cursor-not-allowed"
@@ -407,23 +365,9 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                     </div>
                     <div className="flex flex-col flex-1 gap-1">
                       <div className="flex items-center gap-2">
-                        {isEditing ? (
-                          <div className="flex items-center gap-2 flex-1">
-                            <input
-                              autoFocus
-                              defaultValue={editing?.title || lesson.title}
-                              className="flex-1 border border-[var(--chemvibe-border)] rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-card)] px-2 py-1.5 text-sm text-[var(--chemvibe-ink)] focus:border-[var(--chemvibe-indigo)] focus:ring-1 focus:ring-[var(--chemvibe-indigo)]"
-                              onChange={(e) => updateField("title", e.target.value)}
-                              onBlur={() => {
-                                if (editing) handleSaveEdit();
-                              }}
-                            />
-                          </div>
-                        ) : (
-                          <span className="flex-1 truncate font-medium text-[var(--chemvibe-ink)] group-hover:underline">
-                            {lesson.title || "(ohne Titel)"}
-                          </span>
-                        )}
+                        <span className="flex-1 truncate font-medium text-[var(--chemvibe-ink)] group-hover:underline">
+                          {lesson.title || "(ohne Titel)"}
+                        </span>
                         <span className={chipClass(lesson.status)}>
                           {statusLabel(lesson.status)}
                         </span>
@@ -432,10 +376,8 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                         </span>
                       </div>
                       <div className="flex items-center gap-2 text-[var(--chemvibe-muted)] text-xs">
-                        <span>{categoryLabel(lesson.category || "Ohne Kategorie")}</span>
-                        {lesson.order !== null && lesson.order !== undefined && (
-                          <span>· Platz {lesson.order + 1}</span>
-                        )}
+                        <span>{categoryLabel(lesson.category)}</span>
+                        <span>· Platz {idx + 1}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -499,7 +441,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                   <label className="block text-xs font-medium text-[var(--chemvibe-muted)] mb-1">Kategorie</label>
                   <datalist id="category-options">
                     {CATEGORY_ORDER.map((c) => (
-                      <option key={c} value={c} />
+                      <option key={c} value={c} label={categoryLabel(c)} />
                     ))}
                   </datalist>
                   <input
@@ -564,6 +506,11 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                   className="w-full border border-[var(--chemvibe-border)] rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-card)] px-3 py-2 text-sm text-[var(--chemvibe-ink)] focus:border-[var(--chemvibe-indigo)] focus:ring-1 focus:ring-[var(--chemvibe-indigo)]"
                 />
               </div>
+              {error && (
+                <div role="alert" className="text-[var(--chemvibe-rose)] text-sm">
+                  {error}
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
