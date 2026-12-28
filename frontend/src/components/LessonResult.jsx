@@ -1,108 +1,25 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import { categoryLabel, difficultyLabel } from "../utils/labels";
+import {
+  ArrowRightIcon,
+  BookIcon,
+  ClipboardIcon,
+  ClockIcon,
+  FireIcon,
+  HeartIcon,
+  LinkIcon,
+  MedalIcon,
+  RefreshIcon,
+  SparklesIcon,
+  TargetIcon,
+  TrophyIcon,
+} from "./Icons";
 
 // ---------------------------------------------------------------------------
 // Ankündigte Erfolge über Komponenten-Remounts hinweg merken (einmal pro Sitzung)
 // ---------------------------------------------------------------------------
 const announcedBadgeIdsModule = new Set();
-
-// ---------------------------------------------------------------------------
-// SVG-Icons (ersetzen Emojis und Pfeil-Zeichen)
-// ---------------------------------------------------------------------------
-const IconArrowRight = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 5l7 7-7 7" />
-  </svg>
-);
-
-const IconHeart = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-  </svg>
-);
-
-const IconTarget = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <circle cx="12" cy="12" r="6" />
-    <circle cx="12" cy="12" r="2" />
-  </svg>
-);
-
-const IconSparkles = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M5 3v4M3 5h4M19 3v4m-2 2h4m-6 4h4m-2 2v4m-6-4v4m2-2h4m-2-2h4m-6 4v-4m6 4v-4" />
-  </svg>
-);
-
-const IconFire = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8.33 9.18a6 6 0 0110.68 0c0 4.46-5.11 7.22-5.34 7.89-.21.63-.85 2.22-2.17 2.22-1.32 0-1.96-1.59-2.17-2.22-.23-.67-5.34-3.43-5.34-7.89z" />
-  </svg>
-);
-
-const IconTrophy = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 16.2V6h4v10.2M12 16.2h.01M3 12a1 1 0 011-1h3a1 1 0 011 1v3a1 1 0 01-1 1H4a1 1 0 01-1-1v-3zM21 12a1 1 0 00-1-1h-3a1 1 0 00-1 1v3a1 1 0 001 1h3a1 1 0 001-1v-3z" />
-  </svg>
-);
-
-const IconCelebrate = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3c1.5 0 2.8.8 3.4 2l.6 1.2c.5 1 .2 2.2-.6 2.8l-1 .6c-.8.5-2.2.2-2.8-.6l-.6-1.2C10.8 3.8 11.5 3 12 3zM12 17c1.5 0 2.8.8 3.4 2l.6 1.2c.5 1 .2 2.2-.6 2.8l-1 .6c-.8.5-2.2.2-2.8-.6l-.6-1.2C10.8 17.8 11.5 17 12 17zM3.4 21c1.5 0 2.8.8 3.4 2l.6 1.2c.5 1 .2 2.2-.6 2.8l-1 .6c-.8.5-2.2.2-2.8-.6l-.6-1.2C3.2 21.8 3.9 21 4.4 21zM20.6 21c1.5 0 2.8.8 3.4 2l.6 1.2c.5 1 .2 2.2-.6 2.8l-1 .6c-.8.5-2.2.2-2.8-.6l-.6-1.2C20.4 21.8 21.1 21 21.6 21z" />
-  </svg>
-);
-
-const IconClap = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 3v2M16 3v2M10 17v2M16 17v2M6 11h4M14 11h4M2 19h4M18 19h4M7 7h2M15 7h2" />
-  </svg>
-);
-
-const IconMedal = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-4.97-4.03-9-9-9zm0 2c3.87 0 7 3.13 7 7s-3.13 7-7 7-7-3.13-7-7 3.13-7 7-7z" />
-    <path d="M8 21h8" />
-    <path d="M12 17v4" />
-  </svg>
-);
-
-const IconLink = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-  </svg>
-);
-
-const IconBook = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" />
-    <path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" />
-  </svg>
-);
-
-const IconClock = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <polyline points="12 6 12 12 16 14" />
-  </svg>
-);
-
-const IconClipboard = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-    <path d="M16 4h2v14H16V4z" />
-    <path d="M12 15h4M12 9h4" />
-  </svg>
-);
-
-const IconRefresh = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M1 4v6h6M23 20v-6h-6" />
-    <path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4-4.64-4.36A9 9 0 0120.49 9" />
-  </svg>
-);
 
 // ---------------------------------------------------------------------------
 // Confetti-Partikel-Animation (Canvas, keine externen Dependencies)
@@ -364,11 +281,11 @@ export default function LessonResult({
               }`}
             >
               {score === 100 ? (
-                <IconTrophy className="w-12 h-12 drop-shadow-md" />
+                <TrophyIcon className="w-12 h-12 drop-shadow-md" />
               ) : score >= 80 ? (
-                <IconCelebrate className="w-12 h-12 drop-shadow-md" />
+                <SparklesIcon className="w-12 h-12 drop-shadow-md" />
               ) : (
-                <IconClap className="w-12 h-12 drop-shadow-md" />
+                <MedalIcon className="w-12 h-12 drop-shadow-md" />
               )}
             </span>
           </div>
@@ -395,7 +312,7 @@ export default function LessonResult({
           </div>
 
           {/* Statistiken */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
             <div className="chemvibe-slide p-5">
               <p className="text-xs font-semibold text-[var(--chemvibe-amber)] uppercase tracking-wider mb-1">
                 XP verdient
@@ -416,7 +333,7 @@ export default function LessonResult({
               {heartsLost > 0 && (
                 <p className="text-xs text-[var(--chemvibe-rose)] mt-1 flex items-center gap-1">
                   −{heartsLost}
-                  <IconHeart className="w-3 h-3" />
+                  <HeartIcon className="w-3 h-3" />
                 </p>
               )}
             </div>
@@ -426,7 +343,7 @@ export default function LessonResult({
               </p>
               <div className="flex items-center gap-1">
                 <span className="flex items-center gap-1 text-2xl font-bold text-[var(--chemvibe-amber)]">
-                  <IconFire className="w-6 h-6" />
+                  <FireIcon className="w-6 h-6" />
                   {streak}
                 </span>
                 <span className="text-sm text-[var(--chemvibe-indigo)]">Tage</span>
@@ -437,7 +354,7 @@ export default function LessonResult({
           {leveledUp && (
             <div className="mt-6 chemvibe-slide p-5 text-[var(--chemvibe-ink)]">
               <div className="flex items-center gap-3">
-                <IconSparkles className="w-6 h-6 text-[var(--chemvibe-amber)]" />
+                <SparklesIcon className="w-6 h-6 text-[var(--chemvibe-amber)]" />
                 <div>
                   <p className="font-bold text-lg font-serif">Levelaufstieg!</p>
                   <p className="text-sm text-[var(--chemvibe-ink-secondary)]">
@@ -451,12 +368,12 @@ export default function LessonResult({
           {streakMilestone && (
             <div className="mt-6 chemvibe-slide p-4 text-[var(--chemvibe-amber)]">
               <p className="font-bold text-lg font-serif flex items-center gap-2">
-                <IconTarget className="w-5 h-5" />
+                <TargetIcon className="w-5 h-5" />
                 Streak-Meilenstein: {streakMilestone} Tage!
               </p>
               <p className="text-sm text-[var(--chemvibe-amber)] flex items-center gap-1">
                 Du bist {streakMilestone} Tage in Folge dabei. Feuer{" "}
-                <IconFire className="w-3 h-3" />
+                <FireIcon className="w-3 h-3" />
               </p>
             </div>
           )}
@@ -464,10 +381,10 @@ export default function LessonResult({
           {newBadges.length > 0 && (
             <div className="mt-6">
               <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3 flex items-center gap-2 font-serif">
-                <IconMedal className="w-5 h-5" />
+                <MedalIcon className="w-5 h-5" />
                 Neue Erfolge freigeschaltet
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-3 text-left">
                 {newBadges.map((badge) => (
                   <div key={badge.id} className="chemvibe-slide p-3 text-[var(--chemvibe-ink)]">
                     <div className="flex items-center gap-3">
@@ -476,7 +393,7 @@ export default function LessonResult({
                         <p className="font-bold text-[var(--chemvibe-ink)]">{badge.name}</p>
                         <p className="text-xs text-[var(--chemvibe-amber)] font-semibold uppercase tracking-wider flex items-center gap-1">
                           Neu freigeschaltet
-                          <IconMedal className="w-3 h-3" />
+                          <MedalIcon className="w-3 h-3" />
                         </p>
                         <p className="text-sm text-[var(--chemvibe-muted)]">{badge.description}</p>
                       </div>
@@ -488,14 +405,14 @@ export default function LessonResult({
           )}
 
           {/* Lektions-Zusammenfassung */}
-          <div className="mt-6 chemvibe-slide p-6 md:p-8 text-[var(--chemvibe-ink)]">
+          <div className="mt-6 chemvibe-slide p-6 md:p-8 text-left text-[var(--chemvibe-ink)]">
             <h3 className="font-bold text-[var(--chemvibe-ink)] mb-4 flex items-center gap-2 font-serif">
-              <IconClipboard className="w-5 h-5" />
+              <ClipboardIcon className="w-5 h-5" />
               Was du gelernt hast
             </h3>
             <div className="space-y-3">
               <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <IconBook className="w-5 h-5 text-[var(--chemvibe-indigo)]" />
+                <BookIcon className="w-5 h-5 text-[var(--chemvibe-indigo)]" />
                 <div>
                   <p className="font-semibold text-[var(--chemvibe-ink)]">{categoryLabel(lesson?.category)}</p>
                   <p className="text-sm text-[var(--chemvibe-muted)]">
@@ -504,7 +421,7 @@ export default function LessonResult({
                 </div>
               </div>
               <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <IconClock className="w-5 h-5 text-[var(--chemvibe-emerald)]" />
+                <ClockIcon className="w-5 h-5 text-[var(--chemvibe-emerald)]" />
                 <div>
                   <p className="font-semibold text-[var(--chemvibe-ink)]">Lernzeit</p>
                   <p className="text-sm text-[var(--chemvibe-muted)]">{timeLabel}</p>
@@ -520,7 +437,7 @@ export default function LessonResult({
                 onClick={onReviewMistakes}
                 className="px-8 py-3.5 rounded-[var(--chemvibe-radius-lg)] font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] transition btn-press flex items-center gap-2"
               >
-                <IconRefresh className="w-4 h-4" />
+                <RefreshIcon className="w-4 h-4" />
                 Fehler wiederholen
               </button>
             )}
@@ -528,7 +445,7 @@ export default function LessonResult({
               onClick={onNextLesson}
               className="px-8 py-3.5 rounded-[var(--chemvibe-radius-lg)] font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 hover:shadow-[var(--chemvibe-shadow-hover)] transition btn-press flex items-center gap-2"
             >
-              Nächste Lektion <IconArrowRight className="w-4 h-4" />
+              Nächste Lektion <ArrowRightIcon className="w-4 h-4" />
             </button>
             <button
               onClick={onBackToSkillTree}
@@ -543,7 +460,7 @@ export default function LessonResult({
             onClick={handleShare}
             className="mt-8 text-xs text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-ink-secondary)] flex items-center gap-1.5 transition"
           >
-            <IconLink className="w-3 h-3" />
+            <LinkIcon className="w-3 h-3" />
             Ergebnis teilen
           </button>
         </div>

@@ -41,6 +41,7 @@ if (tracking) {
  * Aufruf in main.jsx nach React-Mount.
  */
 export async function testAppwriteConnection() {
+  if (!projectId) return false; // Demo-Modus: nichts zu testen
   try {
     await client.ping();
     console.log("✅ Appwrite connected successfully");

@@ -3,6 +3,7 @@ import { useUserProfile } from "../context/UserProfileContext";
 import LessonActivity, { isSupportedChallengeType } from "./LessonActivity";
 import { countAtomsByType } from "../utils/formatUtils";
 import { activityLabel } from "../utils/labels";
+import { BulbIcon } from "./Icons";
 
 const LESSON_XP_REWARD = 30;
 
@@ -82,9 +83,7 @@ function DidYouKnow({ fact }) {
   return (
     <div className="p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
       <div className="flex items-start gap-3 mb-2">
-        <svg className="w-5 h-5 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-        </svg>
+        <BulbIcon className="w-5 h-5 text-[var(--chemvibe-amber)]" />
         <div>
           <p className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider">
             Wusstest du schon?
@@ -360,9 +359,7 @@ export default function LessonInProgress({
             {hintsVisible && hints.length > 0 && (
               <div className="mt-6 p-5 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] backdrop-blur-sm shadow-sm">
                 <div className="flex items-center gap-3 mb-3">
-                  <svg className="w-5 h-5 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-                  </svg>
+                  <BulbIcon className="w-5 h-5 text-[var(--chemvibe-amber)]" />
                   <h4 className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider font-serif">
                     Hinweis
                   </h4>

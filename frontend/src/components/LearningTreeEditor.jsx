@@ -349,7 +349,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                         onClick={() => handleMove(catLessons, lesson.id, -1)}
                         disabled={idx === 0 || isEditing || isSaving(lesson.id)}
                         title="Nach oben"
-                        className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-bg-secondary)] disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         ↑
                       </button>
@@ -358,7 +358,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                         onClick={() => handleMove(catLessons, lesson.id, 1)}
                         disabled={idx === catLessons.length - 1 || isEditing || isSaving(lesson.id)}
                         title="Nach unten"
-                        className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-1.5 py-1 text-xs font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-bg-secondary)] disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         ↓
                       </button>
@@ -392,7 +392,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                           type="button"
                           onClick={() => handleTogglePublish(lesson)}
                           disabled={isSaving(lesson.id)}
-                          className="text-xs font-medium rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-2 py-1 text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-50"
+                          className="text-xs font-medium rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-2 py-1 text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-bg-secondary)] disabled:opacity-50"
                         >
                           {lesson.status === "published" ? "Unveröffentlichen" : "Veröffentlichen"}
                         </button>
@@ -423,7 +423,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
           <div className="relative z-50 w-full max-w-2xl rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] shadow-[var(--chemvibe-shadow-hover)] p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-[var(--chemvibe-ink)]">Lektion bearbeiten</h2>
-              <button type="button" onClick={closeEdit} className="rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-muted-soft)] text-[var(--chemvibe-ink-secondary)] text-sm p-1.5 hover:bg-[var(--chemvibe-muted)]">&times;</button>
+              <button type="button" onClick={closeEdit} className="rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-bg-secondary)] text-[var(--chemvibe-ink-secondary)] text-sm p-1.5 hover:bg-[var(--chemvibe-muted)]">&times;</button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div>
@@ -516,7 +516,7 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
                   type="button"
                   onClick={closeEdit}
                   disabled={isSaving(editing.id)}
-                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-sm font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-muted-soft)] disabled:opacity-50"
+                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-sm font-medium text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-bg-secondary)] disabled:opacity-50"
                 >
                   Abbrechen
                 </button>

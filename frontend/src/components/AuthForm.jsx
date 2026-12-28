@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { BulbIcon } from "./Icons";
 
 // ---------------------------------------------------------------------------
 // Auth Form Component (Login / Register)
@@ -229,9 +230,7 @@ export default function AuthForm({ mode = "login", onSuccess, onBack }) {
         {/* Demo Hint */}
         {isDemoMode && (
           <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center flex items-center justify-center gap-2">
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-            </svg>
+            <BulbIcon className="w-4 h-4" />
             Demo-Modus: Die App funktioniert auch ohne Login mit lokalen Daten.
           </div>
         )}

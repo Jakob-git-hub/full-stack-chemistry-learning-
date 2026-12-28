@@ -7,6 +7,24 @@ import LoadingScreen from "./LoadingScreen";
 import { formatDate } from "../utils/formatUtils";
 import { categoryLabel } from "../utils/labels";
 import StatCard from "./StatCard";
+import {
+  AlertIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BookIcon,
+  CheckIcon,
+  ClockIcon,
+  DownloadIcon,
+  FlowerIcon,
+  LeafIcon,
+  MedalIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
+  TargetIcon,
+  TrashIcon,
+  UserIcon,
+} from "./Icons";
 
 // Design-Thema (warme Pastell-Farbtöne). Tailwind erzeugt nur vollständig
 // ausgeschriebene Klassen, daher stehen alle Varianten hier statisch.
@@ -182,10 +200,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
   };
 
   const tabs = [
-    { id: "overview", label: "Übersicht", icon: "user" },
-    { id: "history", label: "Verlauf", icon: "history" },
-    { id: "badges", label: "Erfolge", icon: "badge" },
-    { id: "settings", label: "Einstellungen", icon: "settings" },
+    { id: "overview", label: "Übersicht", icon: UserIcon },
+    { id: "history", label: "Verlauf", icon: ClockIcon },
+    { id: "badges", label: "Erfolge", icon: MedalIcon },
+    { id: "settings", label: "Einstellungen", icon: SettingsIcon },
   ];
 
   const heartsRegenMinutes = 30;
@@ -197,10 +215,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] shadow-[var(--chemvibe-shadow)]">
           {toast.type === "success" && (
-            <span className="text-[var(--chemvibe-emerald)]"><Icon name="check" size={16} /></span>
+            <span className="text-[var(--chemvibe-emerald)]"><CheckIcon size={16} /></span>
           )}
           {toast.type === "error" && (
-            <span className="text-[var(--chemvibe-rose)]"><Icon name="alert" size={16} /></span>
+            <span className="text-[var(--chemvibe-rose)]"><AlertIcon size={16} /></span>
           )}
           <p className="text-sm font-medium">{toast.message}</p>
         </div>
@@ -212,7 +230,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
           title="Zurück zum Lernpfad"
           className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] hover:text-[var(--chemvibe-indigo)] transition-colors"
         >
-          <Icon name="arrow-left" size={16} /> Zum Lernpfad
+          <ArrowLeftIcon size={16} /> Zum Lernpfad
         </button>
 
         {/* Tab-Navigation */}
@@ -227,7 +245,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                   : "text-[var(--chemvibe-muted)] hover:bg-[var(--chemvibe-bg-secondary)] hover:text-[var(--chemvibe-ink)]"
               }`}
             >
-              <Icon name={t.icon} size={16} />
+              <t.icon size={16} />
               {t.label}
             </button>
           ))}
@@ -256,7 +274,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
               {/* Tagesziel */}
               <div className="mt-6 p-5 rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)]">
                 <div className="flex items-center gap-3 mb-3">
-                  <Icon name="target" size={24} className="text-[var(--chemvibe-amber)]" />
+                  <TargetIcon size={24} className="text-[var(--chemvibe-amber)]" />
                   <h3 className="font-bold text-[var(--chemvibe-ink)]">Tagesziel</h3>
                 </div>
                 <div className="w-full bg-[var(--chemvibe-bg-secondary)] rounded-full h-2.5 overflow-hidden">
@@ -288,12 +306,12 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                     className="text-xs font-semibold text-[var(--chemvibe-indigo)] hover:text-[var(--chemvibe-indigo)]/90"
                   >
                     Verlauf anzeigen
-                    <Icon name="arrow-right" size={12} className="ml-1" />
+                    <ArrowRightIcon size={12} className="ml-1" />
                   </button>
                 </div>
                 {recentActivity.length === 0 ? (
                   <div className="bg-[var(--chemvibe-bg-secondary)] rounded-[var(--chemvibe-radius-lg)] p-8 text-center border border-[var(--chemvibe-border)]">
-                    <Icon name="book" size={40} className="mx-auto mb-3 text-[var(--chemvibe-muted)]" />
+                    <BookIcon size={40} className="mx-auto mb-3 text-[var(--chemvibe-muted)]" />
                     <p className="text-[var(--chemvibe-muted)] text-sm">
                       Noch keine Aktivitäten. Schließe deine erste Lektion ab!
                     </p>
@@ -347,7 +365,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
             {/* Herzen-Regen-Timer */}
             <div className="bg-[var(--chemvibe-card)] rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] shadow-[var(--chemvibe-shadow)] p-6 sm:p-8">
               <div className="flex items-center gap-3 mb-4">
-                <Icon name="timer" size={20} className="text-[var(--chemvibe-muted)]" />
+                <ClockIcon size={20} className="text-[var(--chemvibe-muted)]" />
                 <h3 className="font-bold text-[var(--chemvibe-ink)]">Leben regenerieren</h3>
               </div>
               <p className="text-[var(--chemvibe-ink-secondary)] mb-4">
@@ -416,10 +434,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                 </p>
                 <div className="grid grid-cols-4 gap-2">
                   {[
-                    { id: "warm", label: "Bernstein", accent: "amber", icon: "sun" },
-                    { id: "rose", label: "Rose", accent: "rose", icon: "flower" },
-                    { id: "indigo", label: "Indigo", accent: "indigo", icon: "moon" },
-                    { id: "emerald", label: "Emerald", accent: "emerald", icon: "leaf" },
+                    { id: "warm", label: "Bernstein", accent: "amber", icon: SunIcon },
+                    { id: "rose", label: "Rose", accent: "rose", icon: FlowerIcon },
+                    { id: "indigo", label: "Indigo", accent: "indigo", icon: MoonIcon },
+                    { id: "emerald", label: "Emerald", accent: "emerald", icon: LeafIcon },
                   ].map((t) => (
                     <button
                       key={t.id}
@@ -428,7 +446,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                         settings.theme === t.id ? accent.button : "bg-[var(--chemvibe-bg-secondary)] text-[var(--chemvibe-muted)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-muted-soft)] hover:text-[var(--chemvibe-ink)]"
                       }`}
                     >
-                      <Icon name={t.icon} size={20} className={ACCENT_THEMES[t.accent].icon} />
+                      <t.icon size={20} className={settings.theme === t.id ? "text-white" : ACCENT_THEMES[t.accent].icon} />
                       {t.label}
                     </button>
                   ))}
@@ -443,7 +461,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                     onClick={handleExport}
                     className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] font-semibold hover:bg-[var(--chemvibe-bg-secondary)] transition"
                   >
-                    <Icon name="download" size={16} /> Profil exportieren
+                    <DownloadIcon size={16} /> Profil exportieren
                   </button>
                   {resetConfirm ? (
                     <div className="bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] rounded-[var(--chemvibe-radius)] p-4">
@@ -470,7 +488,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                       onClick={() => setResetConfirm(true)}
                       className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] font-semibold hover:bg-[var(--chemvibe-rose)]/10 transition"
                     >
-                      <Icon name="trash" size={16} /> Fortschritt zurücksetzen
+                      <TrashIcon size={16} /> Fortschritt zurücksetzen
                     </button>
                   )}
                 </div>
@@ -480,44 +498,5 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
         )}
       </div>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Inline SVG Icon (replaces emojis / arrow chars)
-// ---------------------------------------------------------------------------
-const ICONS = {
-  user: `<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 3v20M12 3v20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  history: `<path d="M12 2V4M12 20V22M4.93 4.93l2.82 2.82M16.25 4.93l-2.82 2.82M4.93 19.07l2.82-2.82M16.25 19.07l-2.82-2.82" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  badge: `<path d="M23 13a10 10 0 0 1-3.16 1.92 9.9 9.9 0 0 1-1.92 3.16A10.01 10.01 0 0 1 3 13a9.94 9.94 0 0 1 5.08-8.13 9.94 9.94 0 0 1 8.13 5.08A10.02 10.02 0 0 1 23 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 10v10M12 10v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  settings: `<path d="M12.12 12.12a3 3 0 1 0 4.24 4.24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.93 4.93l2.82 2.82M12 2v20M19.07 19.07l-2.82-2.82M22 12h-20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  sun: `<path d="M12 3v2M12 19v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  flower: `<path d="M5 19a2 2 0 0 1 2-2h.01M5 5a2 2 0 0 1 2-2h.01M19 5a2 2 0 0 1 2-2h.01M19 19a2 2 0 0 1 2-2h.01M7.05 5.05a2 2 0 0 1 2.82 0l1.42 1.42a2 2 0 0 1 0 2.82l-1.42 1.42a2 2 0 0 1-2.82 0l-1.42-1.42a2 2 0 0 1 0-2.82zM16.95 5.05a2 2 0 0 0-2.82 0l-1.42 1.42a2 2 0 0 0 0 2.82l1.42 1.42a2 2 0 0 0 2.82 0l1.42-1.42a2 2 0 0 0 0-2.82l-1.42-1.42zM16.95 18.95a2 2 0 0 1-2.82 0l-1.42-1.42a2 2 0 0 1 0-2.82l1.42-1.42a2 2 0 0 1 2.82 0l1.42 1.42a2 2 0 0 1 0 2.82l-1.42 1.42zM7.05 18.95a2 2 0 0 0 2.82 0l1.42-1.42a2 2 0 0 0 0-2.82l-1.42-1.42a2 2 0 0 0-2.82 0l-1.42 1.42a2 2 0 0 0 0 2.82l1.42 1.42z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  moon: `<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  leaf: `<path d="M14 3a5 5 0 0 1 5 5 5 5 0 0 1-5 5M5 3a5 5 0 0 0-5 5 5 5 0 0 0 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  check: `<polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  alert: `<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="9" x2="12" y2="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="17" x2="12.01" y2="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  "arrow-left": `<path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  "arrow-right": `<path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  book: `<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 17v-3a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3M16 21v-3a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v3M22 3v18H2V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  target: `<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>`,
-  timer: `<path d="M12 6v6l4 2M12 18V12M12 6l-4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  download: `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5M7 10l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  trash: `<polyline points="3 6 5 6 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-};
-
-function Icon({ name, size = 16, className }) {
-  const d = ICONS[name];
-  if (!d) return null;
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      dangerouslySetInnerHTML={{ __html: d }}
-    />
   );
 }

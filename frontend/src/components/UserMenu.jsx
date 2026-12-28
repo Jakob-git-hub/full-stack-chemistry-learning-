@@ -1,42 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useUserProfile } from "../context/UserProfileContext";
-
-// ---------------------------------------------------------------------------
-// SVG-Icons (ersetzen Emojis)
-// ---------------------------------------------------------------------------
-const IconUser = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 21v-2a4 4 0 00-4-4H9a4 4 0 00-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
-  </svg>
-);
-
-const IconLogout = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
-    <polyline points="16 17 21 12 16 7" />
-    <line x1="21" y1="12" x2="9" y2="12" />
-  </svg>
-);
-
-const IconFire = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8.33 9.18a6 6 0 0110.68 0c0 4.46-5.11 7.22-5.34 7.89-.21.63-.85 2.22-2.17 2.22-1.32 0-1.96-1.59-2.17-2.22-.23-.67-5.34-3.43-5.34-7.89z" />
-  </svg>
-);
-
-const IconHeart = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-  </svg>
-);
-
-const IconLightning = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-  </svg>
-);
+import {
+  FireIcon,
+  HeartIcon,
+  LogoutIcon,
+  UserIcon,
+  ZapIcon,
+} from "./Icons";
 
 // ---------------------------------------------------------------------------
 // User Menu Component (Header)
@@ -85,7 +56,7 @@ export default function UserMenu({ onProfile }) {
         <div className="hidden sm:block text-left">
           <p className="text-sm font-semibold text-[var(--chemvibe-ink)]">{user.name}</p>
           <p className="text-xs text-[var(--chemvibe-muted)] flex items-center gap-1">
-            Level {level} <IconLightning className="w-3 h-3" /> {xp} XP
+            Level {level} <ZapIcon className="w-3 h-3" /> {xp} XP
           </p>
         </div>
         <svg className="w-4 h-4 text-[var(--chemvibe-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -120,17 +91,17 @@ export default function UserMenu({ onProfile }) {
 
           <div className="px-4 py-3 border-b border-[var(--chemvibe-border)] grid grid-cols-3 gap-2 text-center">
             <div className="p-2.5 rounded-xl bg-[var(--chemvibe-amber-soft)]">
-              <IconFire className="text-xl text-[var(--chemvibe-amber)]" />
+              <FireIcon className="text-xl text-[var(--chemvibe-amber)]" />
               <p className="font-bold text-[var(--chemvibe-amber)]">{streak}</p>
               <p className="text-xs text-[var(--chemvibe-muted-soft)]">Streak</p>
             </div>
             <div className="p-2.5 rounded-xl bg-[var(--chemvibe-rose-soft)]">
-              <IconHeart className="text-xl text-[var(--chemvibe-rose)]" />
+              <HeartIcon className="text-xl text-[var(--chemvibe-rose)]" />
               <p className="font-bold text-[var(--chemvibe-rose)]">{hearts}</p>
               <p className="text-xs text-[var(--chemvibe-muted-soft)]">Leben</p>
             </div>
             <div className="p-2.5 rounded-xl bg-[var(--chemvibe-indigo-soft)]">
-              <IconLightning className="text-xl text-[var(--chemvibe-indigo)]" />
+              <ZapIcon className="text-xl text-[var(--chemvibe-indigo)]" />
               <p className="font-bold text-[var(--chemvibe-indigo)]">{xp}</p>
               <p className="text-xs text-[var(--chemvibe-muted-soft)]">XP</p>
             </div>
@@ -144,7 +115,7 @@ export default function UserMenu({ onProfile }) {
               }}
               className="w-full px-4 py-2 text-left text-[var(--chemvibe-ink)] font-medium hover:bg-[var(--chemvibe-bg-secondary)] rounded-xl mx-2 mt-2 flex items-center gap-2 transition-colors"
             >
-              <IconUser className="w-4 h-4" />
+              <UserIcon className="w-4 h-4" />
               Profil
             </button>
           )}
@@ -156,7 +127,7 @@ export default function UserMenu({ onProfile }) {
             }}
             className="w-full px-4 py-2 text-left text-[var(--chemvibe-rose)] font-medium hover:bg-[var(--chemvibe-rose-soft)] rounded-xl mx-2 mt-2 transition-colors flex items-center gap-2"
           >
-            <IconLogout className="w-4 h-4" />
+            <LogoutIcon className="w-4 h-4" />
             Abmelden
           </button>
       </div>

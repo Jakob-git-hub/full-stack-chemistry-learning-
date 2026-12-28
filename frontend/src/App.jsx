@@ -14,13 +14,24 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import LoadingScreen from "./components/LoadingScreen";
 import BaseView from "./components/BaseView";
-import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
+import { fetchPublishedLessons, tracking } from "./services/appwrite";
 import {
   CATEGORY_ORDER,
   activityLabel,
   categoryLabel,
   difficultyLabel,
 } from "./utils/labels";
+import {
+  ArrowRightIcon,
+  BookIcon,
+  CheckIcon,
+  FireIcon,
+  FlaskIcon,
+  HeartIcon,
+  PencilIcon,
+  TargetIcon,
+  ZapIcon,
+} from "./components/Icons";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
 const LessonResult = lazy(() => import("./components/LessonResult"));
@@ -129,152 +140,6 @@ const BASE_LESSONS = [
     status: "published",
   },
 ];
-
-// ---------------------------------------------------------------------------
-// SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
-// ---------------------------------------------------------------------------
-const FireIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M7 20l5-15 5 15" />
-    <path d="M12 17a4 4 0 0 0-4-4 4 4 0 0 1-4-4" />
-  </svg>
-);
-
-const ZapIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <polyline points="13 2 3 14 12 14 11 22" />
-  </svg>
-);
-
-const HeartIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M4 9c0-1.1.45-2.3 1.24-3.16C6.69 4.81 8 5.49 8 9c0 2.8 2.65 5 5 5s5-2.2 5-5c0-3.51 1.31-4.19 3.76-3.16C19.55 6.7 20 7.9 20 9c0 2.8 2.65 5 5 5" />
-  </svg>
-);
-
-const TargetIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <circle cx="12" cy="12" r="3" />
-    <circle cx="12" cy="12" r="5" />
-    <circle cx="12" cy="12" r="7" />
-    <circle cx="12" cy="12" r="9" />
-  </svg>
-);
-
-const CheckIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const BookIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-  </svg>
-);
-
-const PencilIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M12 19l7-7 3 3-7 7-3-3z" />
-    <path d="M18 13l-1.5-7.5A2 2 0 0 0 13 5h-7A2 2 0 0 0 4 9l2 2h7z" />
-  </svg>
-);
-
-const FlaskIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M11 3h2l2 4 2.66 7.66A2 2 0 0 1 16.66 16H7.34a2 2 0 0 1-1.66-.99L8.34 7 10.34 3H11z" />
-    <path d="M9 17v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1" />
-  </svg>
-);
-
-const ArrowRightIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <line x1="5" y1="12" x2="19" y2="12" />
-    <polyline points="12 5 19 12 12 19" />
-  </svg>
-);
 
 const ACTIVITY_ICONS = { tutorial: BookIcon, quiz: PencilIcon, combined: BookIcon };
 
@@ -399,9 +264,9 @@ function InnerAppContent() {
     setLessonsLoading(true);
     try {
       // Lektionen sind nur für angemeldete Nutzer lesbar (read("users")).
-      // Wenn Appwrite konfiguriert ist, aber (noch) kein User angemeldet ist,
-      // gar nicht erst anfragen (sonst HTTP 401), sondern Demo-Daten nutzen.
-      if (client?.config?.project && !user) {
+      // Ohne Anmeldung (auch im Demo-Modus) gar nicht erst anfragen, sondern
+      // die eingebauten Lektionen nutzen.
+      if (!user) {
         setLessons(BASE_LESSONS);
         return;
       }
@@ -665,7 +530,7 @@ function InnerAppContent() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold px-2 py-1 rounded-full bg-[var(--chemvibe-muted-soft)] text-[var(--chemvibe-muted)]">
+                  <span className="text-xs font-semibold px-2 py-1 rounded-full bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)]">
                     {Math.round((completedInCategory / categoryLessons.length) * 100)}%
                   </span>
                 </div>
@@ -877,19 +742,21 @@ function InnerAppContent() {
       onLogin={() => setView("auth")}
       onProfile={goToProfile}
     >
-      <Suspense fallback={<LoadingScreen message="Lade Ansicht…" />}>
-        <AnimatePresence mode="popLayout">
-          <motion.div
-            key={view}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ type: "spring", stiffness: 300, damping: 30 }}
-          >
+      {/* Suspense liegt innerhalb der animierten Ansicht: Sonst unterbricht das
+          Nachladen einer Ansicht die Exit-Animation und die alte bleibt stehen. */}
+      <AnimatePresence mode="popLayout">
+        <motion.div
+          key={view}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+        >
+          <Suspense fallback={<LoadingScreen message="Lade Ansicht…" />}>
             {views[view]?.()}
-          </motion.div>
-        </AnimatePresence>
-      </Suspense>
+          </Suspense>
+        </motion.div>
+      </AnimatePresence>
     </BaseView>
   );
 }

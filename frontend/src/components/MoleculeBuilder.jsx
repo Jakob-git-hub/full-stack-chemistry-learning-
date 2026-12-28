@@ -2,6 +2,13 @@ import { useState, useCallback, useRef, useMemo, useEffect, memo } from "react";
 import { countAtomsByType } from "../utils/formatUtils";
 import { parseSmiles, moleculesAreIsomorphic } from "../utils/smilesUtils";
 import { difficultyLabel } from "../utils/labels";
+import {
+  CheckIcon,
+  CrossIcon,
+  LinkIcon,
+  SearchIcon,
+  TrashIcon,
+} from "./Icons";
 
 // ---------------------------------------------------------------------------
 // Atom-Typen und ihre Eigenschaften
@@ -27,87 +34,6 @@ const MAX_VALENCY = {
 const BOND_COLOR = "var(--chemvibe-muted)";
 const BOND_STROKE_WIDTH = 4;
 
-// ---------------------------------------------------------------------------
-// SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
-// ---------------------------------------------------------------------------
-const CheckIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const CrossIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-);
-
-const LinkIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </svg>
-);
-
-const SearchIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <circle cx="11" cy="11" r="8" />
-    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-  </svg>
-);
-
-const TrashIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  </svg>
-);
 const BOND_ORDERS = [
   { value: 1, label: "Einfachbindung" },
   { value: 2, label: "Doppelbindung" },
@@ -925,7 +851,7 @@ export default function MoleculeBuilder({
               setBondMode((prev) => !prev);
             }}
             aria-pressed={bondMode}
-            className={`min-h-11 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+            className={`inline-flex items-center min-h-11 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
               bondMode
                 ? "bg-[var(--chemvibe-amber)] text-white shadow-md"
                 : "bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-bg-secondary)]"
@@ -969,11 +895,9 @@ export default function MoleculeBuilder({
           )}
           <button
             onClick={resetMolecule}
-            className="min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-[var(--chemvibe-rose)] bg-[var(--chemvibe-card)] border border-[var(--chemvibe-rose-soft)] hover:bg-[var(--chemvibe-rose-soft)]"
+            className="inline-flex items-center min-h-11 px-4 py-2 rounded-lg text-sm font-semibold text-[var(--chemvibe-rose)] bg-[var(--chemvibe-card)] border border-[var(--chemvibe-rose-soft)] hover:bg-[var(--chemvibe-rose-soft)]"
           >
-            <>
-              <TrashIcon className="mr-1" /> Zurücksetzen
-            </>
+            <TrashIcon className="mr-1" /> Zurücksetzen
           </button>
         </div>
       </div>
@@ -993,7 +917,7 @@ export default function MoleculeBuilder({
             <button
               onClick={validateMolecule}
               disabled={isValidating}
-              className={`w-full lg:w-auto px-8 py-3 rounded-xl font-bold text-lg transition-all shadow-lg ${
+              className={`flex items-center justify-center w-full lg:w-auto px-8 py-3 rounded-xl font-bold text-lg transition-all shadow-lg ${
                 validationResult === "correct"
                   ? "bg-[var(--chemvibe-emerald)] text-white disabled:opacity-60 btn-press"
                   : isValidating
