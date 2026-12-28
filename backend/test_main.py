@@ -1700,6 +1700,13 @@ async def test_constant_time_compare_empty_true():
     assert main._constant_time_compare("", "") is True
 
 
+def test_constant_time_compare_non_ascii():
+    assert main._constant_time_compare("schlüssel-äöü", "schlüssel-äöü") is True
+    assert main._constant_time_compare("Schlüssel", "schlüssel") is False
+    assert main._constant_time_compare("schlüssel", "schlussel") is False
+    assert main._constant_time_compare("🔑", "🗝") is False
+
+
 @pytest.mark.asyncio
 async def test_require_spider_api_key_not_configured_raises_503(monkeypatch):
     """When SPIDER_API_KEY is not set, require_spider_api_key raises 503."""
@@ -2341,6 +2348,55 @@ def test_complete_lesson_persists_profile_fields(appwrite_db):
     assert stored["hearts"] == 2
     assert stored["last_heart_regen"] is not None  # hearts dropped below 3
     assert stored["last_lesson_date"] == today
+
+
+def _complete_lesson_with_hearts(appwrite_db, profile_hearts, request_json):
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            {
+                "$id": "profile-1",
+                "user_id": "test-admin-user",
+                "completed_lessons": "[]",
+                "xp": 0,
+                "level": 1,
+                "streak": 0,
+                "hearts": profile_hearts,
+                "last_heart_regen": None,
+                "last_lesson_date": None,
+            }
+        ]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "lesson_title": "T", **request_json},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    return response.json(), appwrite_db.update_document.call_args.kwargs["data"]
+
+
+def test_complete_lesson_keeps_zero_hearts(appwrite_db):
+    """hearts_remaining=0 is a real value and must not be turned into 3."""
+    data, stored = _complete_lesson_with_hearts(
+        appwrite_db, 3, {"hearts_remaining": 0}
+    )
+
+    assert data["lessonEntry"]["heartsRemaining"] == 0
+    assert stored["hearts"] == 0
+    assert stored["last_heart_regen"] is not None  # hearts dropped below 3
+
+
+def test_complete_lesson_missing_hearts_default_to_three(appwrite_db):
+    """Without hearts_remaining in the request and without a stored profile
+    value, hearts default to 3 and no regeneration timer starts."""
+    data, stored = _complete_lesson_with_hearts(appwrite_db, None, {})
+
+    assert data["lessonEntry"]["heartsRemaining"] == 3
+    assert stored["hearts"] == 3
+    assert stored["last_heart_regen"] is None
 
 
 # ---------------------------------------------------------------------------
