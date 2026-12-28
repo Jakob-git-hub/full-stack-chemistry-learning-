@@ -234,7 +234,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
         </button>
 
         {/* Tab-Navigation */}
-        <div className="flex overflow-x-auto gap-1 border-b border-[var(--chemvibe-border)] mb-8 pb-2 -mx-6 sm:-mx-0 no-scrollbar">
+        <div className="flex overflow-x-auto gap-1 border-b border-[var(--chemvibe-border)] mb-8 pb-2 -mx-4 sm:mx-0 px-4 sm:px-0 no-scrollbar">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -303,7 +303,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                   <h3 className="font-bold text-[var(--chemvibe-ink)]">Letzte Aktivität</h3>
                   <button
                     onClick={() => setTab("history")}
-                    className="text-xs font-semibold text-[var(--chemvibe-indigo)] hover:text-[var(--chemvibe-indigo)]/90"
+                    className="inline-flex shrink-0 items-center text-xs font-semibold text-[var(--chemvibe-indigo)] hover:text-[var(--chemvibe-indigo)]/90"
                   >
                     Verlauf anzeigen
                     <ArrowRightIcon size={12} className="ml-1" />

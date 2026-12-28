@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import LessonActivity, { isSupportedChallengeType } from "./LessonActivity";
 import { countAtomsByType } from "../utils/formatUtils";
-import { activityLabel } from "../utils/labels";
+import { activityLabel, categoryLabel } from "../utils/labels";
 import { BulbIcon } from "./Icons";
 
 const LESSON_XP_REWARD = 30;
@@ -316,7 +316,7 @@ export default function LessonInProgress({
                 >
                   <div className="flex items-center gap-3 mb-4">
                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] border border-[var(--chemvibe-border)]">
-                      {lesson?.category}
+                      {categoryLabel(lesson?.category)}
                     </span>
                     <span className="text-xs text-[var(--chemvibe-muted)]">• Theorie</span>
                   </div>
@@ -330,9 +330,8 @@ export default function LessonInProgress({
               )}
 
               {/* Activity panel */}
-              <div className="p-8">
-                {currentSection?.type === "challenge" && (
-                  <>
+              {currentSection?.type === "challenge" && (
+                <div className="p-8">
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="text-lg font-bold text-[var(--chemvibe-ink)] font-serif">
                         {isRequired(currentSection)
@@ -343,16 +342,15 @@ export default function LessonInProgress({
                         Aktivität
                       </span>
                     </div>
-                    <LessonActivity
+                  <LessonActivity
                       key={currentSectionIndex}
                       challenge={currentSection.challenge}
                       onComplete={handleChallengeComplete}
                       onLoseHeart={loseHeart}
                       xpReward={LESSON_XP_REWARD}
                     />
-                  </>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Hinweis-System */}
@@ -388,7 +386,7 @@ function renderTheoryContent(theory) {
   return paragraphs.map((para, i) => {
     const trimmed = para.trim();
     if (trimmed.startsWith("💡") || trimmed.startsWith("Wusstest du")) {
-      const fact = trimmed.replace(/^(💡\s*Wusstest du\s*(schon)?[:-]?\s*)/i, "");
+      const fact = trimmed.replace(/^(?:💡\s*)?(?:Wusstest du(?:\s+schon)?\s*[?:-]*\s*)?/iu, "");
       return <DidYouKnow key={i} fact={fact} />;
     }
     return (

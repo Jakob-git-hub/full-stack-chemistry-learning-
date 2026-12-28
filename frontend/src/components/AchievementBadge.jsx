@@ -82,7 +82,7 @@ export default function AchievementBadge({ achievement, unlockedAt }) {
       <div className="w-full bg-[var(--chemvibe-bg-secondary)] rounded-full h-2.5 mb-2 overflow-hidden border border-[var(--chemvibe-border)]">
         <div
           className={`h-full ${
-            unlocked ? "bg-[var(--chemvibe-emerald)]" : "bg-[var(--chemvibe-bg-secondary)]"
+            unlocked ? "bg-[var(--chemvibe-emerald)]" : "bg-[var(--chemvibe-muted)]"
           } transition-all duration-500`}
           style={{ width: `${pct}%` }}
         />

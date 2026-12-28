@@ -61,7 +61,7 @@ describe("LessonInProgress", () => {
   it("rendert die während-Lektion-Ansicht mit Theorie und Challenge", () => {
     render(<LessonInProgress {...defaultProps} />);
     expect(screen.getByText("Methan")).toBeInTheDocument();
-    expect(screen.getByText(/Organic Chemistry/i)).toBeInTheDocument();
+    expect(screen.getByText("Organische Chemie")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Nächste ▶"));
     expect(screen.getByText(/Molekül-Baukasten/i)).toBeInTheDocument();
     expect(screen.getByTestId("molecule-builder")).toBeInTheDocument();
@@ -103,6 +103,15 @@ describe("LessonInProgress", () => {
     fireEvent.click(screen.getByTestId("challenge-complete"));
     await new Promise((r) => setTimeout(r, 0));
     expect(defaultProps.onComplete).toHaveBeenCalledWith(30, undefined, undefined);
+  });
+
+  it("zeigt den Wusstest-du-Hinweis ohne Rest der Überschrift", () => {
+    const lesson = {
+      ...defaultProps.lesson,
+      theory: "Text.\n\n💡 Wusstest du schon? Methan ist ein Treibhausgas.",
+    };
+    render(<LessonInProgress {...defaultProps} lesson={lesson} />);
+    expect(screen.getByText("Methan ist ein Treibhausgas.")).toBeInTheDocument();
   });
 
   it("markiert einen Theorie-Abschnitt beim Weitergehen als erledigt", () => {

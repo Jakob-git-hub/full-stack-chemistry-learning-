@@ -41,7 +41,7 @@ const ACHIEVEMENT_DEFINITIONS = [
   },
   {
     id: "organic-novice",
-    name: "Organic Chemistry Novice",
+    name: "Organik-Neuling",
     description: "Schließe 3 Lektionen der Kategorie Organische Chemie ab.",
     icon: "🌿",
     category: "Organische Chemie",
