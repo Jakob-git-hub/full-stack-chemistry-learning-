@@ -1,32 +1,60 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
-import LessonActivity from "./LessonActivity";
+import LessonActivity, { isSupportedChallengeType } from "./LessonActivity";
 import { countAtomsByType } from "../utils/formatUtils";
+import { activityLabel } from "../utils/labels";
+
+const LESSON_XP_REWARD = 30;
 
 // ---------------------------------------------------------------------------
 // Hilfsfunktionen
 // ---------------------------------------------------------------------------
+function parseJsonField(value) {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch (err) {
+    console.warn("Fehler beim Parsen eines Lektionsfelds:", err.message);
+    return null;
+  }
+}
+
+function normalizeChallenge(value) {
+  const parsed = parseJsonField(value);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+}
+
 function buildSections(lesson) {
-  if (lesson?.sections && lesson.sections.length > 0) {
-    return lesson.sections.map((s, i) => ({
-      id: s.id || `section-${i}`,
-      title: s.title || `Abschnitt ${i + 1}`,
-      type: s.type || "theory",
-      content: s.content,
-    }));
+  const rawSections = parseJsonField(lesson?.sections);
+  if (Array.isArray(rawSections) && rawSections.length > 0) {
+    return rawSections
+      .filter((s) => s && typeof s === "object")
+      .map((s, i) => ({
+        // Generierte IDs können doppelt vorkommen, der Index ist immer eindeutig.
+        id: `section-${i}`,
+        title: s.title || `Abschnitt ${i + 1}`,
+        type: s.type || "theory",
+        content: s.content,
+        challenge: normalizeChallenge(s.challenge),
+      }));
   }
   const sections = [];
   if (lesson?.theory) {
     sections.push({ id: "theory", title: "Theorie", type: "theory", content: lesson.theory });
   }
-  if (lesson?.challenge) {
-    sections.push({ id: "challenge", title: "Herausforderung", type: "challenge", challenge: lesson.challenge });
+  const challenge = normalizeChallenge(lesson?.challenge);
+  if (challenge) {
+    sections.push({ id: "challenge", title: "Herausforderung", type: "challenge", challenge });
   }
   return sections;
 }
 
+/** Aufgabe, die hier gelöst werden kann und muss, bevor die Lektion zählt. */
+const isRequired = (section) =>
+  section.type === "challenge" && isSupportedChallengeType(section.challenge);
+
 function buildHints(challenge) {
-  if (!challenge) return [];
+  if (!isSupportedChallengeType(challenge)) return [];
   if (challenge.type === "tutorial" || challenge.type === "quiz") return [];
   const hints = [];
   const counts = countAtomsByType(challenge.target_atoms);
@@ -69,9 +97,9 @@ function DidYouKnow({ fact }) {
 }
 
 // ---------------------------------------------------------------------------
-// Fortschritts-Anzeige (Lektion gesamt + Theorie/Challenge + Abschnitt)
+// Fortschritts-Anzeige der gesamten Lektion
 // ---------------------------------------------------------------------------
-function ProgressBar({ lessonPct, theoryPct, challengePct, currentSection, totalSections }) {
+function ProgressBar({ lessonPct }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between mb-1">
@@ -85,16 +113,6 @@ function ProgressBar({ lessonPct, theoryPct, challengePct, currentSection, total
           className="h-full bg-gradient-to-r from-[var(--chemvibe-indigo)] to-[var(--chemvibe-emerald)] transition-all duration-700"
           style={{ width: `${Math.round(lessonPct)}%` }}
         ></div>
-      </div>
-      <div className="flex justify-between text-xs text-[var(--chemvibe-muted)] mt-1">
-        <span>Theorie {theoryPct}%</span>
-        <span>Aktivität {challengePct}%</span>
-      </div>
-      <div className="flex items-center gap-2 text-xs text-[var(--chemvibe-muted)]">
-        <span className="font-semibold">{currentSection}</span>
-        <span>/</span>
-        <span className="font-medium text-[var(--chemvibe-ink-secondary)]">{totalSections}</span>
-        <span className="ml-auto text-[var(--chemvibe-muted)]">Abschnitt</span>
       </div>
     </div>
   );
@@ -141,14 +159,13 @@ export default function LessonInProgress({
   const hints = useMemo(() => buildHints(currentSection?.challenge), [
     currentSection?.challenge,
   ]);
-  const [completedSections, setCompletedSections] = useState(new Set());
-  const [theoryPct, setTheoryPct] = useState(0);
-  const [challengePct, setChallengePct] = useState(0);
+  const [completedSections, setCompletedSections] = useState(() => new Set());
   const [hintIndex, setHintIndex] = useState(0);
   const [hintsVisible, setHintsVisible] = useState(false);
   const [heartsShaking, setHeartsShaking] = useState(false);
 
   const prevHeartsRef = useRef(hearts);
+  const finishingRef = useRef(false);
 
   // Herz-Verlust-Animation auslösen
   useEffect(() => {
@@ -162,37 +179,45 @@ export default function LessonInProgress({
   const lessonPct =
     sections.length > 0 ? Math.round((completedSections.size / sections.length) * 100) : 0;
 
-  const handleTheoryScroll = useCallback(() => {
-    setTheoryPct(100);
-    const sectionId = sections[currentSectionIndex]?.id || "theory";
-    setCompletedSections((prev) => {
-      const next = new Set(prev);
-      next.add(sectionId);
-      return next;
-    });
-  }, [currentSectionIndex, sections]);
+  const isLastSection = currentSectionIndex >= sections.length - 1;
+  const openChallenges = sections.filter((s) => isRequired(s) && !completedSections.has(s.id));
+  const hasSkippedChallenges = openChallenges.some((s) => s !== currentSection);
 
+  // Eine Aufgabe im letzten Abschnitt beendet die Lektion direkt, sobald alle
+  // Aufgaben erledigt sind. Sonst geht es über den Abschluss-Button weiter.
   const handleChallengeComplete = useCallback(
     async (xpReward, score, heartsRemaining) => {
-      setChallengePct(100);
-      const sectionId = sections[currentSectionIndex]?.id || "challenge";
-      setCompletedSections((prev) => {
-        const next = new Set(prev);
-        next.add(sectionId);
-        return next;
-      });
-      if (onComplete) {
+      if (!currentSection) return;
+      const nextCompleted = new Set(completedSections).add(currentSection.id);
+      setCompletedSections(nextCompleted);
+      const allDone = sections.every((s) => !isRequired(s) || nextCompleted.has(s.id));
+      if (isLastSection && allDone && onComplete) {
         await onComplete(xpReward, score, heartsRemaining);
       }
     },
-    [onComplete, currentSectionIndex, sections]
+    [onComplete, currentSection, completedSections, sections, isLastSection]
   );
 
+  const finishLesson = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    try {
+      if (onComplete) {
+        await onComplete(LESSON_XP_REWARD);
+      }
+    } finally {
+      finishingRef.current = false;
+    }
+  }, [onComplete]);
+
+  // Theorie-Abschnitte und nicht darstellbare Aufgaben gelten mit dem Weitergehen als erledigt.
   const goToNextSection = useCallback(() => {
-    setCurrentSectionIndex((prev) =>
-      prev < sections.length - 1 ? prev + 1 : prev
-    );
-  }, [sections.length]);
+    if (!currentSection || isLastSection) return;
+    if (!isRequired(currentSection)) {
+      setCompletedSections((prev) => new Set(prev).add(currentSection.id));
+    }
+    setCurrentSectionIndex((prev) => prev + 1);
+  }, [currentSection, isLastSection]);
 
   const goToPrevSection = useCallback(() => {
     setCurrentSectionIndex((prev) => (prev > 0 ? prev - 1 : prev));
@@ -242,13 +267,7 @@ export default function LessonInProgress({
 
             {/* Fortschritts-Anzeige */}
             <div className="mb-6">
-              <ProgressBar
-                lessonPct={lessonPct}
-                theoryPct={theoryPct}
-                challengePct={challengePct}
-                currentSection={currentSectionIndex + 1}
-                totalSections={sections.length}
-              />
+              <ProgressBar lessonPct={lessonPct} />
             </div>
 
             {/* Lektions-Navigation (Vorherige / Nächster Abschnitt) */}
@@ -264,21 +283,36 @@ export default function LessonInProgress({
                 >
                   ◀ Vorherige
                 </button>
-                <button
-                  onClick={goToNextSection}
-                  disabled={currentSectionIndex === sections.length - 1}
-                  className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] btn-press"
-                >
-                  Nächste ▶
-                </button>
+                {!isLastSection && (
+                  <button
+                    onClick={goToNextSection}
+                    className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)] btn-press"
+                  >
+                    Nächste ▶
+                  </button>
+                )}
+                {isLastSection && openChallenges.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={finishLesson}
+                    className="px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-bold transition-all bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 btn-press"
+                  >
+                    Lektion abschließen
+                  </button>
+                )}
               </div>
             </div>
+
+            {isLastSection && hasSkippedChallenges && (
+              <p role="status" className="mb-6 text-sm text-[var(--chemvibe-muted)]">
+                Löse noch die offenen Aufgaben in den vorherigen Abschnitten, um die Lektion abzuschließen.
+              </p>
+            )}
 
             <div className="chemvibe-slide shadow-xl overflow-hidden">
               {/* Theorie-Panel */}
               {currentSection?.type === "theory" && currentSection?.content && (
                 <div
-                  onScroll={handleTheoryScroll}
                   className="p-8 border-b border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)]"
                 >
                   <div className="flex items-center gap-3 mb-4">
@@ -298,25 +332,24 @@ export default function LessonInProgress({
 
               {/* Activity panel */}
               <div className="p-8">
-                {currentSection?.type === "challenge" && currentSection?.challenge && (
+                {currentSection?.type === "challenge" && (
                   <>
                     <div className="flex items-center justify-between mb-4">
                       <h3 className="text-lg font-bold text-[var(--chemvibe-ink)] font-serif">
-                        {currentSection.challenge.type === "tutorial"
-                          ? "Geführtes Tutorial"
-                          : currentSection.challenge.type === "quiz"
-                          ? "Wissens-Quiz"
-                          : "Molekül-Baukasten"}
+                        {isRequired(currentSection)
+                          ? activityLabel(currentSection.challenge.type)
+                          : "Aufgabe"}
                       </h3>
                       <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] border border-[var(--chemvibe-border)]">
                         Aktivität
                       </span>
                     </div>
                     <LessonActivity
+                      key={currentSectionIndex}
                       challenge={currentSection.challenge}
                       onComplete={handleChallengeComplete}
                       onLoseHeart={loseHeart}
-                      xpReward={30}
+                      xpReward={LESSON_XP_REWARD}
                     />
                   </>
                 )}

@@ -63,4 +63,23 @@ describe("LessonActivity", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Water contains");
     expect(onComplete).toHaveBeenCalledWith(30);
   });
+
+  it("zeigt für nicht darstellbare Aufgabentypen eine Meldung statt des Baukastens", () => {
+    const onComplete = vi.fn();
+    render(
+      <LessonActivity
+        challenge={{ type: "mechanism_step", question: "Pfeile setzen" }}
+        onComplete={onComplete}
+      />
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("noch nicht angezeigt werden");
+    expect(screen.queryByTestId("molecule-builder")).not.toBeInTheDocument();
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("zeigt die Meldung auch ohne Aufgabe", () => {
+    render(<LessonActivity challenge={null} />);
+    expect(screen.getByRole("status")).toHaveTextContent("noch nicht angezeigt werden");
+  });
 });
