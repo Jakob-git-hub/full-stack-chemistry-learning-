@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { client, databases } from "./services/appwrite";
 import { completeLesson as mockCompleteLessonOnServer } from "./services/lessonGenerator";
@@ -392,5 +392,305 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(data.xp).toBe(30);
     expect(data.hearts).toBe(3);
     expect(data.last_lesson_date).toBe(new Date().toISOString().slice(0, 10));
+  });
+
+  it("schreibt beim Zurücksetzen last_heart_regen und last_lesson_date als null nach Appwrite", async () => {
+    databases.listDocuments.mockResolvedValueOnce({
+      documents: [
+        {
+          $id: "profile-1",
+          user_id: "user-1",
+          xp: 250,
+          streak: 4,
+          hearts: 2,
+          level: 3,
+          completed_lessons: [],
+          last_heart_regen: new Date().toISOString(),
+          last_lesson_date: new Date().toISOString().slice(0, 10),
+          streak_freeze: 0,
+          daily_goal: 50,
+          is_admin: false,
+          settings: {},
+          $createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    databases.updateDocument.mockResolvedValue({});
+
+    const ResetButton = () => {
+      const { updateProfile } = useUserProfile();
+      return (
+        <button
+          data-testid="reset"
+          onClick={() =>
+            updateProfile({
+              xp: 0,
+              streak: 0,
+              hearts: 3,
+              level: 1,
+              completedLessons: [],
+              lastHeartRegen: null,
+              lastLessonDate: null,
+            })
+          }
+        >
+          Reset
+        </button>
+      );
+    };
+
+    render(
+      <Wrapper>
+        <ResetButton />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("reset"));
+
+    await waitFor(() => {
+      expect(databases.updateDocument).toHaveBeenCalled();
+    });
+    const [, , docId, data] = databases.updateDocument.mock.calls[0];
+    expect(docId).toBe("profile-1");
+    expect(data.last_heart_regen).toBeNull();
+    expect(data.last_lesson_date).toBeNull();
+    expect(data.streak).toBe(0);
+    expect(data.hearts).toBe(3);
+  });
+});
+
+describe("UserProfileContext (Demo-Modus, Zurücksetzen)", () => {
+  const KEY = "chemvibe_demo_profile";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "";
+    localStorage.removeItem(KEY);
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(KEY);
+  });
+
+  it("startet den Streak nach dem Zurücksetzen wieder bei 1, wenn heute eine Lektion abgeschlossen wird", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        xp: 120,
+        streak: 4,
+        hearts: 2,
+        level: 2,
+        lastLessonDate: today,
+        lastHeartRegen: new Date().toISOString(),
+      })
+    );
+
+    const ResetAndConsumer = () => {
+      const { updateProfile } = useUserProfile();
+      return (
+        <>
+          <ContextConsumer />
+          <button
+            data-testid="reset"
+            onClick={() =>
+              updateProfile({
+                xp: 0,
+                streak: 0,
+                hearts: 3,
+                level: 1,
+                completedLessons: [],
+                lastHeartRegen: null,
+                lastLessonDate: null,
+              })
+            }
+          >
+            Reset
+          </button>
+        </>
+      );
+    };
+
+    render(
+      <Wrapper>
+        <ResetAndConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem(KEY)).lastLessonDate).toBeNull();
+    });
+
+    fireEvent.click(screen.getByTestId("complete-lesson"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem(KEY));
+      expect(profile.streak).toBe(1);
+      expect(profile.lastLessonDate).toBe(today);
+    });
+  });
+});
+
+describe("UserProfileContext (Demo-Modus, automatische Herzregeneration)", () => {
+  const KEY = "chemvibe_demo_profile";
+  const MINUTE = 60 * 1000;
+  const T0 = new Date("2026-03-01T10:00:00.000Z");
+  let setItemSpy;
+
+  // Profil laden, Effekte committen und sofort fällige Timer ausführen; jede
+  // Runde lässt React einen Commit abschließen, der den nächsten Timer plant.
+  const flush = async () => {
+    for (let round = 0; round < 3; round++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    }
+  };
+  const advance = (ms) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const stored = () => JSON.parse(localStorage.getItem(KEY));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client.config.project = "";
+    localStorage.removeItem(KEY);
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+  });
+
+  afterEach(() => {
+    setItemSpy.mockRestore();
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    vi.useRealTimers();
+    localStorage.removeItem(KEY);
+  });
+
+  it("ergänzt ein Herz genau dann, wenn das nächste Herz fällig ist, und speichert dabei einmal", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ hearts: 1, lastHeartRegen: T0.toISOString() })
+    );
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+    expect(screen.getByTestId("hearts").textContent).toBe("1");
+
+    await advance(29 * MINUTE);
+    expect(stored().hearts).toBe(1);
+
+    await advance(1 * MINUTE);
+    expect(stored().hearts).toBe(2);
+    expect(stored().lastHeartRegen).toBe(new Date(T0.getTime() + 30 * MINUTE).toISOString());
+    expect(screen.getByTestId("hearts").textContent).toBe("2");
+
+    const profileWrites = setItemSpy.mock.calls.filter(([key]) => key === KEY).length;
+    await advance(5 * MINUTE);
+    expect(setItemSpy.mock.calls.filter(([key]) => key === KEY).length).toBe(profileWrites);
+  });
+
+  it("holt mehrere überfällige Intervalle nach, sobald das Profil geladen ist", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ hearts: 0, lastHeartRegen: new Date(T0.getTime() - 65 * MINUTE).toISOString() })
+    );
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+    expect(stored().hearts).toBe(2);
+    expect(screen.getByTestId("hearts").textContent).toBe("2");
+
+    await advance(25 * MINUTE);
+    expect(stored().hearts).toBe(3);
+    expect(stored().lastHeartRegen).toBeNull();
+  });
+
+  it("begrenzt die nachgeholten Herzen auf das Maximum von 3", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ hearts: 2, lastHeartRegen: new Date(T0.getTime() - 65 * MINUTE).toISOString() })
+    );
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+    expect(stored().hearts).toBe(3);
+    expect(stored().lastHeartRegen).toBeNull();
+  });
+
+  it("prüft beim Zurückkehren in den Tab, ohne auf den Timer zu warten", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ hearts: 1, lastHeartRegen: T0.toISOString() })
+    );
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+
+    // Zeit läuft weiter, der Timer hat noch nicht gefeuert
+    vi.setSystemTime(T0.getTime() + 45 * MINUTE);
+    expect(stored().hearts).toBe(1);
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "visible",
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await flush();
+    expect(stored().hearts).toBe(2);
+    expect(stored().lastHeartRegen).toBe(new Date(T0.getTime() + 30 * MINUTE).toISOString());
+
+    // Der nächste Timer läuft ab dem neuen Zeitstempel
+    await advance(15 * MINUTE);
+    expect(stored().hearts).toBe(3);
+  });
+
+  it("startet bei vollen Herzen keinen Timer", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ hearts: 3, lastHeartRegen: null }));
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("räumt Timer und Sichtbarkeits-Listener beim Unmount auf", async () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ hearts: 1, lastHeartRegen: T0.toISOString() })
+    );
+    const removeSpy = vi.spyOn(document, "removeEventListener");
+    const { unmount } = render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await flush();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+    expect(vi.getTimerCount()).toBe(0);
+    removeSpy.mockRestore();
   });
 });

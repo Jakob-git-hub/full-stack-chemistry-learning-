@@ -1,6 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import Profile from "./Profile";
+
+const mockState = vi.hoisted(() => ({
+  updateProfile: vi.fn(),
+  profile: {
+    userId: "Testnutzer",
+    xp: 150,
+    streak: 5,
+    hearts: 3,
+    level: 2,
+    completedLessons: [
+      { lessonId: "l1", title: "Methan", category: "Organic Chemistry", xpEarned: 30, heartsRemaining: 3, completedAt: "2024-01-01T00:00:00Z" },
+    ],
+  },
+}));
 
 // LessonHistory, Badges, AchievementBadge mocken
 vi.mock("./LessonHistory", () => ({
@@ -20,24 +34,14 @@ vi.mock("./AchievementBadge", () => ({
 
 vi.mock("../context/UserProfileContext", () => ({
   useUserProfile: () => ({
-    profile: {
-      userId: "Testnutzer",
-      xp: 150,
-      streak: 5,
-      hearts: 3,
-      level: 2,
-      completedLessons: [
-        { lessonId: "l1", title: "Methan", category: "Organic Chemistry", xpEarned: 30, heartsRemaining: 3, completedAt: "2024-01-01T00:00:00Z" },
-      ],
-    },
+    profile: mockState.profile,
     loading: false,
     getAchievements: vi.fn().mockReturnValue([
       { id: "first-molecule", name: "Erstes Molekül", unlocked: true, progress: 1, maxProgress: 1 },
       { id: "streak-7", name: "7-Tage-Streak", unlocked: false, progress: 5, maxProgress: 7 },
     ]),
-    updateProfile: vi.fn().mockResolvedValue({}),
+    updateProfile: mockState.updateProfile,
     getDailyGoalProgress: vi.fn().mockReturnValue({ current: 30, target: 50, pct: 60 }),
-    regenerateHearts: vi.fn(),
     updateSettings: vi.fn().mockResolvedValue({}),
   }),
 }));
@@ -48,9 +52,13 @@ const defaultProps = {
   onBack: vi.fn(),
 };
 
+const avatarGradient = (container) => container.querySelector(".bg-gradient-to-br");
+
 describe("Profile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockState.updateProfile.mockResolvedValue({});
+    mockState.profile.settings = undefined;
   });
 
   afterEach(() => {
@@ -97,10 +105,55 @@ describe("Profile", () => {
     expect(screen.getByText("30")).toBeInTheDocument(); // Gesamt-XP aus abgeschlossenen Lektionen
   });
 
-  it("regeneriert Herzen beim Klick", () => {
+  it("zeigt keinen Button zum manuellen Prüfen der Herzen mehr", () => {
     render(<Profile {...defaultProps} />);
-    fireEvent.click(screen.getByText(/Jetzt prüfen/));
-    // regenerateHearts ist gemockt, nur prüfen dass kein Fehler auftritt
+    expect(screen.queryByText(/Jetzt prüfen/)).not.toBeInTheDocument();
+    expect(screen.getByText(/regenerieren sich automatisch/)).toBeInTheDocument();
+  });
+
+  it("setzt beim Zurücksetzen auch lastHeartRegen und lastLessonDate zurück", async () => {
+    render(<Profile {...defaultProps} />);
+    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
+    fireEvent.click(screen.getByText(/Fortschritt zurücksetzen/));
+    fireEvent.click(screen.getByText("Ja, zurücksetzen"));
+
+    await waitFor(() => {
+      expect(mockState.updateProfile).toHaveBeenCalledWith({
+        xp: 0,
+        streak: 0,
+        hearts: 3,
+        level: 1,
+        completedLessons: [],
+        lastHeartRegen: null,
+        lastLessonDate: null,
+      });
+    });
+  });
+
+  it("zeigt die Akzentfarbe des gewählten Themes mit vollständigen Klassen", () => {
+    const { container } = render(<Profile {...defaultProps} />);
+    expect(avatarGradient(container).className).toContain("from-[var(--chemvibe-amber)]");
+
+    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
+    fireEvent.click(screen.getByText("Rose"));
+    expect(screen.getByText("Rose").className).toContain("bg-[var(--chemvibe-rose)]");
+
+    fireEvent.click(screen.getAllByText(/Übersicht/i)[0]);
+    expect(avatarGradient(container).className).toContain("from-[var(--chemvibe-rose)]");
+    expect(avatarGradient(container).className).toContain("to-[var(--chemvibe-rose-soft)]");
+  });
+
+  it("nutzt für ein unbekanntes Theme den Bernstein-Akzent", () => {
+    mockState.profile.settings = { theme: "unbekannt" };
+    const { container } = render(<Profile {...defaultProps} />);
+    expect(avatarGradient(container).className).toContain("from-[var(--chemvibe-amber)]");
+  });
+
+  it("beschreibt die Akzentfarbe als Wirkung auf das Profil", () => {
+    render(<Profile {...defaultProps} />);
+    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
+    expect(screen.getByText(/Farbton für dein Profil/)).toBeInTheDocument();
+    expect(screen.queryByText(/für die App/)).not.toBeInTheDocument();
   });
 
   it("ruft onBack auf", () => {

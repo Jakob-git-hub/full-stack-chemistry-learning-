@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { Query, ID, Permission, Role } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import {
@@ -15,6 +15,8 @@ const UserProfileContext = createContext(null);
 
 const PROFILE_COLLECTION_ID = APPWRITE_CONFIG.PROFILES_COLLECTION_ID;
 const DEMO_STORAGE_KEY = "chemvibe_demo_profile";
+const MAX_HEARTS = 3;
+const HEART_REGEN_INTERVAL_MS = 30 * 60 * 1000;
 
 // Prüfe ob Appwrite konfiguriert ist (Project ID gesetzt)
 const isAppwriteConfigured = () =>
@@ -320,17 +322,69 @@ export function UserProfileProvider({ children, user }) {
       return;
     }
 
-    const regenInterval = 30 * 60 * 1000;
-    const heartsToAdd = Math.floor((now - lastRegen) / regenInterval);
+    const heartsToAdd = Math.floor((now - lastRegen) / HEART_REGEN_INTERVAL_MS);
     if (heartsToAdd <= 0) return;
 
-    const newHearts = Math.min(3, currentHearts + heartsToAdd);
+    const newHearts = Math.min(MAX_HEARTS, currentHearts + heartsToAdd);
     const lastHeartRegen =
-      newHearts >= 3
+      newHearts >= MAX_HEARTS
         ? null
-        : new Date(lastRegen + heartsToAdd * regenInterval).toISOString();
+        : new Date(lastRegen + heartsToAdd * HEART_REGEN_INTERVAL_MS).toISOString();
     await updateProfile({ hearts: newHearts, lastHeartRegen });
   }, [profile, updateProfile]);
+
+  // -------------------------------------------------------------------------
+  // Automatische Herzregeneration: prüft nach dem Laden, zum Zeitpunkt des
+  // nächsten fälligen Herzes und wenn der Tab wieder sichtbar wird. Bei
+  // vollen Herzen läuft kein Timer.
+  // -------------------------------------------------------------------------
+  const regenerateHeartsRef = useRef(regenerateHearts);
+  useEffect(() => {
+    regenerateHeartsRef.current = regenerateHearts;
+  }, [regenerateHearts]);
+
+  const profileReady = Boolean(profile) && !loading;
+  const heartCount = profile?.hearts ?? MAX_HEARTS;
+  const heartRegenStamp = profile?.lastHeartRegen ?? null;
+
+  useEffect(() => {
+    if (!profileReady || heartCount >= MAX_HEARTS) return undefined;
+
+    let cancelled = false;
+    let timer = null;
+
+    const dueAt = () => {
+      const last = Date.parse(heartRegenStamp);
+      return Number.isFinite(last) ? last + HEART_REGEN_INTERVAL_MS : Date.now();
+    };
+    const check = () => {
+      regenerateHeartsRef.current().catch((err) =>
+        console.warn("Herzregeneration fehlgeschlagen:", err)
+      );
+    };
+    const schedule = () => {
+      if (cancelled) return;
+      timer = setTimeout(() => {
+        // Früh ausgelöst: nichts gespeichert, also nur neu einplanen.
+        if (Date.now() < dueAt()) {
+          schedule();
+          return;
+        }
+        check();
+      }, Math.max(0, dueAt() - Date.now()));
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") check();
+    };
+
+    schedule();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [profileReady, heartCount, heartRegenStamp]);
 
   // -------------------------------------------------------------------------
   // Lektion als abgeschlossen markieren (Objekt-Format mit Score/XP/Hearts)

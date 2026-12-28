@@ -8,6 +8,42 @@ import { formatDate } from "../utils/formatUtils";
 import { categoryLabel } from "../utils/labels";
 import StatCard from "./StatCard";
 
+// Design-Thema (warme Pastell-Farbtöne). Tailwind erzeugt nur vollständig
+// ausgeschriebene Klassen, daher stehen alle Varianten hier statisch.
+const THEME_ACCENTS = {
+  warm: "amber",
+  rose: "rose",
+  indigo: "indigo",
+  emerald: "emerald",
+};
+
+const ACCENT_THEMES = {
+  amber: {
+    gradient: "bg-gradient-to-br from-[var(--chemvibe-amber)] to-[var(--chemvibe-amber-soft)]",
+    button: "bg-[var(--chemvibe-amber)] text-white border-[var(--chemvibe-amber)]",
+    tab: "bg-[var(--chemvibe-amber)] text-white",
+    icon: "text-[var(--chemvibe-amber)]",
+  },
+  rose: {
+    gradient: "bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-rose-soft)]",
+    button: "bg-[var(--chemvibe-rose)] text-white border-[var(--chemvibe-rose)]",
+    tab: "bg-[var(--chemvibe-rose)] text-white",
+    icon: "text-[var(--chemvibe-rose)]",
+  },
+  indigo: {
+    gradient: "bg-gradient-to-br from-[var(--chemvibe-indigo)] to-[var(--chemvibe-indigo-soft)]",
+    button: "bg-[var(--chemvibe-indigo)] text-white border-[var(--chemvibe-indigo)]",
+    tab: "bg-[var(--chemvibe-indigo)] text-white",
+    icon: "text-[var(--chemvibe-indigo)]",
+  },
+  emerald: {
+    gradient: "bg-gradient-to-br from-[var(--chemvibe-emerald)] to-[var(--chemvibe-emerald-soft)]",
+    button: "bg-[var(--chemvibe-emerald)] text-white border-[var(--chemvibe-emerald)]",
+    tab: "bg-[var(--chemvibe-emerald)] text-white",
+    icon: "text-[var(--chemvibe-emerald)]",
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Profil-Bereich (Übersicht, Verlauf, Erfolge, Einstellungen)
 // ---------------------------------------------------------------------------
@@ -17,7 +53,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
     loading,
     getAchievements,
     getDailyGoalProgress,
-    regenerateHearts,
     updateSettings,
     updateProfile,
   } = useUserProfile();
@@ -71,6 +106,8 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
       hearts: 3,
       level: 1,
       completedLessons: [],
+      lastHeartRegen: null,
+      lastLessonDate: null,
     });
     setResetConfirm(false);
     setToast({ message: "Fortschritt wurde zurückgesetzt", type: "success" });
@@ -153,21 +190,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
 
   const heartsRegenMinutes = 30;
 
-  // -------------------------------------------------------------------------
-  // Design-Thema (warme Pastell-Farbtöne)
-  // -------------------------------------------------------------------------
-  const THEME_ACCENTS = {
-    warm: "amber",
-    rose: "rose",
-    indigo: "indigo",
-    emerald: "emerald",
-  };
-  const accent = THEME_ACCENTS[settings.theme] || "amber";
-  const theme = {
-    gradient: `bg-gradient-to-br from-[var(--chemvibe-${accent})] to-[var(--chemvibe-${accent}-soft)]`,
-    button: `bg-[var(--chemvibe-${accent})] text-white border-[var(--chemvibe-${accent})]`,
-    tab: `bg-[var(--chemvibe-${accent})] text-white`,
-  };
+  const accent = ACCENT_THEMES[THEME_ACCENTS[settings.theme]] ?? ACCENT_THEMES.amber;
 
   return (
     <div>
@@ -200,7 +223,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
               onClick={() => setTab(t.id)}
               className={`flex-shrink-0 flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-medium transition-all ${
                 tab === t.id
-                  ? theme.tab
+                  ? accent.tab
                   : "text-[var(--chemvibe-muted)] hover:bg-[var(--chemvibe-bg-secondary)] hover:text-[var(--chemvibe-ink)]"
               }`}
             >
@@ -217,7 +240,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
             <div className="bg-[var(--chemvibe-card)] rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] p-6 sm:p-8 shadow-[var(--chemvibe-shadow)]">
               <div className="mb-8">
                 <div className="flex items-center gap-4">
-                  <div className={`w-16 h-16 rounded-[var(--chemvibe-radius-lg)] flex items-center justify-center text-white font-bold text-2xl ${theme.gradient}`}>
+                  <div className={`w-16 h-16 rounded-[var(--chemvibe-radius-lg)] flex items-center justify-center text-white font-bold text-2xl ${accent.gradient}`}>
                     {initials}
                   </div>
                   <div>
@@ -330,12 +353,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
               <p className="text-[var(--chemvibe-ink-secondary)] mb-4">
                 Deine Leben regenerieren sich automatisch alle {heartsRegenMinutes} Minuten (max. 3).
               </p>
-              <button
-                onClick={regenerateHearts}
-                className="px-5 py-2.5 rounded-xl font-semibold bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] border border-[var(--chemvibe-indigo-soft)] hover:bg-[var(--chemvibe-indigo)] hover:text-white transition"
-              >
-                <Icon name="refresh" size={16} className="mr-2" /> Jetzt prüfen
-              </button>
               {hearts < 3 && (
                 <p className="mt-3 text-xs text-[var(--chemvibe-muted)] italic">
                   Tipp: Nach {heartsRegenMinutes} Minuten ohne Lektion erhältst du ein neues Leben.
@@ -395,7 +412,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
               <div className="p-5 sm:p-6 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-bg-secondary)] mb-6">
                 <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3">Erscheinungsbild</h3>
                 <p className="text-sm text-[var(--chemvibe-ink-secondary)] mb-4">
-                  Wähle deinen Lieblings-Farbton für die App.
+                  Wähle deinen Lieblings-Farbton für dein Profil.
                 </p>
                 <div className="grid grid-cols-4 gap-2">
                   {[
@@ -408,10 +425,10 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                       key={t.id}
                       onClick={() => handleSettingChange("theme", t.id)}
                       className={`flex flex-col items-center gap-1.5 px-3 py-3 rounded-xl border text-sm font-medium transition-all ${
-                        settings.theme === t.id ? theme.button : "bg-[var(--chemvibe-bg-secondary)] text-[var(--chemvibe-muted)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-muted-soft)] hover:text-[var(--chemvibe-ink)]"
+                        settings.theme === t.id ? accent.button : "bg-[var(--chemvibe-bg-secondary)] text-[var(--chemvibe-muted)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-muted-soft)] hover:text-[var(--chemvibe-ink)]"
                       }`}
                     >
-                      <Icon name={t.icon} size={20} className={`text-[var(--chemvibe-${t.accent})]`} />
+                      <Icon name={t.icon} size={20} className={ACCENT_THEMES[t.accent].icon} />
                       {t.label}
                     </button>
                   ))}
@@ -485,7 +502,6 @@ const ICONS = {
   book: `<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 17v-3a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3M16 21v-3a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v3M22 3v18H2V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   target: `<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>`,
   timer: `<path d="M12 6v6l4 2M12 18V12M12 6l-4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  refresh: `<path d="M23 4v3a4 4 0 0 1-4 4H5M3 20v-3a4 4 0 0 1 4-4h14M11 14l3 3m0 0 3-3m-3 3V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   download: `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5M7 10l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   trash: `<polyline points="3 6 5 6 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
