@@ -72,7 +72,8 @@ export default function LearningTreeEditor({ onLessonsChanged }) {
   }, []);
 
   useEffect(() => {
-    loadLessons();
+    const timer = setTimeout(() => loadLessons(), 0);
+    return () => clearTimeout(timer);
   }, [loadLessons]);
 
   const lessonsByCategory = useMemo(() => {
