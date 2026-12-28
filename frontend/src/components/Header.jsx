@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useMotionValue, useTransform, useSpring, motion, AnimatePresence } from "framer-motion";
+import { useState, useEffect, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import UserMenu from "./UserMenu";
 
 // ---------------------------------------------------------------------------
@@ -11,7 +11,7 @@ function ThemeToggle({ isDark, onToggle }) {
       type="button"
       onClick={onToggle}
       aria-label={isDark ? "Hellmodus aktivieren" : "Dunkelmodus aktivieren"}
-      className="btn-press p-2.5 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5 group chemvibe-slide"
+      className="btn-press p-2.5 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5 group"
     >
       <AnimatePresence mode="wait">
         {isDark ? (
@@ -75,11 +75,10 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
     return saved;
   });
   const isDark = theme === "dark";
-  const scrollY = useMotionValue(0);
   const lastScrollY = useRef(0);
-  const ticking = useRef(false);
 
   const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
 
   // Theme persistence: schreibt den tatsächlichen Theme-Wert (inkl. "warm")
   // in localStorage + data-theme-Attribut. Überschreibt nie eine gespeicherte
@@ -97,45 +96,27 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
 
-  // Hide-on-scroll-down / reveal-on-scroll-up via spring-bound translateY.
-  const scrollProgress = useTransform(scrollY, [0, 1], [0, 1]);
-  const headerShift = useSpring(scrollProgress, { stiffness: 300, damping: 30 });
-
-  const handleScroll = useCallback(() => {
-    const y = window.scrollY;
-    if (!ticking.current) {
-      window.requestAnimationFrame(() => {
-        const direction = y > lastScrollY.current && y > 60 ? "down" : "up";
-        if (direction === "down" && y > lastScrollY.current) {
-          scrollY.set(y);
-        } else if (direction === "up") {
-          scrollY.set(y);
-        } else {
-          scrollY.set(y);
-        }
-        lastScrollY.current = y;
-        setScrolled(y > 10);
-        ticking.current = false;
-      });
-      ticking.current = true;
-    }
-  }, [scrollY]);
-
+  // Beim Scrollen nach unten ausblenden, nach oben wieder einblenden
+  // (höchstens eine Auswertung pro Frame).
   useEffect(() => {
+    let frame = null;
+    const update = () => {
+      frame = null;
+      const y = window.scrollY;
+      setHidden(y > lastScrollY.current && y > 120);
+      setScrolled(y > 10);
+      lastScrollY.current = y;
+    };
+    const handleScroll = () => {
+      frame ??= requestAnimationFrame(update);
+    };
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, [handleScroll]);
-
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    const unsub = scrollY.on("change", (latest) => {
-      const goingDown = latest > lastScrollY.current;
-      setHidden(goingDown && latest > 120);
-      lastScrollY.current = latest;
-    });
-    return () => unsub();
-  }, [scrollY]);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, []);
 
   const navigationItems = [
     { id: "badges", label: "Erfolge", onClick: () => onMenuItem("badges") },
@@ -151,8 +132,8 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
       }}
       transition={{ type: "spring", stiffness: 400, damping: 28, duration: 0.25 }}
       className={`sticky top-0 z-40 ${
-        scrolled ? "chemvibe-slide" : "bg-[var(--chemvibe-glass)] backdrop-blur-md"
-      } border-b border-[var(--chemvibe-border)]`}
+        scrolled ? "bg-[var(--chemvibe-glass-strong)]" : "bg-[var(--chemvibe-glass)]"
+      } backdrop-blur-md border-b border-[var(--chemvibe-border)]`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Brand – Labor-Tagebuch Wortmarke */}
@@ -182,23 +163,16 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                 key={item.id}
                 type="button"
                 onClick={item.onClick}
-                aria-current={view === item.id ? "page" : undefined}
-                className={`px-2.5 py-1 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 btn-press chemvibe-slide ${
-                  view === item.id
-                    ? "bg-[var(--chemvibe-indigo)] text-white"
-                    : "text-[var(--chemvibe-muted)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)]"
-                }`}
+                className="px-2.5 py-1 rounded-xl text-xs font-medium transition-all flex items-center gap-1.5 btn-press text-[var(--chemvibe-muted)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)]"
               >
                 {item.label}
               </button>
             ))}
-            {!isAdmin && (
+            {isAdmin && (
               <button
                 type="button"
-                onClick={() => {
-                  onMenuItem("admin");
-                }}
-                className="btn-press text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)] px-2.5 py-1 rounded-xl transition-all chemvibe-slide"
+                onClick={() => onMenuItem("admin")}
+                className="btn-press text-[var(--chemvibe-muted)] hover:text-[var(--chemvibe-indigo)] hover:bg-[var(--chemvibe-indigo-soft)] px-2.5 py-1 rounded-xl transition-all"
                 title="Admin Dashboard (Ctrl+Shift+A)"
                 aria-label="Admin Dashboard"
               >
@@ -237,7 +211,6 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                       item.onClick();
                       setMobileNavOpen(false);
                     }}
-                    aria-current={view === item.id ? "page" : undefined}
                     className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--chemvibe-ink-secondary)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)] transition-colors"
                   >
                     {item.label}
@@ -250,7 +223,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                     setMobileNavOpen(false);
                   }}
                   aria-current={view === "profile" ? "page" : undefined}
-                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--chemvibe-ink-secondary)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)] transition-colors"
+                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--chemvibe-ink-secondary)] hover:bg-[var(--chemvibe-indigo-soft)] hover:text-[var(--chemvibe-indigo)] transition-colors"
                 >
                   <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -264,7 +237,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
                       onMenuItem("admin");
                       setMobileNavOpen(false);
                     }}
-                    className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--chemvibe-indigo)] bg-[var(--chemvibe-indigo-soft)] hover:bg-[var(--chemvibe-indigo)] hover:text-white transition-colors"
+                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-[var(--chemvibe-indigo)] bg-[var(--chemvibe-indigo-soft)] hover:bg-[var(--chemvibe-indigo)] hover:text-white transition-colors"
                   >
                     <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -296,7 +269,7 @@ export default function Header({ view, onMenuItem, onLogin, onProfile, user, isA
             <button
               type="button"
               onClick={onLogin}
-              className="btn-press px-3 py-2 rounded-2xl font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 transition-colors chemvibe-slide"
+              className="btn-press px-3 py-2 rounded-2xl font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 transition-colors"
             >
               Anmelden
             </button>

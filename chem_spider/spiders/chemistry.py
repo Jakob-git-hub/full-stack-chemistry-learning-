@@ -10,6 +10,7 @@
 #   Body: {"project": "chem", "spider": "chemistry", "start_urls": [...]}
 
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import scrapy
 from chem_spider.items import ChemistryPageItem
@@ -46,21 +47,22 @@ class ChemistrySpider(scrapy.Spider):
         # instances running in the same process.
         self.allowed_domains = []
         for url in self.start_urls:
-            from urllib.parse import urlparse
-            domain = urlparse(url).netloc
+            domain = urlparse(url).hostname
             if domain and domain not in self.allowed_domains:
                 self.allowed_domains.append(domain)
 
         if not self.start_urls:
             self.logger.warning("No URLs provided. Use -a urls='url1,url2'")
 
-    def start_requests(self):
+    async def start(self):
+        # Scrapy >= 2.13 ruft start() statt start_requests() auf.
         for url in self.start_urls:
             yield scrapy.Request(
                 url=url,
                 callback=self.parse,
                 errback=self.handle_error,
                 meta={"topic": self.topic, "category": self.category},
+                dont_filter=True,  # wie Scrapys Standard-start()
             )
 
     def parse(self, response):

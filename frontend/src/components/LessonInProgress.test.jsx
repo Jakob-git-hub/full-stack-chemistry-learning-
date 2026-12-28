@@ -4,7 +4,7 @@ import LessonInProgress from "./LessonInProgress";
 
 // MoleculeBuilder mocken (verwendet SVG und wäre im Test schwer zu rendern)
 vi.mock("./MoleculeBuilder", () => ({
-  default: function MoleculeBuilderMock({ challenge, onComplete, xpReward }) {
+  default: function MoleculeBuilderMock({ onComplete }) {
     return (
       <div data-testid="molecule-builder">
         <button data-testid="challenge-complete" onClick={() => onComplete?.(30)}>
@@ -19,7 +19,6 @@ vi.mock("../context/UserProfileContext", () => ({
   useUserProfile: () => ({
     profile: { xp: 0, streak: 0, hearts: 3, level: 1 },
     loseHeart: vi.fn().mockResolvedValue(2),
-    addXp: vi.fn().mockResolvedValue({ newXp: 30, newLevel: 1, leveledUp: false }),
   }),
 }));
 
@@ -32,8 +31,6 @@ const defaultProps = {
     challenge: { question: "Baue Methan", target_smiles: "C" },
   },
   onComplete: vi.fn(),
-  onPause: vi.fn(),
-  onResume: vi.fn(),
   onBack: vi.fn(),
 };
 
@@ -66,15 +63,6 @@ describe("LessonInProgress", () => {
     render(<LessonInProgress {...defaultProps} />);
     fireEvent.click(screen.getByTitle("Zurück zum Lernpfad"));
     expect(defaultProps.onBack).toHaveBeenCalled();
-  });
-
-  it("schaltet Pause ein/aus", () => {
-    render(<LessonInProgress {...defaultProps} />);
-    fireEvent.click(screen.getByText(/⏸ Pause/));
-    expect(screen.getByText(/Lektion pausiert/i)).toBeInTheDocument();
-    expect(defaultProps.onPause).toHaveBeenCalled();
-    fireEvent.click(screen.getByText(/Weiterlernen/));
-    expect(defaultProps.onResume).toHaveBeenCalled();
   });
 
   it("rendert den 'Wusstest du?'-Callout", () => {

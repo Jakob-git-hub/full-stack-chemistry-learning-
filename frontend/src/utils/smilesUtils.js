@@ -18,7 +18,7 @@ const BOND_ORDER = {
 };
 
 // SMILES-Element-Symbol → interner Atom-Typ (wie in MoleculeBuilder verwendet)
-export const SMILES_TO_ATOM_TYPE = {
+const SMILES_TO_ATOM_TYPE = {
   C: "carbon",
   O: "oxygen",
   N: "nitrogen",

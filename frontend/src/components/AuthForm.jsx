@@ -70,7 +70,7 @@ export default function AuthForm({ mode = "login", onSuccess }) {
           <div className="w-16 h-16 rounded-[var(--chemvibe-radius)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)]">
             C
           </div>
-          <h2 className="chemvibe-serif text-fluid-xl text-[var(--chemvibe-ink)]">
+          <h2 className="font-serif text-fluid-xl text-[var(--chemvibe-ink)]">
             {isRegister ? "Account erstellen" : "Willkommen zurück"}
           </h2>
           <p className="text-[var(--chemvibe-ink-secondary)] mt-2">

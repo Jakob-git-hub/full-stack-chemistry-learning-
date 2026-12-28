@@ -7,9 +7,6 @@ const getAchievementsMock = vi.fn().mockReturnValue([]);
 vi.mock("../context/UserProfileContext", () => ({
   useUserProfile: () => ({
     profile: { xp: 100, streak: 3, hearts: 2, level: 2 },
-    addXp: vi.fn().mockResolvedValue({ newXp: 130, newLevel: 2, leveledUp: false }),
-    incrementStreak: vi.fn(),
-    loseHeart: vi.fn(),
     getAchievements: getAchievementsMock,
   }),
 }));
@@ -47,17 +44,17 @@ describe("LessonResult", () => {
   it("zeigt XP, Herzen und Streak an", () => {
     render(<LessonResult {...defaultProps} />);
     // Emojis wurden durch SVG-Icons ersetzt: Icon und Wert werden getrennt gerendert
-    expect(screen.getByText("100")).toBeInTheDocument(); // XP (Blitz-Icon + Wert)
-    expect(screen.getAllByText("2")).toHaveLength(2); // Herzen: Header + Karte "Leben übrig"
+    expect(screen.getByText("XP verdient")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument(); // Herzen: Karte "Leben übrig"
     const streakCard = screen.getByText("Streak").closest(".chemvibe-slide");
     expect(streakCard.querySelector("svg")).toBeInTheDocument(); // Feuer-Icon
     expect(streakCard.textContent).toMatch(/3/); // Streak-Wert
     expect(screen.queryByText(/⚡|❤️|🔥/)).not.toBeInTheDocument();
   });
 
-  it("zeigt den animierten XP-Zähler an", () => {
+  it("zählt die verdienten XP bis zum Endwert hoch", async () => {
     render(<LessonResult {...defaultProps} />);
-    expect(screen.getByText(/\+30/)).toBeInTheDocument();
+    expect(await screen.findByText("+30", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it("ruft onNextLesson auf", () => {

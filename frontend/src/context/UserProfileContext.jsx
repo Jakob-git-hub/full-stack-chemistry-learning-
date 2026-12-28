@@ -285,32 +285,6 @@ export function UserProfileProvider({ children, user }) {
   }, [profile, saveDemoProfile]);
 
   // -------------------------------------------------------------------------
-  // XP hinzufügen + Level berechnen (Level = floor(XP / 100) + 1)
-  // -------------------------------------------------------------------------
-  const addXp = useCallback(async (amount) => {
-    if (!profile) return;
-    const newXp = (profile.xp || 0) + amount;
-    const newLevel = Math.floor(newXp / 100) + 1;
-    const leveledUp = newLevel > (profile.level || 1);
-    await updateProfile({ xp: newXp, level: newLevel });
-    return { newXp, newLevel, leveledUp };
-  }, [profile, updateProfile]);
-
-  // -------------------------------------------------------------------------
-  // Streak erhöhen (einmal pro Kalendertag)
-  // -------------------------------------------------------------------------
-  const incrementStreak = useCallback(async () => {
-    if (!profile) return;
-    const today = new Date().toISOString().slice(0, 10);
-    if (profile.lastLessonDate === today) {
-      return; // Bereits heute erhöht
-    }
-    const newStreak = getNextStreak(profile.streak || 0, profile.lastLessonDate, today);
-    await updateProfile({ streak: newStreak, lastLessonDate: today });
-    return newStreak;
-  }, [profile, updateProfile]);
-
-  // -------------------------------------------------------------------------
   // Herz verlieren
   // -------------------------------------------------------------------------
   const loseHeart = useCallback(async () => {
@@ -384,11 +358,9 @@ export function UserProfileProvider({ children, user }) {
           timeSpentSeconds: timeSpent,
         });
         if (result?.offline) {
-          // Backend war nicht erreichbar: Abschluss nur lokal spiegeln, damit
-          // die UI XP/Level/Streak/Herzen/Lernverlauf zeigt. Es wird bewusst
-          // NICHT nach Appwrite geschrieben – das Backend ist die Quelle der
-          // Wahrheit; der lokale Stand wird beim nächsten erfolgreichen
-          // loadProfile() überschrieben.
+          // Backend nicht erreichbar: Abschluss lokal berechnen, sofort anzeigen
+          // und direkt in Appwrite sichern, damit er Login/Logout übersteht
+          // (Issue #127).
           const local = computeLocalCompletion(profile, {
             lessonId,
             xpReward,
@@ -398,46 +370,17 @@ export function UserProfileProvider({ children, user }) {
             lessonCategory,
             timeSpent,
           });
-          setProfile((prev) => {
-            const next = { ...(prev || profile), ...local.updates };
-            // Offline-Fortschritt in localStorage sichern, damit er einen
-            // Reload übersteht, solange das Backend nicht erreichbar ist
-            // (Issue #127).
-            try {
-              localStorage.setItem(
-                "chemvibe_offline_profile",
-                JSON.stringify(next)
-              );
-            } catch (err) {
-              console.warn("Konnte Offline-Fortschritt nicht speichern:", err);
-            }
-            return next;
-          });
-          // Wenn Appwrite konfiguriert ist (Backend aber nicht erreichbar),
-          // den Fortschritt direkt in Appwrite schreiben, damit er über
-          // Login/Logout hinweg persistiert bleibt (Issue #127).
-          if (isAppwriteConfigured() && profile.id) {
-            try {
-              await updateProfile({
-                completedLessons: local.updates.completedLessons,
-                xp: local.updates.xp,
-                level: local.updates.level,
-                streak: local.updates.streak,
-                lastLessonDate: local.updates.lastLessonDate,
-                hearts: local.updates.hearts,
-              });
-            } catch (err) {
-              console.warn(
-                "Konnte Offline-Fortschritt nicht in Appwrite speichern:",
-                err
-              );
-            }
+          setProfile((prev) => ({ ...(prev || profile), ...local.updates }));
+          try {
+            await updateProfile(local.updates);
+          } catch (err) {
+            console.warn("Konnte Offline-Fortschritt nicht in Appwrite speichern:", err);
           }
           return {
             newXp: local.newXp,
             newLevel: local.newLevel,
             leveledUp: local.leveledUp,
-            lessonEntry: result.lessonEntry ?? local.lessonEntry,
+            lessonEntry: local.lessonEntry,
             offline: true,
           };
         }
@@ -474,26 +417,6 @@ export function UserProfileProvider({ children, user }) {
     },
     [profile, updateProfile, loadProfile]
   );
-
-  // -------------------------------------------------------------------------
-  // Prüfen ob Lektion abgeschlossen (rückwärtskompatibel zu String-Array)
-  // -------------------------------------------------------------------------
-  const isLessonCompleted = useCallback((lessonId) => {
-    if (!profile) return false;
-    return (profile.completedLessons || []).some(
-      (e) => (typeof e === "string" ? e : e.lessonId) === lessonId
-    );
-  }, [profile]);
-
-  // -------------------------------------------------------------------------
-  // Ergebnis einer abgeschlossenen Lektion abrufen
-  // -------------------------------------------------------------------------
-  const getLessonResult = useCallback((lessonId) => {
-    if (!profile) return null;
-    return (profile.completedLessons || []).find(
-      (e) => (typeof e === "string" ? e : e.lessonId) === lessonId
-    );
-  }, [profile]);
 
   // -------------------------------------------------------------------------
   // Alle Erfolge mit Fortschritt berechnen
@@ -554,16 +477,6 @@ export function UserProfileProvider({ children, user }) {
   }, [profile]);
 
   // -------------------------------------------------------------------------
-  // Streak Freeze aktivieren (schützt Streak bei verpasstem Tag)
-  // -------------------------------------------------------------------------
-  const activateStreakFreeze = useCallback(async () => {
-    if (!profile) return;
-    if ((profile.streakFreeze || 0) > 0) {
-      await updateProfile({ streakFreeze: (profile.streakFreeze || 0) - 1 });
-    }
-  }, [profile, updateProfile]);
-
-  // -------------------------------------------------------------------------
   // Tagesziel-Fortschritt
   // -------------------------------------------------------------------------
   const getDailyGoalProgress = useCallback(() => {
@@ -591,16 +504,11 @@ export function UserProfileProvider({ children, user }) {
     profile,
     loading,
     error,
-    addXp,
-    incrementStreak,
     loseHeart,
     regenerateHearts,
     completeLesson,
     updateProfile,
-    isLessonCompleted,
-    getLessonResult,
     getAchievements,
-    activateStreakFreeze,
     getDailyGoalProgress,
     updateSettings,
     refresh: loadProfile,

@@ -46,16 +46,6 @@ DEFAULT_REQUEST_HEADERS = {
     "User-Agent": "ChemVibe Spider (+https://github.com/Jakob-git-hub/full-stack-chemistry-learning-)",
 }
 
-# Enable or disable downloader middlewares
-DOWNLOADER_MIDDLEWARES = {
-    "chem_spider.middlewares.ChemSpiderDownloaderMiddleware": 543,
-}
-
-# Enable or disable spider middlewares
-SPIDER_MIDDLEWARES = {
-    "chem_spider.middlewares.ChemSpiderSpiderMiddleware": 543,
-}
-
 # Enable or disable extensions
 EXTENSIONS = {
     "scrapy.extensions.telnet.TelnetConsole": None,

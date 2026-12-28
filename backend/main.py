@@ -270,25 +270,6 @@ def get_authenticated_appwrite_user(
         ) from None
 
 
-async def require_admin_api_key(x_admin_api_key: Optional[str] = Header(None)) -> None:
-    """Protect admin-facing mutating endpoints with ADMIN_API_KEY.
-
-    When ADMIN_API_KEY is not configured, the endpoint is unavailable (503)
-    rather than failing open. This prevents accidental unauthenticated access
-    when the key is missing in production.
-    """
-    if not ADMIN_API_KEY:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Admin API key not configured",
-        )
-    if not x_admin_api_key or not _constant_time_compare(x_admin_api_key, ADMIN_API_KEY):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Admin API key required",
-        )
-
-
 async def require_admin_mutation(
     x_admin_api_key: Optional[str] = Header(None),
     x_appwrite_jwt: Optional[str] = Header(None),

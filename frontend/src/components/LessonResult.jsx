@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
+import { categoryLabel, difficultyLabel } from "../utils/labels";
 
 // ---------------------------------------------------------------------------
 // Ankündigte Erfolge über Komponenten-Remounts hinweg merken (einmal pro Sitzung)
@@ -9,12 +10,6 @@ const announcedBadgeIdsModule = new Set();
 // ---------------------------------------------------------------------------
 // SVG-Icons (ersetzen Emojis und Pfeil-Zeichen)
 // ---------------------------------------------------------------------------
-const IconBack = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M15 19l-7-7 7-7" />
-  </svg>
-);
-
 const IconArrowRight = ({ className = "" }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
     <path d="M9 5l7 7-7 7" />
@@ -24,12 +19,6 @@ const IconArrowRight = ({ className = "" }) => (
 const IconHeart = ({ className = "" }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
     <path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-  </svg>
-);
-
-const IconLightning = ({ className = "" }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
   </svg>
 );
 
@@ -225,10 +214,10 @@ function AnimatedCounter({ target, duration = 1200, prefix = "+" }) {
       setTimeout(() => setValue(0), 0);
       return;
     }
-    const start = 0;
-    const startTime = performance.now();
+    let startTime;
     let frame;
     const tick = (now) => {
+      startTime ??= now;
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
       // Ease-out cubic
@@ -267,7 +256,6 @@ export default function LessonResult({
 
   const xp = profile?.xp ?? 0;
   const streak = profile?.streak ?? 0;
-  const hearts = profile?.hearts ?? 3;
   const level = profile?.level ?? 1;
 
   // Level-Aufstieg erkennen (die XP der aktuellen Lektion ist bereits enthalten)
@@ -280,7 +268,6 @@ export default function LessonResult({
   const streakMilestone = STREAK_MILESTONES.includes(streak) ? streak : null;
 
   const difficulty = lesson?.challenge?.difficulty;
-  const difficultyLabels = { easy: "Einfach", medium: "Mittel", hard: "Schwer" };
   const estimatedMinutes = { easy: 5, medium: 8, hard: 12 }[difficulty] ?? 8;
   const minutesSpent =
     timeSpent != null ? Math.max(1, Math.round(timeSpent / 60)) : estimatedMinutes;
@@ -364,44 +351,9 @@ export default function LessonResult({
   }, [lesson?.title, score, grade.letter, xp, streak]);
 
   return (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+    <div>
       <Confetti trigger={confettiTrigger} />
 
-      <header className="bg-[var(--chemvibe-glass)] backdrop-blur-md border-b border-[var(--chemvibe-border)] sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <button
-            onClick={onBackToSkillTree}
-            className="w-10 h-10 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] btn-press"
-            title="Zurück zum Lernpfad"
-          >
-            <IconBack className="w-5 h-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)] flex items-center justify-center text-white font-bold text-lg">
-              C
-            </div>
-            <div>
-              <h1 className="font-bold text-sm text-[var(--chemvibe-ink)] chemvibe-serif">ChemVibe</h1>
-              <p className="text-xs text-[var(--chemvibe-muted)]">Lektion abgeschlossen</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1 text-[var(--chemvibe-rose)] font-bold text-sm">
-              <IconHeart className="w-4 h-4" />
-              {hearts}
-            </span>
-            <span className="flex items-center gap-1 text-[var(--chemvibe-indigo)] font-bold text-sm">
-              <IconLightning className="w-4 h-4" />
-              {xp}
-            </span>
-            <span className="flex items-center gap-1 text-[var(--chemvibe-amber)] font-bold text-sm">
-              Level {level}
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-6 py-12">
         <div className="text-center space-y-5">
           <div className="relative inline-block">
             <span
@@ -418,7 +370,7 @@ export default function LessonResult({
               )}
             </span>
           </div>
-          <h2 className="text-3xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Lektion abgeschlossen!</h2>
+          <h2 className="text-3xl font-bold text-[var(--chemvibe-ink)] font-serif">Lektion abgeschlossen!</h2>
           <p className="text-[var(--chemvibe-muted)]">
             Du hast <span className="font-semibold text-[var(--chemvibe-indigo)]">{lesson?.title}</span> erfolgreich gemeistert.
           </p>
@@ -485,7 +437,7 @@ export default function LessonResult({
               <div className="flex items-center gap-3">
                 <IconSparkles className="w-6 h-6 text-[var(--chemvibe-amber)]" />
                 <div>
-                  <p className="font-bold text-lg chemvibe-serif">Levelaufstieg!</p>
+                  <p className="font-bold text-lg font-serif">Levelaufstieg!</p>
                   <p className="text-sm text-[var(--chemvibe-ink-secondary)]">
                     Du bist jetzt <span className="font-bold">Level {level}</span>. Weiter so!
                   </p>
@@ -496,7 +448,7 @@ export default function LessonResult({
 
           {streakMilestone && (
             <div className="mt-6 chemvibe-slide p-4 text-[var(--chemvibe-amber)]">
-              <p className="font-bold text-lg chemvibe-serif flex items-center gap-2">
+              <p className="font-bold text-lg font-serif flex items-center gap-2">
                 <IconTarget className="w-5 h-5" />
                 Streak-Meilenstein: {streakMilestone} Tage!
               </p>
@@ -509,7 +461,7 @@ export default function LessonResult({
 
           {newBadges.length > 0 && (
             <div className="mt-6">
-              <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3 flex items-center gap-2 chemvibe-serif">
+              <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3 flex items-center gap-2 font-serif">
                 <IconMedal className="w-5 h-5" />
                 Neue Erfolge freigeschaltet
               </h3>
@@ -535,7 +487,7 @@ export default function LessonResult({
 
           {/* Lektions-Zusammenfassung */}
           <div className="mt-6 chemvibe-slide p-6 md:p-8 text-[var(--chemvibe-ink)]">
-            <h3 className="font-bold text-[var(--chemvibe-ink)] mb-4 flex items-center gap-2 chemvibe-serif">
+            <h3 className="font-bold text-[var(--chemvibe-ink)] mb-4 flex items-center gap-2 font-serif">
               <IconClipboard className="w-5 h-5" />
               Was du gelernt hast
             </h3>
@@ -543,9 +495,9 @@ export default function LessonResult({
               <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
                 <IconBook className="w-5 h-5 text-[var(--chemvibe-indigo)]" />
                 <div>
-                  <p className="font-semibold text-[var(--chemvibe-ink)]">{lesson?.category}</p>
+                  <p className="font-semibold text-[var(--chemvibe-ink)]">{categoryLabel(lesson?.category)}</p>
                   <p className="text-sm text-[var(--chemvibe-muted)]">
-                    {difficultyLabels[difficulty] ?? "Mittel"} • {score} Punkte
+                    {difficultyLabel(difficulty)} • {score} Punkte
                   </p>
                 </div>
               </div>
@@ -554,22 +506,6 @@ export default function LessonResult({
                 <div>
                   <p className="font-semibold text-[var(--chemvibe-ink)]">Lernzeit</p>
                   <p className="text-sm text-[var(--chemvibe-muted)]">{timeLabel}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <IconHeart className="w-5 h-5 text-[var(--chemvibe-rose)]" />
-                <div>
-                  <p className="font-semibold text-[var(--chemvibe-ink)]">Hearts übrig</p>
-                  <p className="text-sm text-[var(--chemvibe-muted)]">
-                    {heartsRemaining} / 3{heartsLost > 0 ? ` (−${heartsLost})` : ""}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 p-3 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <IconLightning className="w-5 h-5 text-[var(--chemvibe-amber)]" />
-                <div>
-                  <p className="font-semibold text-[var(--chemvibe-ink)]">XP verdient</p>
-                  <p className="text-sm text-[var(--chemvibe-muted)]">+{xpReward} XP</p>
                 </div>
               </div>
             </div>
@@ -609,7 +545,6 @@ export default function LessonResult({
             Ergebnis teilen
           </button>
         </div>
-      </main>
     </div>
   );
 }

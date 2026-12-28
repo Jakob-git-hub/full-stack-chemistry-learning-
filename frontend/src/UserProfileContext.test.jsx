@@ -15,9 +15,6 @@ function ContextConsumer() {
       <span data-testid="streak">{ctx.profile?.streak ?? 0}</span>
       <span data-testid="hearts">{ctx.profile?.hearts ?? 3}</span>
       <span data-testid="level">{ctx.profile?.level ?? 1}</span>
-      <button data-testid="add-xp" onClick={() => ctx.addXp(50)}>
-        +50 XP
-      </button>
       <button data-testid="lose-heart" onClick={ctx.loseHeart}>
         ❤️ verlieren
       </button>
@@ -109,41 +106,12 @@ describe("UserProfileContext (Demo-Modus)", () => {
     );
     await waitForProfileLoad();
 
-    fireEvent.click(screen.getByTestId("add-xp"));
+    fireEvent.click(screen.getByTestId("complete-lesson"));
     await waitFor(() => {
       const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
-      expect(profile.xp).toBe(50);
+      expect(profile.xp).toBe(30);
     });
-    expect(screen.getByTestId("xp").textContent).toBe("50");
-  });
-
-  it("addXp erhöht XP und berechnet Level (Level = floor(XP/100) + 1)", async () => {
-    render(
-      <Wrapper>
-        <ContextConsumer />
-      </Wrapper>
-    );
-    await waitForProfileLoad();
-    fireEvent.click(screen.getByTestId("add-xp"));
-    // addXp ist async; kurz warten
-    await new Promise((r) => setTimeout(r, 0));
-    expect(screen.getByTestId("xp").textContent).toBe("50");
-    expect(screen.getByTestId("level").textContent).toBe("1"); // 50/100 = 0 -> Level 1
-  });
-
-  it("erreicht Level 2 bei 100 XP", async () => {
-    render(
-      <Wrapper>
-        <ContextConsumer />
-      </Wrapper>
-    );
-    await waitForProfileLoad();
-    // Zwei Mal 50 XP = 100 -> Level 2
-    fireEvent.click(screen.getByTestId("add-xp"));
-    fireEvent.click(screen.getByTestId("add-xp"));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(screen.getByTestId("xp").textContent).toBe("100");
-    expect(screen.getByTestId("level").textContent).toBe("2");
+    expect(screen.getByTestId("xp").textContent).toBe("30");
   });
 
   it("loseHeart reduziert die Herzen auf mindestens 0", async () => {
@@ -239,12 +207,12 @@ describe("UserProfileContext (Demo-Modus)", () => {
       </Wrapper>
     );
     await waitForProfileLoad();
-    fireEvent.click(screen.getByTestId("add-xp"));
+    fireEvent.click(screen.getByTestId("complete-lesson"));
     await new Promise((r) => setTimeout(r, 0));
     const stored = localStorage.getItem("chemvibe_demo_profile");
     expect(stored).toBeTruthy();
     const parsed = JSON.parse(stored);
-    expect(parsed.xp).toBe(50);
+    expect(parsed.xp).toBe(30);
   });
 
   it("lädt ein bestehendes Demo-Profil aus localStorage", async () => {
@@ -399,13 +367,7 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
         },
       ],
     });
-    mockCompleteLessonOnServer.mockResolvedValue({
-      offline: true,
-      xp: 30,
-      level: 1,
-      leveledUp: false,
-      lessonEntry: { lessonId: "lesson-1", heartsRemaining: 3 },
-    });
+    mockCompleteLessonOnServer.mockResolvedValue({ offline: true });
     databases.updateDocument.mockResolvedValue({});
 
     render(

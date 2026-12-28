@@ -1,4 +1,4 @@
-import { Analytics, Client, Databases, ID, Query, Tracking } from "appwrite";
+import { Analytics, Client, Databases, Query, Tracking } from "appwrite";
 
 // ---------------------------------------------------------------------------
 // Appwrite Web SDK Konfiguration
@@ -146,7 +146,7 @@ export async function fetchLessonById(lessonId) {
 }
 
 /** Demo-Modus: Appwrite ist nicht konfiguriert (keine VITE_APPWRITE_PROJECT_ID). */
-export function isDemoMode() {
+function isDemoMode() {
   return !import.meta.env.VITE_APPWRITE_PROJECT_ID;
 }
 
@@ -223,4 +223,4 @@ export async function fetchPublishedLessons() {
   return fetchLessons("published");
 }
 
-export { client, databases, ID, Query };
+export { client, databases, Query };

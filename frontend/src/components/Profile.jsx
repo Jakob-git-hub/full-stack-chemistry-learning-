@@ -5,6 +5,7 @@ import AchievementBadge from "./AchievementBadge";
 import XPBar from "./XPBar";
 import LoadingScreen from "./LoadingScreen";
 import { formatDate } from "../utils/formatUtils";
+import { categoryLabel } from "../utils/labels";
 import StatCard from "./StatCard";
 
 // ---------------------------------------------------------------------------
@@ -22,13 +23,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
   } = useUserProfile();
 
   const [tab, setTab] = useState(initialTab || "overview");
-  const [settings, setSettings] = useState({
-    sound: true,
-    notifications: true,
-    language: "de",
-    demoMode: true,
-    theme: "warm",
-  });
+  const [settings, setSettings] = useState({ theme: "warm" });
   const [resetConfirm, setResetConfirm] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -46,11 +41,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
     const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
-
-  const handleToggleDemo = useCallback(async () => {
-    await updateSettings({ demoMode: !settings.demoMode });
-    setSettings((prev) => ({ ...prev, demoMode: !prev.demoMode }));
-  }, [settings.demoMode, updateSettings]);
 
   const handleSettingChange = useCallback((key, value) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
@@ -180,7 +170,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
   };
 
   return (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
+    <div>
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] shadow-[var(--chemvibe-shadow)]">
           {toast.type === "success" && (
@@ -192,38 +182,18 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
           <p className="text-sm font-medium">{toast.message}</p>
         </div>
       )}
-      <header className="bg-[var(--chemvibe-card)] backdrop-blur border-b border-[var(--chemvibe-border)] sticky top-0 z-40 shadow-[var(--chemvibe-shadow)]">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="w-10 h-10 rounded-xl bg-[var(--chemvibe-bg-secondary)] hover:bg-[var(--chemvibe-muted-soft)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)]"
-            title="Zurück zum Lernpfad"
-          >
-            <Icon name="arrow-left" size={18} />
-          </button>
-          <div className="flex items-center gap-2">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-lg ${theme.gradient}`}>
-              {initials}
-            </div>
-            <div>
-              <h1 className="font-bold text-sm text-[var(--chemvibe-ink)]">ChemVibe</h1>
-              <p className="text-xs text-[var(--chemvibe-muted)]">Profil & Fortschritt</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[var(--chemvibe-rose)] font-bold text-sm flex items-center gap-1">
-              <Icon name="heart" size={14} /> {hearts}
-            </span>
-            <span className="text-[var(--chemvibe-amber)] font-bold text-sm flex items-center gap-1">
-              <Icon name="zap" size={14} /> {xp}
-            </span>
-          </div>
-        </div>
-      </header>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        <button
+          type="button"
+          onClick={onBack}
+          title="Zurück zum Lernpfad"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-[var(--chemvibe-ink-secondary)] hover:text-[var(--chemvibe-indigo)] transition-colors"
+        >
+          <Icon name="arrow-left" size={16} /> Zum Lernpfad
+        </button>
 
-      <main className="max-w-4xl mx-auto px-6 py-10 sm:px-4 sm:py-16">
         {/* Tab-Navigation */}
-        <div className="flex overflow-x-auto gap-1 border-b border-[var(--chemvibe-border)] mb-8 pb-2 -mx-6 sm:-mx-0 scrollbar-hide">
+        <div className="flex overflow-x-auto gap-1 border-b border-[var(--chemvibe-border)] mb-8 pb-2 -mx-6 sm:-mx-0 no-scrollbar">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -245,32 +215,14 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
           <div className="space-y-8">
             {/* Profil-Karte */}
             <div className="bg-[var(--chemvibe-card)] rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] p-6 sm:p-8 shadow-[var(--chemvibe-shadow)]">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-8">
-                <div className="flex flex-col items-center gap-4">
+              <div className="mb-8">
+                <div className="flex items-center gap-4">
                   <div className={`w-16 h-16 rounded-[var(--chemvibe-radius-lg)] flex items-center justify-center text-white font-bold text-2xl ${theme.gradient}`}>
                     {initials}
                   </div>
                   <div>
                     <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)]">{profile.userId || "ChemVibe-Nutzer"}</h2>
                     <p className="text-[var(--chemvibe-indigo)] font-semibold text-sm">Level {level}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 text-right hidden sm:block">
-                  <div className="text-center">
-                    <p className="text-xs text-[var(--chemvibe-muted-soft)] uppercase tracking-wider">XP</p>
-                    <p className="text-2xl font-bold text-[var(--chemvibe-ink)]">{xp}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs text-[var(--chemvibe-muted-soft)] uppercase tracking-wider">Streak</p>
-                    <p className="text-2xl font-bold text-[var(--chemvibe-amber)] flex items-center justify-end gap-1">
-                      <Icon name="flame" size={22} /> {streak}
-                    </p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs text-[var(--chemvibe-muted-soft)] uppercase tracking-wider">Leben</p>
-                    <p className="text-2xl font-bold text-[var(--chemvibe-rose)] flex items-center justify-end gap-1">
-                      <Icon name="heart" size={22} /> {hearts}
-                    </p>
                   </div>
                 </div>
               </div>
@@ -348,7 +300,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                               {entry.title || "Lektion"}
                             </p>
                             <p className="text-xs text-[var(--chemvibe-muted)] truncate">
-                              {entry.category || "—"} • {formatDate(entry.completedAt)}
+                              {categoryLabel(entry.category)} • {formatDate(entry.completedAt)}
                             </p>
                           </div>
                           <div className="flex items-center gap-3">
@@ -439,24 +391,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
             <div className="bg-[var(--chemvibe-card)] rounded-[var(--chemvibe-radius-lg)] shadow-[var(--chemvibe-shadow-hover)] border border-[var(--chemvibe-border)] p-6 sm:p-8">
               <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-6">Einstellungen</h2>
 
-              {/* Appwrite / Demo-Modus */}
-              <div className="p-5 sm:p-6 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-bg-secondary)] mb-6">
-                <h3 className="font-bold text-[var(--chemvibe-ink)] mb-2">Appwrite-Verbindung</h3>
-                <p className="text-sm text-[var(--chemvibe-ink-secondary)] mb-3">
-                  Demo-Modus ist {settings.demoMode ? "aktiv" : "inaktiv"}. Im Demo-Modus werden
-                  Fortschritte lokal im Browser gespeichert.
-                </p>
-                <button
-                  onClick={handleToggleDemo}
-                  className={`px-5 py-2.5 rounded-xl font-semibold transition-all ${settings.demoMode ? "bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] border border-[var(--chemvibe-rose-soft)] hover:bg-[var(--chemvibe-rose)]/10" : "bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] border border-[var(--chemvibe-indigo-soft)] hover:bg-[var(--chemvibe-indigo)]/10"}`}
-                >
-                  {settings.demoMode ? "Zum Appwrite-Modus wechseln" : "Zum Demo-Modus wechseln"}
-                </button>
-                <p className="mt-2 text-xs text-[var(--chemvibe-muted)] italic">
-                  Hinweis: Ein Wechsel erfordert eine neu konfigurierte Appwrite-Instanz.
-                </p>
-              </div>
-
               {/* Erscheinungsbild */}
               <div className="p-5 sm:p-6 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-bg-secondary)] mb-6">
                 <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3">Erscheinungsbild</h3>
@@ -481,31 +415,6 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
                       {t.label}
                     </button>
                   ))}
-                </div>
-              </div>
-
-              {/* Einstellungen */}
-              <div className="p-5 sm:p-6 rounded-[var(--chemvibe-radius-lg)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-bg-secondary)] mb-6">
-                <h3 className="font-bold text-[var(--chemvibe-ink)] mb-3">App-Einstellungen</h3>
-                <div className="space-y-3">
-                  <SettingRow
-                    label="Sound"
-                    description="Töne und Feedback aktivieren"
-                    checked={settings.sound}
-                    onChange={(v) => handleSettingChange("sound", v)}
-                  />
-                  <SettingRow
-                    label="Benachrichtigungen"
-                    description="Erinnerungen an tägliches Lernen"
-                    checked={settings.notifications}
-                    onChange={(v) => handleSettingChange("notifications", v)}
-                  />
-                  <SettingRow
-                    label="Sprache"
-                    description="Anzeigesprache der App"
-                    checked={settings.language === "de"}
-                    onChange={(v) => handleSettingChange("language", v ? "de" : "en")}
-                  />
                 </div>
               </div>
 
@@ -552,34 +461,7 @@ export default function Profile({ allLessons = [], onRetryLesson, onBack, initia
             </div>
           </div>
         )}
-      </main>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Kleine Statistik-Karte
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Einstellungs-Zeile (Toggle)
-// ---------------------------------------------------------------------------
-function SettingRow({ label, description, checked, onChange }) {
-  return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="font-semibold text-[var(--chemvibe-ink)]">{label}</p>
-        <p className="text-xs text-[var(--chemvibe-muted)]">{description}</p>
       </div>
-      <button
-        onClick={() => onChange(!checked)}
-        className="relative inline-flex w-11 h-6 shrink-0 rounded-full border border-[var(--chemvibe-muted-soft)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--chemvibe-indigo)]"
-      >
-        <span
-          className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-[var(--chemvibe-card)] shadow transform ring-0 transition ${
-            checked ? "translate-x-6" : "translate-x-1"
-          }`}
-        />
-      </button>
     </div>
   );
 }
@@ -600,9 +482,6 @@ const ICONS = {
   alert: `<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="9" x2="12" y2="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="17" x2="12.01" y2="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   "arrow-left": `<path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   "arrow-right": `<path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  heart: `<path d="M4.318 6.318a4.5 4.5 0 0 0 0 6.364L12 20.364l7.682-7.682a4.5 4.5 0 0 0-6.364-6.364L12 13.636l-1.318-1.318a4.5 4.5 0 0 0-6.364 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  zap: `<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
-  flame: `<path d="M8.37 5.02C9.17 2.62 11.22 1 13 1c1.56 0 2.94.6 3.87 2.04A6.01 6.01 0 0 1 17 7c0 3.33-2.67 6-6 6S5 10.33 5 7c0-2.5 1.92-4.59 4.13-5.28-.25-.46-.5-.91-.76-1.42-.6-1.17-2.29-2.88-0-4.39.5-.33 1.06-.55 1.58-.62.27-.04.53-.08.8-.1C9.84 2 9.46 1 9 1c-2 0-3.83 1.6-4.63 4zM22 7c0-2.68-2.22-4.88-4.67-5.48l-.65-.16A6.01 6.01 0 0 0 13 7c0 3.33-2.67 6-6 6S1 10.33 1 7c0-2.5 1.92-4.59 4.13-5.28-.25-.46-.5-.91-.76-1.42C4.09 2.62 6.14 1 8 1c.6 0 1.08.2 1.47.63C10.63 1.67 12.22 1 14 1c1.56 0 2.94.6 3.87 2.04A6.01 6.01 0 0 1 22 7z" fill="currentColor"/>`,
   book: `<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 17v-3a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3M16 21v-3a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v3M22 3v18H2V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   target: `<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>`,
   timer: `<path d="M12 6v6l4 2M12 18V12M12 6l-4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,

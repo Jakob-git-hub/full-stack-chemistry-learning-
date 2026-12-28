@@ -12,7 +12,6 @@ zyte-spider/
 │   ├── __init__.py
 │   ├── settings.py         # Scrapy settings
 │   ├── items.py            # Scrapy item definitions
-│   ├── middlewares.py      # Spider/downloader middlewares
 │   ├── pipelines.py        # Item pipelines (save JSON + send to backend)
 │   └── spiders/
 │       ├── __init__.py

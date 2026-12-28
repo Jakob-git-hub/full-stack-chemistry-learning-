@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useEffect } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
@@ -24,17 +23,6 @@ vi.mock("./services/appwrite", () => ({
   },
   client: {
     config: { project: "" },
-  },
-}));
-
-// Mock Preloader so the entry sequence finishes immediately in tests, making
-// the preloader-gated Header available without waiting on real timers.
-vi.mock("./components/Preloader", () => ({
-  default: function Preloader({ onFinish }) {
-    useEffect(() => {
-      onFinish?.();
-    }, [onFinish]);
-    return null;
   },
 }));
 

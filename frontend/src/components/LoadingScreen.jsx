@@ -9,7 +9,7 @@ export default function LoadingScreen({ message }) {
       <div className="flex flex-col items-center gap-3">
         <div
           aria-hidden="true"
-          className="w-12 h-12 border-4 border-[var(--chemvibe-indigo-soft)] border-t-[var(--chemvibe-indigo)] rounded-full animate-[orb-pulse_1.5s_linear_infinite]"
+          className="w-12 h-12 border-4 border-[var(--chemvibe-indigo-soft)] border-t-[var(--chemvibe-indigo)] rounded-full animate-spin"
         />
         <p className="text-[var(--chemvibe-ink-secondary)] font-medium">
           {message}

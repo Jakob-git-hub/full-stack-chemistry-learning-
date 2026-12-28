@@ -1,79 +1,10 @@
 import { Account } from "appwrite";
 import { client } from "./appwrite";
-import { createDefaultProfile } from "./profileData";
 
 const BACKEND_API_URL = (
   import.meta.env.VITE_BACKEND_API_URL ||
   "https://chem-learner-02d4ba9375c6.herokuapp.com"
 ).replace(/\/+$/, "");
-
-const COMPLETED_LESSONS_KEY = "chemvibe_completed_lessons";
-
-/** Demo-Modus: Appwrite ist nicht konfiguriert (keine VITE_APPWRITE_PROJECT_ID). */
-function isDemoMode() {
-  return !import.meta.env.VITE_APPWRITE_PROJECT_ID;
-}
-
-const DEMO_PROFILE_KEY = "chemvibe_demo_profile"; // gleiche Shape wie UserProfileContext
-
-const entryLessonId = (e) => (typeof e === "string" ? e : e?.lessonId);
-
-/** Streak wie im UserProfileContext (getNextStreak) berechnen. */
-function nextStreak(streak, lastLessonDate, today) {
-  if (lastLessonDate === today) return streak;
-  const yesterday = new Date(`${today}T00:00:00.000Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  return lastLessonDate === yesterday.toISOString().slice(0, 10) ? streak + 1 : 1;
-}
-
-/** Liest das Demo-Profil aus localStorage (Shape wie UserProfileContext), sonst null. */
-function readDemoProfile() {
-  try {
-    const raw = localStorage.getItem(DEMO_PROFILE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return { ...createDefaultProfile(true), ...parsed };
-  } catch (err) {
-    console.warn("Konnte Demo-Profil nicht aus localStorage lesen:", err.message);
-    return null;
-  }
-}
-
-function writeDemoProfile(profile) {
-  try {
-    localStorage.setItem(DEMO_PROFILE_KEY, JSON.stringify(profile));
-  } catch (err) {
-    console.warn("Konnte Demo-Profil nicht in localStorage speichern:", err.message);
-  }
-}
-
-/** Liest den Array abgeschlossener Lektionen aus localStorage. */
-function readCompletedLessons() {
-  try {
-    const raw = localStorage.getItem(COMPLETED_LESSONS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
-    console.warn(
-      "Konnte abgeschlossene Lektionen nicht aus localStorage lesen:",
-      err.message
-    );
-    return [];
-  }
-}
-
-/** Speichert den Array abgeschlossener Lektionen in localStorage. */
-function writeCompletedLessons(entries) {
-  try {
-    localStorage.setItem(COMPLETED_LESSONS_KEY, JSON.stringify(entries));
-  } catch (err) {
-    console.warn(
-      "Konnte abgeschlossene Lektionen nicht in localStorage speichern:",
-      err.message
-    );
-  }
-}
 
 async function requestAdminEndpoint(path, options = {}, jwt = null) {
   const token = jwt ?? (await new Account(client).createJWT()).jwt;
@@ -187,33 +118,30 @@ function validateGeneratedLesson(result, lessonType, lessonFormat) {
   return result;
 }
 
-export async function generateLesson({
-  topic,
-  difficulty,
-  lessonType = "molecule_builder",
-  lessonFormat = "single",
-  formats,
-}) {
+async function generateVia(
+  path,
+  { topic, difficulty, lessonType = "molecule_builder", lessonFormat = "single", formats }
+) {
   const body = { topic, difficulty, lesson_type: lessonType };
   if (lessonFormat === "combined") {
     body.lesson_format = "combined";
     body.formats = formats || [];
   }
-  const result = await requestGeneration("/generate-agent-lesson", body);
+  const result = await requestGeneration(path, body);
   return validateGeneratedLesson(result, lessonType, lessonFormat);
 }
 
+export const generateLesson = (options) => generateVia("/generate-agent-lesson", options);
+
+export const generateLessonViaSpider = (options) =>
+  generateVia("/generate-spider-lesson", options);
+
 /**
- * Markiert eine Lektion als abgeschlossen.
+ * Meldet einen Lektionsabschluss an das Backend.
  *
- * Im Demo-Modus (Appwrite nicht konfiguriert) oder wenn das Backend nicht
- * erreichbar ist, wird der Abschluss in localStorage persistiert und ein
- * backend-ähnliches Ergebnis ({ xp, level, streak, leveledUp, lessonEntry,
- * offline: true }) zurückgegeben, sodass die UI nicht abstürzt. Der Abschluss
- * wird sowohl unter `chemvibe_completed_lessons` (Abwärtskompatibilität) als
- * auch – in derselben Shape, die UserProfileContext liest und schreibt – im
- * Demo-Profil unter `chemvibe_demo_profile` gespiegelt, damit XP, Level,
- * Streak, Herzen und Lernverlauf in der UI sichtbar sind.
+ * Ist das Backend nicht erreichbar, wird { offline: true } zurückgegeben; der
+ * UserProfileContext berechnet den Abschluss dann lokal. Der Demo-Modus ruft
+ * diese Funktion nicht auf.
  */
 export async function completeLesson({
   lessonId,
@@ -224,114 +152,6 @@ export async function completeLesson({
   lessonCategory,
   timeSpentSeconds,
 }) {
-  const completeLocally = () => {
-    const entries = readCompletedLessons();
-    const entry = {
-      lessonId,
-      title: lessonTitle,
-      category: lessonCategory,
-      completedAt: new Date().toISOString(),
-      score,
-      xpEarned: xpReward,
-      heartsRemaining,
-      timeSpentSeconds,
-    };
-    const existingIndex = entries.findIndex((e) => entryLessonId(e) === lessonId);
-    const completedEntries =
-      existingIndex >= 0
-        ? entries.map((e, i) => (i === existingIndex ? entry : e))
-        : [...entries, entry];
-    writeCompletedLessons(completedEntries);
-
-    const totalXp = completedEntries.reduce(
-      (sum, e) => sum + (e.xpEarned || 0),
-      0
-    );
-    const completedDaysSet = new Set(
-      completedEntries
-        .map((e) => (typeof e === "string" ? null : e.completedAt?.slice(0, 10)))
-        .filter(Boolean)
-    );
-
-    // Den Abschluss zusätzlich in das Demo-Profil (`chemvibe_demo_profile`)
-    // spiegeln – dieselbe Shape, die UserProfileContext liest und schreibt –,
-    // damit die UI XP, Level, Streak, Herzen und Lernverlauf auch ohne
-    // Backend/Appwrite widerspiegelt.
-    const today = new Date().toISOString().slice(0, 10);
-    const demoProfile = readDemoProfile();
-    const baseCompleted =
-      demoProfile && Array.isArray(demoProfile.completedLessons)
-        ? demoProfile.completedLessons
-        : completedEntries;
-    const replaced = baseCompleted.find((e) => entryLessonId(e) === lessonId);
-    const replacedXp =
-      replaced && typeof replaced !== "string" ? Number(replaced.xpEarned) || 0 : 0;
-
-    let xp;
-    let level;
-    let streak;
-    let leveledUp;
-    if (demoProfile) {
-      // Profil-basiert akkumulieren (XP kann auch aus Nicht-Lektions-Quellen stammen)
-      const prevXp = (typeof demoProfile.xp === "number" ? demoProfile.xp : 0) - replacedXp;
-      const prevLevel =
-        typeof demoProfile.level === "number"
-          ? demoProfile.level
-          : Math.floor(prevXp / 100) + 1;
-      xp = prevXp + (xpReward || 0);
-      level = Math.floor(xp / 100) + 1;
-      leveledUp = level > prevLevel;
-      streak = nextStreak(demoProfile.streak || 0, demoProfile.lastLessonDate, today);
-    } else {
-      // Kein Demo-Profil vorhanden: Werte aus den gespeicherten Abschlüssen ableiten
-      xp = totalXp;
-      level = Math.floor(xp / 100) + 1;
-      leveledUp = level > Math.floor((totalXp - (xpReward || 0)) / 100) + 1;
-      // Streak = aufeinanderfolgende Tage rückwärts ab heute (nicht: distinct days ever)
-      let streakCount = 0;
-      let cursor = today;
-      while (completedDaysSet.has(cursor)) {
-        streakCount++;
-        const day = new Date(`${cursor}T00:00:00.000Z`);
-        day.setUTCDate(day.getUTCDate() - 1);
-        cursor = day.toISOString().slice(0, 10);
-      }
-      streak = streakCount;
-    }
-
-    const demoIndex = baseCompleted.findIndex(
-      (e) => entryLessonId(e) === lessonId
-    );
-    const updatedDemoCompleted =
-      demoIndex >= 0
-        ? baseCompleted.map((e, i) => (i === demoIndex ? entry : e))
-        : [...baseCompleted, entry];
-
-    writeDemoProfile({
-      ...(demoProfile ?? createDefaultProfile(true)),
-      completedLessons: updatedDemoCompleted,
-      xp,
-      level,
-      streak,
-      lastLessonDate: today,
-      hearts: heartsRemaining ?? demoProfile?.hearts ?? 3,
-    });
-
-    return {
-      xp,
-      level,
-      streak,
-      leveledUp,
-      lessonEntry: entry,
-      offline: true,
-    };
-  };
-
-  // Demo-Modus: Appwrite nicht konfiguriert → lokaler Fallback
-  if (isDemoMode()) {
-    return completeLocally();
-  }
-
   try {
     return await requestAdminEndpoint("/lessons/complete", {
       method: "POST",
@@ -347,29 +167,9 @@ export async function completeLesson({
       }),
     });
   } catch (err) {
-    // Backend nicht erreichbar → lokaler Fallback, damit die UI nicht abstürzt
-    console.warn(
-      "Backend nicht erreichbar, speichere Lektionsabschluss lokal:",
-      err.message
-    );
-    return completeLocally();
+    console.warn("Backend nicht erreichbar, Abschluss wird lokal berechnet:", err.message);
+    return { offline: true };
   }
-}
-
-export async function generateLessonViaSpider({
-  topic,
-  difficulty,
-  lessonType = "molecule_builder",
-  lessonFormat = "single",
-  formats,
-}) {
-  const body = { topic, difficulty, lesson_type: lessonType };
-  if (lessonFormat === "combined") {
-    body.lesson_format = "combined";
-    body.formats = formats || [];
-  }
-  const result = await requestGeneration("/generate-spider-lesson", body);
-  return validateGeneratedLesson(result, lessonType, lessonFormat);
 }
 
 export async function publishLesson(lessonId) {

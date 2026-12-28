@@ -9,12 +9,10 @@ vi.mock("appwrite", () => ({
     listDocuments: vi.fn(),
     getDocument: vi.fn(),
   })),
-  ID: { unique: vi.fn(() => "id-123") },
   Query: { equal: vi.fn(() => "query-equal-status") },
 }));
 
 import {
-  client,
   databases,
   APPWRITE_CONFIG,
   Query,

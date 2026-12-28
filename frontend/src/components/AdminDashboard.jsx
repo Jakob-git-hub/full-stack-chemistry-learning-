@@ -68,37 +68,6 @@ const SearchIcon = ({ className = "" }) => (
   </svg>
 );
 
-const PlusIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <line x1="12" y1="5" x2="12" y2="19" />
-    <line x1="5" y1="12" x2="19" y2="12" />
-  </svg>
-);
-
-const DiamondIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <polyline points="16 2 22 12 16 22 10 12" />
-  </svg>
-);
-
 const MoleculeIcon = ({ className = "" }) => (
   <svg
     className={`w-4 h-4 ${className}`}
@@ -115,22 +84,6 @@ const MoleculeIcon = ({ className = "" }) => (
     <circle cx="19" cy="19" r="2" strokeWidth="0" />
     <line x1="5" y1="5" x2="12" y2="12" />
     <line x1="12" y1="12" x2="19" y2="19" />
-  </svg>
-);
-
-const ArrowUpRightIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <line x1="17" y1="7" x2="7" y2="17" />
-    <polyline points="17 7 7 7 7 17" />
   </svg>
 );
 
@@ -410,7 +363,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
             </span>
           </div>
 
-          <h3 className="text-xl font-bold leading-snug tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
+          <h3 className="text-xl font-bold leading-snug tracking-tight text-[var(--chemvibe-ink)] font-serif">
             {lesson.title || "Unbenannte Lektion"}
           </h3>
           <p className="mt-2 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-[var(--chemvibe-muted)]">
@@ -498,7 +451,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               </span>
               <h2
                 id="lesson-preview-title"
-                className="mt-3 text-2xl font-bold tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif"
+                className="mt-3 text-2xl font-bold tracking-tight text-[var(--chemvibe-ink)] font-serif"
               >
                 {selectedLesson.title}
               </h2>
@@ -532,7 +485,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--chemvibe-indigo)]">
                     Übung
                   </p>
-                  <h3 className="mt-1 text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">
+                  <h3 className="mt-1 text-lg font-bold text-[var(--chemvibe-ink)] font-serif">
                     {getActivityLabel(challenge.type)}
                   </h3>
                 </div>
@@ -669,7 +622,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               <MoleculeIcon className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-sm font-extrabold tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
+              <p className="text-sm font-extrabold tracking-tight text-[var(--chemvibe-ink)] font-serif">
                 ChemVibe
               </p>
               <p className="text-xs font-medium text-[var(--chemvibe-muted)]">Content studio</p>
@@ -987,7 +940,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
           <div className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
               <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-black tracking-tight text-[var(--chemvibe-ink)] chemvibe-serif">
+                <h2 className="text-2xl font-black tracking-tight text-[var(--chemvibe-ink)] font-serif">
                   Entwürfe
                 </h2>
                 <span className="rounded-full bg-[var(--chemvibe-card)] px-2.5 py-1 text-xs font-bold tabular-nums text-[var(--chemvibe-muted)] ring-1 ring-inset ring-[var(--chemvibe-border)]">
@@ -1060,7 +1013,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               <div className="mx-auto mt-8 h-10 w-10 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-3xl text-[var(--chemvibe-emerald)]">
                 <CheckIcon className="mx-auto" />
               </div>
-              <h3 className="mt-5 text-xl font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Alles aufgeräumt</h3>
+              <h3 className="mt-5 text-xl font-bold text-[var(--chemvibe-ink)] font-serif">Alles aufgeräumt</h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--chemvibe-muted)]">
                 Es warten gerade keine Entwürfe auf Review. Neue generierte Inhalte
                 erscheinen hier automatisch.
@@ -1074,7 +1027,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
               <span className="mx-auto grid h-16 w-16 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)]">
                 <SearchIcon className="mx-auto w-10 h-10" />
               </span>
-              <h3 className="mt-3 text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">Nichts gefunden</h3>
+              <h3 className="mt-3 text-lg font-bold text-[var(--chemvibe-ink)] font-serif">Nichts gefunden</h3>
               <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
                 Passe deine Suche oder den ausgewählten Themenbereich an.
               </p>

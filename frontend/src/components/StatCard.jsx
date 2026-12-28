@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Kleine Statistik-Karte (shared across Profile, Badges, LessonHistory)
+// Kleine Statistik-Karte (Profile, LessonHistory)
 // ---------------------------------------------------------------------------
 
 // SVG-Icons (stroke-basiert, currentColor, themenunabhängig)
@@ -100,20 +100,12 @@ const TimerIcon = ({ className = "" }) => (
   </svg>
 );
 
-// Emoji → SVG Icon Mapping. Auch Icon-Namen (z. B. "flame") werden aufgelöst;
-// unbekannte Werte werden als-is gerendert.
 const ICON_MAP = {
-  "📖": BookIcon,
   book: BookIcon,
-  "⚡": ZapIcon,
   zap: ZapIcon,
-  "🔥": FireIcon,
   flame: FireIcon,
-  "❤️": HeartIcon,
   heart: HeartIcon,
-  "🎯": TargetIcon,
   target: TargetIcon,
-  "⏱️": TimerIcon,
   timer: TimerIcon,
 };
 
@@ -123,7 +115,7 @@ export default function StatCard({ label, value, icon }) {
   return (
     <div className="chemvibe-slide p-4 text-center">
       <div className="w-10 h-10 rounded-lg flex items-center justify-center mx-auto mb-3 bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)]">
-        {Icon ? <Icon className="w-6 h-6" /> : icon}
+        {Icon && <Icon className="w-6 h-6" />}
       </div>
       <p className="text-2xl font-bold text-[var(--chemvibe-ink)]">{value}</p>
       <p className="text-xs text-[var(--chemvibe-muted)] uppercase tracking-wider mt-1">

@@ -69,43 +69,6 @@ function DidYouKnow({ fact }) {
 }
 
 // ---------------------------------------------------------------------------
-// Animierter XP-Zähler (tickt hoch in Echtzeit)
-// ---------------------------------------------------------------------------
-function AnimatedXPCounter({ xp }) {
-  const [displayed, setDisplayed] = useState(0);
-  useEffect(() => {
-    if (xp <= 0) {
-      const id = requestAnimationFrame(() => {
-        setDisplayed(0);
-      });
-      return () => cancelAnimationFrame(id);
-    }
-    const startTime = performance.now();
-    const duration = 900;
-    let frame;
-    const tick = (now) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      setDisplayed(Math.round(ease * xp));
-      if (progress < 1) {
-        frame = requestAnimationFrame(tick);
-      }
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [xp]);
-  return (
-    <span className="flex items-center gap-1.5 text-[var(--chemvibe-indigo)] font-bold text-sm">
-      <svg className="w-4 h-4 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-      </svg>
-      {displayed} XP
-    </span>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Fortschritts-Anzeige (Lektion gesamt + Theorie/Challenge + Abschnitt)
 // ---------------------------------------------------------------------------
 function ProgressBar({ lessonPct, theoryPct, challengePct, currentSection, totalSections }) {
@@ -167,15 +130,10 @@ function HeartsDisplay({ hearts, shaking }) {
 export default function LessonInProgress({
   lesson,
   onComplete,
-  onPause,
-  onResume,
   onBack,
 }) {
   const { profile, loseHeart } = useUserProfile();
   const hearts = profile?.hearts ?? 3;
-  const xp = profile?.xp ?? 0;
-  const level = profile?.level ?? 1;
-  const streak = profile?.streak ?? 0;
 
   const sections = useMemo(() => buildSections(lesson), [lesson]);
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
@@ -186,10 +144,8 @@ export default function LessonInProgress({
   const [completedSections, setCompletedSections] = useState(new Set());
   const [theoryPct, setTheoryPct] = useState(0);
   const [challengePct, setChallengePct] = useState(0);
-  const [xpEarnedThisLesson, setXpEarnedThisLesson] = useState(0);
   const [hintIndex, setHintIndex] = useState(0);
   const [hintsVisible, setHintsVisible] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
   const [heartsShaking, setHeartsShaking] = useState(false);
 
   const prevHeartsRef = useRef(hearts);
@@ -205,19 +161,6 @@ export default function LessonInProgress({
 
   const lessonPct =
     sections.length > 0 ? Math.round((completedSections.size / sections.length) * 100) : 0;
-
-  const togglePause = useCallback(() => {
-    setIsPaused((prev) => {
-      const next = !prev;
-      if (next) onPause?.();
-      else onResume?.();
-      return next;
-    });
-  }, [onPause, onResume]);
-
-  const handleLoseHeart = useCallback(async () => {
-    await loseHeart();
-  }, [loseHeart]);
 
   const handleTheoryScroll = useCallback(() => {
     setTheoryPct(100);
@@ -238,7 +181,6 @@ export default function LessonInProgress({
         next.add(sectionId);
         return next;
       });
-      setXpEarnedThisLesson((prev) => prev + xpReward);
       if (onComplete) {
         await onComplete(xpReward, score, heartsRemaining);
       }
@@ -266,95 +208,38 @@ export default function LessonInProgress({
   }, [hints.length]);
 
   return (
-    <div className="min-h-screen bg-[var(--chemvibe-bg)] text-[var(--chemvibe-ink)]">
-      {/* Kopfzeile (Glasmorphism) mit XP, Herzen, Pause, Hinweis */}
-      <header className="bg-[var(--chemvibe-glass)] backdrop-blur-md border-b border-[var(--chemvibe-border)] sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={onBack}
-                className="w-10 h-10 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)]"
-                title="Zurück zum Lernpfad"
-              >
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M19 12H5M5 12l4-4-4-4" />
-                </svg>
-              </button>
-              <div className="hidden sm:flex flex-col">
-                <h1 className="font-bold text-sm text-[var(--chemvibe-ink)] chemvibe-serif">ChemVibe</h1>
-                <p className="text-xs text-[var(--chemvibe-muted)]">{lesson?.title}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <AnimatedXPCounter xp={xpEarnedThisLesson} />
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <span className="text-[var(--chemvibe-amber)] font-bold text-sm flex items-center gap-1">
-                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9m2 3h1v2a2 2 0 012 2h2a2 2 0 012-2v-2h1m0 0l3 3m-3-3l3-3" />
-                </svg>
-                {streak}
-              </span>
-                <span className="text-xs text-[var(--chemvibe-muted)]">Streak</span>
-              </div>
-              <div className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] border border-[var(--chemvibe-border)]">
-                <span className="text-[var(--chemvibe-indigo)] font-bold text-sm flex items-center gap-1">
-                  <svg className="w-4 h-4 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                  {xp}
-                </span>
-                <span className="text-xs text-[var(--chemvibe-muted)]">XP · Level {level}</span>
-              </div>
-              <HeartsDisplay hearts={hearts} shaking={heartsShaking} />
-              <button
-                onClick={togglePause}
-                className={`px-4 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold transition-all border ${
-                  isPaused
-                    ? "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)] border-[var(--chemvibe-emerald-soft)]"
-                    : "bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
-                }`}
-              >
-                {isPaused ? "▶ Fortsetzen" : "⏸ Pause"}
-              </button>
-              {hints.length > 0 && (
-                <button
-                  onClick={toggleHints}
-                  className="px-3 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
-                  title="Hinweis"
-                >
-                  <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-                  </svg>
-                  Hinweis
-                </button>
-              )}
-            </div>
-          </div>
+    <div>
+      {/* Werkzeugleiste: Zurück, Titel, Herzen, Hinweis */}
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-10 h-10 shrink-0 rounded-[var(--chemvibe-radius-sm)] bg-[var(--chemvibe-glass)] hover:bg-[var(--chemvibe-glass-strong)] flex items-center justify-center text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)]"
+            title="Zurück zum Lernpfad"
+            aria-label="Zurück zum Lernpfad"
+          >
+            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 className="truncate text-lg font-bold text-[var(--chemvibe-ink)] font-serif">{lesson?.title}</h1>
         </div>
-      </header>
-
-      {isPaused && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center">
-          <div className="chemvibe-slide shadow-2xl p-8 text-center max-w-md mx-auto">
-            <div className="text-4xl mb-4">⏸</div>
-            <h2 className="text-xl font-bold text-[var(--chemvibe-ink)] mb-2 chemvibe-serif">Lektion pausiert</h2>
-            <p className="text-[var(--chemvibe-muted)] mb-6">
-              Nimm dir eine kurze Pause. Dein Fortschritt wird gespeichert.
-            </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <HeartsDisplay hearts={hearts} shaking={heartsShaking} />
+          {hints.length > 0 && (
             <button
-              onClick={togglePause}
-              className="px-6 py-3 rounded-[var(--chemvibe-radius)] font-semibold bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 btn-press"
+              type="button"
+              onClick={toggleHints}
+              aria-expanded={hintsVisible}
+              className="px-3 py-2 rounded-[var(--chemvibe-radius)] text-sm font-semibold bg-[var(--chemvibe-glass)] text-[var(--chemvibe-ink-secondary)] border border-[var(--chemvibe-border)] hover:bg-[var(--chemvibe-glass-strong)]"
             >
-              Weiterlernen
+              Hinweis
             </button>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
-      <main className="max-w-6xl mx-auto px-6 py-8">
-        {!isPaused && (
-          <>
             {/* Fortschritts-Anzeige */}
             <div className="mb-6">
               <ProgressBar
@@ -402,7 +287,7 @@ export default function LessonInProgress({
                     </span>
                     <span className="text-xs text-[var(--chemvibe-muted)]">• Theorie</span>
                   </div>
-                  <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-3 chemvibe-serif">
+                  <h2 className="text-2xl font-bold text-[var(--chemvibe-ink)] mb-3 font-serif">
                     {currentSection?.title || lesson?.title}
                   </h2>
                   <div className="prose prose-sm text-[var(--chemvibe-ink-secondary)] leading-relaxed max-w-none">
@@ -416,7 +301,7 @@ export default function LessonInProgress({
                 {currentSection?.type === "challenge" && currentSection?.challenge && (
                   <>
                     <div className="flex items-center justify-between mb-4">
-                      <h3 className="text-lg font-bold text-[var(--chemvibe-ink)] chemvibe-serif">
+                      <h3 className="text-lg font-bold text-[var(--chemvibe-ink)] font-serif">
                         {currentSection.challenge.type === "tutorial"
                           ? "Geführtes Tutorial"
                           : currentSection.challenge.type === "quiz"
@@ -430,7 +315,7 @@ export default function LessonInProgress({
                     <LessonActivity
                       challenge={currentSection.challenge}
                       onComplete={handleChallengeComplete}
-                      onLoseHeart={handleLoseHeart}
+                      onLoseHeart={loseHeart}
                       xpReward={30}
                     />
                   </>
@@ -445,7 +330,7 @@ export default function LessonInProgress({
                   <svg className="w-5 h-5 shrink-0 text-[var(--chemvibe-amber)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
                   </svg>
-                  <h4 className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider chemvibe-serif">
+                  <h4 className="font-bold text-[var(--chemvibe-amber)] text-sm uppercase tracking-wider font-serif">
                     Hinweis
                   </h4>
                 </div>
@@ -460,9 +345,6 @@ export default function LessonInProgress({
                 </button>
               </div>
             )}
-          </>
-        )}
-      </main>
     </div>
   );
 }

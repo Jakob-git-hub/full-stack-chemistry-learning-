@@ -13,9 +13,14 @@ import Lenis from "@studio-freight/lenis";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import LoadingScreen from "./components/LoadingScreen";
-import Preloader from "./components/Preloader";
 import BaseView from "./components/BaseView";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
+import {
+  CATEGORY_ORDER,
+  activityLabel,
+  categoryLabel,
+  difficultyLabel,
+} from "./utils/labels";
 
 const LessonInProgress = lazy(() => import("./components/LessonInProgress"));
 const LessonResult = lazy(() => import("./components/LessonResult"));
@@ -271,33 +276,11 @@ const ArrowRightIcon = ({ className = "" }) => (
   </svg>
 );
 
+const ACTIVITY_ICONS = { tutorial: BookIcon, quiz: PencilIcon, combined: BookIcon };
+
 // ---------------------------------------------------------------------------
 // Inner App Component (mit Auth)
 // ---------------------------------------------------------------------------
-// -------------------------------------------------------------------------
-// AppShell – gemeinsame View-Hülle (modul-weite, stabile Component-Identity)
-// BaseView mit den durchgängigen Props (Header, Nav-Aktionen,
-// Preloader-Gating). Eliminiert die wiederholten Prop-Blöcke in den vier
-// View-Render-Funktionen.
-// Wird auf Modul-Ebene definiert, damit sich die Component-Identity nicht
-// bei jedem Render von InnerAppContent ändert und keine unnötigen
-// Unmounts/Remounts der Kind-Subtrees (z. B. LessonInProgress-Status)
-// auftreten.
-// -------------------------------------------------------------------------
-const AppShell = ({ view, user, isAdmin, onMenuItem, onLogin, onProfile, preloaderDone, children }) => (
-  <BaseView
-    view={view}
-    user={user}
-    isAdmin={isAdmin}
-    onMenuItem={onMenuItem}
-    onLogin={onLogin}
-    onProfile={onProfile}
-    preloaderDone={preloaderDone}
-  >
-    {children}
-  </BaseView>
-);
-
 function InnerApp() {
   const { user, loading: authLoading } = useAuth();
 
@@ -330,29 +313,16 @@ function InnerAppContent() {
   const [view, setView] = useState("skilltree"); // 'skilltree' | 'lesson-in-progress' | 'lesson-result' | 'profile' | 'auth'
   const [showAdmin, setShowAdmin] = useState(false);
   const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
-  const [adminMode, setAdminMode] = useState("login"); // 'login' | 'dashboard'
   // Admin-Status: Profile mit isAdmin === true betreten den Admin-Bereich direkt
   // (ohne Login); AdminLogin ergänzt eine session-basierte Admin-Berechtigung.
   const isAdmin = (profile?.isAdmin ?? false) || sessionIsAdmin;
-  // isAdminRef hält den aktuellen Admin-Status für den []-deps Tastatur-Listener,
-  // damit dieser nicht den initialen (stale) Wert einfängt (#112). Wird außerhalb
-  // des Renders synchronisiert (siehe Effekt unten).
-  const isAdminRef = useRef(isAdmin);
-  useEffect(() => {
-    isAdminRef.current = isAdmin;
-  }, [isAdmin]);
   const [authMode, setAuthMode] = useState("login"); // 'login' | 'register'
   const [profileTab, setProfileTab] = useState(undefined); // Welches Profil-Tab beim Öffnen aktiv sein soll
-const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von Profile bei Wiederholter Tab-Navigation
-  const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining }
+  const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von Profile bei Wiederholter Tab-Navigation
+  const [lessonResult, setLessonResult] = useState(null); // { xpReward, score, heartsRemaining, timeSpent }
   const [lessonError, setLessonError] = useState(null);
   const [lessonStartedAt, setLessonStartedAt] = useState(null); // Zeitstempel des Lektions-Starts
   const [lessonAttempt, setLessonAttempt] = useState(0);
-  // Preloader: App-Inhalt wird dahinter gerendert, Overlay blendet aus sobald
-  // die Eintritts-Sequenz fertig ist (kein weißer Bildschirm beim Start).
-  const [preloaderDone, setPreloaderDone] = useState(false);
-
-  const adminKeyRef = useRef({ ctrl: false, shift: false, a: false });
   const previousViewRef = useRef(view);
 
   useEffect(() => {
@@ -364,15 +334,13 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
   // -------------------------------------------------------------------------
   // Lenis – Smooth-Scroll für das Premium-Gefühl (nur im echten Browser).
-  // Wird erst gestartet, wenn der Preloader fertig ist, damit die
-  // Eintritts-Sequenz nicht mit dem Scroll kollidiert.
   // -------------------------------------------------------------------------
   useEffect(() => {
-    if (!preloaderDone || typeof window === "undefined") return;
     let lenis;
+    let frame;
     function raf(time) {
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      frame = requestAnimationFrame(raf);
     }
     try {
       lenis = new Lenis({
@@ -380,22 +348,15 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
         smoothWheel: true,
         smoothTouch: false,
       });
-      requestAnimationFrame(raf);
+      frame = requestAnimationFrame(raf);
     } catch (err) {
       // Lenis nicht verfügbar (z. B. jsdom-Tests) → natives Scrollen bleibt.
       console.debug("Lenis nicht initialisiert:", err.message);
     }
     return () => {
-      try { lenis?.destroy(); } catch { /* noop */ }
+      cancelAnimationFrame(frame);
+      lenis?.destroy();
     };
-  }, [preloaderDone]);
-
-  // -------------------------------------------------------------------------
-  // Preloader beenden, sobald React montiert ist (non-blocking).
-  // -------------------------------------------------------------------------
-  useEffect(() => {
-    const id = setTimeout(() => setPreloaderDone(true), 100);
-    return () => clearTimeout(id);
   }, []);
 
   // -------------------------------------------------------------------------
@@ -403,29 +364,10 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // -------------------------------------------------------------------------
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === "Control") adminKeyRef.current.ctrl = true;
-      if (e.key === "Shift") adminKeyRef.current.shift = true;
-      if (e.key.toLowerCase() === "a") adminKeyRef.current.a = true;
-      if (adminKeyRef.current.ctrl && adminKeyRef.current.shift && adminKeyRef.current.a) {
-        if (isAdminRef.current) {
-          setShowAdmin(true);
-        } else {
-          setAdminMode("login");
-          setShowAdmin(true);
-        }
-      }
-    };
-    const handleKeyUp = (e) => {
-      if (e.key === "Control") adminKeyRef.current.ctrl = false;
-      if (e.key === "Shift") adminKeyRef.current.shift = false;
-      if (e.key.toLowerCase() === "a") adminKeyRef.current.a = false;
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") setShowAdmin(true);
     };
     window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-    };
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   // -------------------------------------------------------------------------
@@ -517,17 +459,11 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   }, [lessons]);
 
   const lessonCategories = useMemo(() => {
-    const categoryOrder = [
-      "Organic Chemistry",
-      "Inorganic Chemistry",
-      "Physical Chemistry",
-      "Analytical",
-    ];
     const extraCategories = Object.keys(lessonsByCategory)
-      .filter((category) => !categoryOrder.includes(category))
+      .filter((category) => !CATEGORY_ORDER.includes(category))
       .sort((a, b) => a.localeCompare(b));
     return [
-      ...categoryOrder.filter((category) => lessonsByCategory[category]?.length),
+      ...CATEGORY_ORDER.filter((category) => lessonsByCategory[category]?.length),
       ...extraCategories,
     ];
   }, [lessonsByCategory]);
@@ -597,61 +533,45 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   };
 
   // -------------------------------------------------------------------------
-  // Direkt zu den dedizierten Vollbild-Ansichten (jetzt alles über Profil-Tabs)
-  // -------------------------------------------------------------------------
-  const goToBadges = () => goToProfile("badges");
-  const goToSettings = () => goToProfile("settings");
-  const goToHistory = () => goToProfile("history");
-
-  const goToAdmin = () => {
-    if (isAdmin) {
-      setShowAdmin(true);
-    } else {
-      setAdminMode("login");
-      setShowAdmin(true);
-    }
-  };
-
-  // -------------------------------------------------------------------------
   // Challenge abgeschlossen (XP vergeben, Ergebnis-View öffnen)
   // -------------------------------------------------------------------------
   const handleChallengeComplete = async (xpReward, score = 100, heartsRemaining = hearts) => {
-    if (activeLesson) {
-      try {
-        // Demo-Modus: lokaler Abschluss-Eintrag (XP/Streak/Hearts in localStorage)
-        const timeSpent = lessonStartedAt
-          ? Math.round((Date.now() - lessonStartedAt) / 1000)
-          : null;
-        await completeLesson(
-          activeLesson.id,
-          xpReward,
-          score,
-          heartsRemaining,
-          activeLesson.title,
-          activeLesson.category,
-          timeSpent
-        );
-        setLessonError(null);
-      } catch (err) {
-        console.error("Fehler beim Abschluss der Lektion:", err);
-        setLessonError("Die Lektion konnte nicht abgeschlossen werden. Bitte versuche es erneut.");
-        return; // Nicht in Ergebnis-Ansicht wechseln, UI bleibt konsistent
-      }
+    if (!activeLesson) return;
+    const timeSpent = lessonStartedAt
+      ? Math.round((Date.now() - lessonStartedAt) / 1000)
+      : null;
+    let earnedXp = xpReward;
+    try {
+      const result = await completeLesson(
+        activeLesson.id,
+        xpReward,
+        score,
+        heartsRemaining,
+        activeLesson.title,
+        activeLesson.category,
+        timeSpent
+      );
+      // Das Backend bestimmt die XP anhand der Schwierigkeit (Wiederholung = 0).
+      earnedXp = result?.lessonEntry?.xpEarned ?? xpReward;
+      setLessonError(null);
+    } catch (err) {
+      console.error("Fehler beim Abschluss der Lektion:", err);
+      setLessonError("Die Lektion konnte nicht abgeschlossen werden. Bitte versuche es erneut.");
+      return; // Nicht in Ergebnis-Ansicht wechseln, UI bleibt konsistent
     }
-    if (activeLesson) {
-      tracking?.track("lesson_completed", {
-        props: {
-          lessonId: activeLesson.id,
-          category: activeLesson.category,
-          xpReward,
-          score,
-        },
-      });
-    }
+    tracking?.track("lesson_completed", {
+      props: {
+        lessonId: activeLesson.id,
+        category: activeLesson.category,
+        xpReward: earnedXp,
+        score,
+      },
+    });
     setLessonResult({
-      xpReward,
+      xpReward: earnedXp,
       score,
       heartsRemaining,
+      timeSpent,
     });
     setView("lesson-result");
   };
@@ -672,13 +592,6 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   };
 
   // -------------------------------------------------------------------------
-  // Lektion wiederholen (aus Verlauf)
-  // -------------------------------------------------------------------------
-  const handleRetryLesson = (lesson) => {
-    selectLesson(lesson);
-  };
-
-  // -------------------------------------------------------------------------
   // Auth View Handler
   // -------------------------------------------------------------------------
   const handleAuthSuccess = (action) => {
@@ -691,30 +604,18 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
   const menuAction = (target) => {
     if (target === "skilltree") goToSkillTree();
-    else if (target === "admin") goToAdmin();
-    else if (target === "profile") goToProfile();
-    else if (target === "badges") goToBadges();
-    else if (target === "settings") goToSettings();
-    else if (target === "history") goToHistory();
+    else if (target === "admin") setShowAdmin(true);
+    else goToProfile(target); // "badges" | "settings" | "history"
   };
 
   // -------------------------------------------------------------------------
   // Skill-Tree Render (mit Kategorie-Gruppierung & Schwierigkeits-Badges)
   // -------------------------------------------------------------------------
   const renderSkillTree = () => (
-    <AppShell
-      view={view}
-      user={user}
-      isAdmin={isAdmin}
-      onMenuItem={menuAction}
-      onLogin={() => setView("auth")}
-      onProfile={goToProfile}
-      preloaderDone={preloaderDone}
-    >
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-12">
         {lessonsLoading && (
           <div className="text-center py-20">
-            <p className="text-[var(--chemvibe-muted)] text-lg chemvibe-serif">Lektionen werden geladen...</p>
+            <p className="text-[var(--chemvibe-muted)] text-lg font-serif">Lektionen werden geladen...</p>
           </div>
         )}
 
@@ -722,25 +623,25 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
           <>
             <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-3">
           <div>
-            <h2 className="chemvibe-serif text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
+            <h2 className="font-serif text-fluid-xl font-bold text-[var(--chemvibe-ink)]">Deine Lernreise</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-sm font-semibold">
               <FireIcon className="mr-1" /> {streak} Streak
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold">
               <ZapIcon className="mr-1" /> {xp} XP
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm font-semibold">
               <HeartIcon className="mr-1" /> {hearts} Leben
             </div>
-            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold chemvibe-slide">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--chemvibe-indigo-soft)] border border-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] text-sm font-semibold">
               <TargetIcon className="mr-1" /> Lvl {level}
             </div>
           </div>
         </div>
 
-        <h2 className="chemvibe-serif text-2xl font-bold text-[var(--chemvibe-ink)] mb-5">Lektionen entdecken</h2>
+        <h2 className="font-serif text-2xl font-bold text-[var(--chemvibe-ink)] mb-5">Lektionen entdecken</h2>
 
         {/* Kategorie-Gruppierung */}
         <div className="space-y-8">
@@ -752,13 +653,13 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             ).length;
             return (
               <div key={category} className="chemvibe-slide rounded-2xl overflow-hidden">
-                <div className="p-4 border-b border-[var(--chemvibe-border)] flex items-center justify-between bg-[var(--chemvibe-card-hover)] chemvibe-slide">
+                <div className="p-4 border-b border-[var(--chemvibe-border)] flex items-center justify-between bg-[var(--chemvibe-card-hover)]">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)] font-bold">
-                      {category.slice(0, 1)}
+                      {categoryLabel(category).slice(0, 1)}
                     </div>
                     <div>
-                      <h3 className="chemvibe-serif font-bold text-[var(--chemvibe-ink)]">{category}</h3>
+                      <h3 className="font-serif font-bold text-[var(--chemvibe-ink)]">{categoryLabel(category)}</h3>
                       <p className="text-xs text-[var(--chemvibe-muted)]">
                         {completedInCategory} / {categoryLessons.length} abgeschlossen
                       </p>
@@ -771,6 +672,10 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 sm:p-6">
                   {categoryLessons.map((lesson) => {
                     const completed = completedIds.has(lesson.id);
+                    const activityType = lesson.sections?.length
+                      ? "combined"
+                      : lesson.challenge?.type;
+                    const ActivityIcon = ACTIVITY_ICONS[activityType] || FlaskIcon;
                     const difficultyColors = {
                       easy: "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)] border-[var(--chemvibe-emerald-soft)]",
                       medium: "bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] border-[var(--chemvibe-amber-soft)]",
@@ -795,40 +700,24 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
                           <span
                             className={`text-xs font-semibold border rounded-md px-2 py-0.5 ${diffColor}`}
                           >
-                            {lesson.challenge?.difficulty}
+                            {difficultyLabel(lesson.challenge?.difficulty)}
                           </span>
                         </span>
-                        <span className="chemvibe-serif mb-2 block text-base font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
+                        <span className="font-serif mb-2 block text-base font-bold text-[var(--chemvibe-ink)] group-hover:text-[var(--chemvibe-indigo)] transition-colors">
                           {lesson.title}
-                          {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]"><CheckIcon /></span>}
+                          {completed && <span className="ml-2 text-[var(--chemvibe-emerald)]"><CheckIcon className="inline" /></span>}
                         </span>
                         <span className="mb-3 block text-sm text-[var(--chemvibe-muted)] line-clamp-2">
                           {lesson.theory?.slice(0, 100)}...
                         </span>
                         <span className="flex items-center justify-between pt-2 border-t border-[var(--chemvibe-border)]">
                           <span className="text-xs text-[var(--chemvibe-muted)]">
-                            {lesson.challenge?.type === "tutorial"
-                              ? (
-                                <span className="flex items-center gap-1">
-                                  <BookIcon className="mr-1" />
-                                  Geführtes Tutorial
-                                </span>
-                              )
-                              : lesson.challenge?.type === "quiz"
-                              ? (
-                                <span className="flex items-center gap-1">
-                                  <PencilIcon className="mr-1" />
-                                  Wissens-Quiz
-                                </span>
-                              )
-                              : (
-                                <span className="flex items-center gap-1">
-                                  <FlaskIcon className="mr-1" />
-                                  Molekül-Baukasten
-                                </span>
-                              )}
+                            <span className="flex items-center gap-1">
+                              <ActivityIcon className="mr-1" />
+                              {activityLabel(activityType)}
+                            </span>
                           </span>
-                          <span className="text-xs font-semibold text-[var(--chemvibe-indigo)]">
+                          <span className="inline-flex items-center text-xs font-semibold text-[var(--chemvibe-indigo)]">
                             {completed ? "Wiederholen" : "Starten"} <ArrowRightIcon className="ml-1" />
                           </span>
                         </span>
@@ -843,13 +732,12 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
 
         {lessons.length === 0 && (
           <div className="text-center py-20">
-            <p className="text-[var(--chemvibe-muted)] text-lg chemvibe-serif">Keine Lektionen verfügbar.</p>
+            <p className="text-[var(--chemvibe-muted)] text-lg font-serif">Keine Lektionen verfügbar.</p>
           </div>
         )}
         </>
         )}
-      </main>
-    </AppShell>
+      </div>
   );
 
   // -------------------------------------------------------------------------
@@ -859,34 +747,23 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     if (!activeLesson) return null;
     const completed = completedIds.has(activeLesson.id);
     return (
-      <AppShell
-        view={view}
-        user={user}
-        isAdmin={isAdmin}
-        onMenuItem={menuAction}
-        onLogin={() => setView("auth")}
-        onProfile={goToProfile}
-        preloaderDone={preloaderDone}
-      >
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonInProgress
             key={`${activeLesson.id}-${lessonAttempt}`}
             lesson={activeLesson}
             onComplete={handleChallengeComplete}
-            onPause={() => {}}
-            onResume={() => {}}
             onBack={goToSkillTree}
           />
           {completed && (
-            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-center chemvibe-slide">
-              <p className="text-sm font-semibold chemvibe-serif">
+            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-amber-soft)] border border-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-center">
+              <p className="text-sm font-semibold font-serif">
                 Diese Lektion hast du bereits abgeschlossen. Du kannst sie trotzdem wiederholen.
               </p>
             </div>
           )}
           {lessonError && (
-            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-center chemvibe-slide">
-              <p className="text-sm font-semibold chemvibe-serif">{lessonError}</p>
+            <div className="mt-6 p-4 rounded-xl bg-[var(--chemvibe-rose-soft)] border border-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-center">
+              <p className="text-sm font-semibold font-serif">{lessonError}</p>
               <button
                 onClick={() => setLessonError(null)}
                 className="mt-2 text-xs text-[var(--chemvibe-rose)] hover:underline"
@@ -895,8 +772,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
               </button>
             </div>
           )}
-        </main>
-      </AppShell>
+        </div>
     );
   };
 
@@ -906,27 +782,18 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   const renderLessonResult = () => {
     if (!activeLesson || !lessonResult) return null;
     return (
-      <AppShell
-        view={view}
-        user={user}
-        isAdmin={isAdmin}
-        onMenuItem={menuAction}
-        onLogin={() => setView("auth")}
-        onProfile={goToProfile}
-        preloaderDone={preloaderDone}
-      >
-        <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
           <LessonResult
             lesson={activeLesson}
             xpReward={lessonResult.xpReward}
             score={lessonResult.score}
             heartsRemaining={lessonResult.heartsRemaining}
+            timeSpent={lessonResult.timeSpent}
             onNextLesson={handleNextLesson}
             onReviewMistakes={handleReviewMistakes}
             onBackToSkillTree={goToSkillTree}
           />
-        </main>
-      </AppShell>
+        </div>
     );
   };
 
@@ -934,25 +801,13 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // Profil-Ansicht
   // -------------------------------------------------------------------------
   const renderProfile = () => (
-    <AppShell
-      view={view}
-      user={user}
-      isAdmin={isAdmin}
-      onMenuItem={menuAction}
-      onLogin={() => setView("auth")}
-      onProfile={goToProfile}
-      preloaderDone={preloaderDone}
-    >
-      <Suspense fallback={<LoadingScreen message="Lade Profil..." />}>
-        <Profile
-          key={`profile-${profileTabKey}`}
-          initialTab={profileTab}
-          allLessons={lessons}
-          onRetryLesson={handleRetryLesson}
-          onBack={goToSkillTree}
-        />
-      </Suspense>
-    </AppShell>
+    <Profile
+      key={`profile-${profileTabKey}`}
+      initialTab={profileTab}
+      allLessons={lessons}
+      onRetryLesson={selectLesson}
+      onBack={goToSkillTree}
+    />
   );
 
   // -------------------------------------------------------------------------
@@ -960,11 +815,11 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
   // -------------------------------------------------------------------------
   const renderAuthView = () => (
     <div className="min-h-screen bg-[var(--chemvibe-bg)] flex items-center justify-center p-6">
-      <div className="chemvibe-page w-full max-w-md p-8">
-        <Suspense fallback={<LoadingScreen message="Lade Anmeldung..." />}>
-          <AuthForm mode={authMode} onSuccess={handleAuthSuccess} />
-        </Suspense>
-      </div>
+      <AuthForm
+        mode={authMode}
+        onSuccess={handleAuthSuccess}
+        onBack={() => setView("skilltree")}
+      />
     </div>
   );
 
@@ -979,7 +834,6 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             onClose={() => {
               setShowAdmin(false);
               setSessionIsAdmin(false);
-              setAdminMode("login");
             }}
             onPublish={loadLessons}
           />
@@ -989,10 +843,7 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     return (
       <Suspense fallback={<LoadingScreen message="Lade Admin-Login..." />}>
         <AdminLogin
-          onSuccess={() => {
-            setSessionIsAdmin(true);
-            setAdminMode("dashboard");
-          }}
+          onSuccess={() => setSessionIsAdmin(true)}
           onBack={() => setShowAdmin(false)}
         />
       </Suspense>
@@ -1010,8 +861,22 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
     );
   }
 
+  const views = {
+    skilltree: renderSkillTree,
+    "lesson-in-progress": renderLessonInProgress,
+    "lesson-result": renderLessonResult,
+    profile: renderProfile,
+  };
+
   return (
-    <>
+    <BaseView
+      view={view}
+      user={user}
+      isAdmin={isAdmin}
+      onMenuItem={menuAction}
+      onLogin={() => setView("auth")}
+      onProfile={goToProfile}
+    >
       <Suspense fallback={<LoadingScreen message="Lade Ansicht…" />}>
         <AnimatePresence mode="popLayout">
           <motion.div
@@ -1021,22 +886,11 @@ const [profileTabKey, setProfileTabKey] = useState(0); // Erzwingt Remount von P
             exit={{ opacity: 0, y: -10 }}
             transition={{ type: "spring", stiffness: 300, damping: 30 }}
           >
-            {view === "skilltree"
-            ? renderSkillTree()
-            : view === "lesson-in-progress"
-            ? renderLessonInProgress()
-            : view === "lesson-result"
-            ? renderLessonResult()
-            : view === "profile"
-            ? renderProfile()
-            : null}
+            {views[view]?.()}
           </motion.div>
         </AnimatePresence>
       </Suspense>
-
-      {/* Preloader-Overlay liegt oben drauf, bis die Eintritts-Sequenz fertig ist. */}
-      {!preloaderDone && <Preloader onFinish={() => setPreloaderDone(true)} />}
-    </>
+    </BaseView>
   );
 }
 

@@ -128,7 +128,6 @@ def _isolate_generation_jobs(tmp_path, monkeypatch):
     main._rate_limit_state.clear()
 
 
-
 # ---------------------------------------------------------------------------
 # Test fixtures / helpers
 # ---------------------------------------------------------------------------
@@ -1702,15 +1701,6 @@ async def test_constant_time_compare_empty_true():
 
 
 @pytest.mark.asyncio
-async def test_require_admin_api_key_not_configured_raises_503(monkeypatch):
-    """When ADMIN_API_KEY is not set, require_admin_api_key raises 503."""
-    monkeypatch.setattr(main, "ADMIN_API_KEY", "")
-    with pytest.raises(HTTPException) as exc:
-        await main.require_admin_api_key(None)
-    assert exc.value.status_code == 503
-
-
-@pytest.mark.asyncio
 async def test_require_spider_api_key_not_configured_raises_503(monkeypatch):
     """When SPIDER_API_KEY is not set, require_spider_api_key raises 503."""
     monkeypatch.setattr(main, "SPIDER_API_KEY", "")
@@ -2356,22 +2346,6 @@ def test_complete_lesson_persists_profile_fields(appwrite_db):
 # ---------------------------------------------------------------------------
 # #98 / #101 — admin & spider API key auth when key missing or wrong
 # ---------------------------------------------------------------------------
-@pytest.mark.asyncio
-async def test_require_admin_api_key_wrong_key_401(monkeypatch):
-    """A non-empty but wrong admin key raises 401."""
-    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
-    with pytest.raises(HTTPException) as exc:
-        await main.require_admin_api_key("wrong-key")
-    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
-
-
-@pytest.mark.asyncio
-async def test_require_admin_api_key_empty_provided_401(monkeypatch):
-    """An empty provided admin key raises 401 when the key is configured."""
-    monkeypatch.setattr(main, "ADMIN_API_KEY", "correct-key")
-    with pytest.raises(HTTPException) as exc:
-        await main.require_admin_api_key("")
-    assert exc.value.status_code == status.HTTP_401_UNAUTHORIZED
 
 
 @pytest.mark.asyncio
