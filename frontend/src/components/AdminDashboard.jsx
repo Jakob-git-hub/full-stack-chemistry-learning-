@@ -8,34 +8,13 @@ import {
 } from "../services/lessonGenerator";
 import LearningTreeEditor from "./LearningTreeEditor";
 import { formatDate } from "../utils/formatUtils";
+import { activityLabel, categoryLabel, difficultyLabel } from "../utils/labels";
 
 const getCategory = (lesson) => lesson.category || "Ohne Kategorie";
-const getActivityLabel = (type) =>
-  ({
-    molecule_builder: "Molekül-Baukasten",
-    tutorial: "Geführtes Tutorial",
-    quiz: "Multiple-Choice-Quiz",
-  })[type || "molecule_builder"] || "Lernaktivität";
 
 // ---------------------------------------------------------------------------
 // SVG-Icons für UI-Aktionen (stroke-basiert, currentColor)
 // ---------------------------------------------------------------------------
-const ArrowLeftIcon = ({ className = "" }) => (
-  <svg
-    className={`w-4 h-4 ${className}`}
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    viewBox="0 0 24 24"
-    aria-hidden="true"
-  >
-    <line x1="19" y1="12" x2="5" y2="12" />
-    <polyline points="12 19 5 12 12 5" />
-  </svg>
-);
-
 const RefreshIcon = ({ className = "" }) => (
   <svg
     className={`w-4 h-4 ${className}`}
@@ -247,6 +226,11 @@ export default function AdminDashboard({ onClose, onPublish }) {
   );
 
   const handleViewLesson = async (lesson) => {
+    // Demo-Entwürfe existieren nur lokal und haben keinen Eintrag auf dem Server.
+    if (DEMO_DRAFTS.some((demoDraft) => demoDraft.id === lesson.id)) {
+      setSelectedLesson(lesson);
+      return;
+    }
     try {
       setOpeningLesson(lesson.id);
       setError(null);
@@ -355,7 +339,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 Entwurf
               </span>
               <span className="max-w-[170px] truncate rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 text-xs font-medium text-[var(--chemvibe-muted)]">
-                {getCategory(lesson)}
+                {categoryLabel(getCategory(lesson))}
               </span>
             </div>
             <span className="pt-1 text-xs font-medium tabular-nums text-[var(--chemvibe-muted-soft)]">
@@ -388,8 +372,8 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 {formatDate(lesson.createdAt)}
               </span>
               {challenge.difficulty && (
-                <span className="rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 font-semibold capitalize text-[var(--chemvibe-muted)]">
-                  {challenge.difficulty}
+                <span className="rounded-full bg-[var(--chemvibe-muted-soft)] px-2.5 py-1 font-semibold text-[var(--chemvibe-muted)]">
+                  {difficultyLabel(challenge.difficulty)}
                 </span>
               )}
             </div>
@@ -456,7 +440,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 {selectedLesson.title}
               </h2>
               <p className="mt-1 text-sm text-[var(--chemvibe-muted)]">
-                {getCategory(selectedLesson)}
+                {categoryLabel(getCategory(selectedLesson))}
               </p>
             </div>
             <button
@@ -486,12 +470,12 @@ export default function AdminDashboard({ onClose, onPublish }) {
                     Übung
                   </p>
                   <h3 className="mt-1 text-lg font-bold text-[var(--chemvibe-ink)] font-serif">
-                    {getActivityLabel(challenge.type)}
+                    {activityLabel(challenge.type)}
                   </h3>
                 </div>
                 {challenge.difficulty && (
-                  <span className="rounded-full bg-[var(--chemvibe-indigo-soft)] px-3 py-1.5 text-xs font-semibold capitalize text-[var(--chemvibe-indigo)]">
-                    {challenge.difficulty}
+                  <span className="rounded-full bg-[var(--chemvibe-indigo-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--chemvibe-indigo)]">
+                    {difficultyLabel(challenge.difficulty)}
                   </span>
                 )}
               </div>
@@ -555,7 +539,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   {[
                     ["Ziel-Atome", challenge.target_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
                     ["Palette", challenge.palette_atoms, (atom) => `${atom.symbol || atom.type} · ${atom.name || ""}`],
-                    ["Vorgeplatzte Atome", challenge.preplaced_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
+                    ["Vorplatzierte Atome", challenge.preplaced_atoms, (atom) => `${atom.type} (${atom.x}, ${atom.y})`],
                   ].map(([label, atoms, describeAtom]) => (
                     <div key={label} className="mt-5">
                       <h4 className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--chemvibe-muted)]">
@@ -609,15 +593,6 @@ export default function AdminDashboard({ onClose, onPublish }) {
       <header className="sticky top-0 z-40 border-b border-[var(--chemvibe-border)] bg-[var(--chemvibe-glass)] backdrop-blur">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between px-4 py-3.5 sm:px-8">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              title="Zurück zur App"
-              aria-label="Zurück zur App"
-              className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-lg text-[var(--chemvibe-ink-secondary)] transition hover:bg-[var(--chemvibe-card-hover)]"
-            >
-              <ArrowLeftIcon />
-            </button>
             <div className="grid h-10 w-10 place-items-center rounded-[var(--chemvibe-radius-lg)] bg-gradient-to-br from-[var(--chemvibe-rose)] via-[var(--chemvibe-amber)] to-[var(--chemvibe-emerald)] text-lg font-black text-white shadow-sm">
               <MoleculeIcon className="w-5 h-5" />
             </div>
@@ -745,9 +720,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 onChange={(event) => setGenerationDifficulty(event.target.value)}
                 className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
               >
-                <option value="easy">Einfach</option>
-                <option value="medium">Mittel</option>
-                <option value="hard">Schwer</option>
+                <option value="easy">{difficultyLabel("easy")}</option>
+                <option value="medium">{difficultyLabel("medium")}</option>
+                <option value="hard">{difficultyLabel("hard")}</option>
               </select>
             </label>
             <label className="block">
@@ -804,7 +779,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                       }}
                       className="rounded text-[var(--chemvibe-ink-secondary)] focus:ring-[var(--chemvibe-indigo-soft)]"
                     />
-                    <span>{getActivityLabel(type)}</span>
+                    <span>{activityLabel(type)}</span>
                   </label>
                 ))}
                 </div>
@@ -819,9 +794,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 onChange={(event) => setGenerationType(event.target.value)}
                 className="h-11 w-full rounded-[var(--chemvibe-radius)] border border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] px-3 text-sm font-medium text-[var(--chemvibe-ink)] outline-none focus:border-[var(--chemvibe-indigo)] focus:ring-4 focus:ring-[var(--chemvibe-indigo-soft)]"
                 >
-                <option value="molecule_builder">Molekül-Baukasten</option>
-                <option value="tutorial">Geführtes Tutorial</option>
-                <option value="quiz">Multiple-Choice-Quiz</option>
+                <option value="molecule_builder">{activityLabel("molecule_builder")}</option>
+                <option value="tutorial">{activityLabel("tutorial")}</option>
+                <option value="quiz">{activityLabel("quiz")}</option>
                 </select>
               </label>
             )}
@@ -973,7 +948,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
                 >
                   <option value="all">Alle Kategorien</option>
                   {categories.map((category) => (
-                    <option key={category} value={category}>{category}</option>
+                    <option key={category} value={category}>{categoryLabel(category)}</option>
                   ))}
                 </select>
               </label>
@@ -1017,9 +992,6 @@ export default function AdminDashboard({ onClose, onPublish }) {
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--chemvibe-muted)]">
                 Es warten gerade keine Entwürfe auf Review. Neue generierte Inhalte
                 erscheinen hier automatisch.
-              </p>
-              <p className="mt-5 inline-block rounded-lg bg-[var(--chemvibe-muted-soft)] px-3 py-2 font-mono text-xs text-[var(--chemvibe-muted)]">
-                POST /generate-agent-lesson
               </p>
             </div>
           ) : visibleDrafts.length === 0 ? (

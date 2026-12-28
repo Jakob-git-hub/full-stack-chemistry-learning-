@@ -2,12 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
-import { fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
 import { generateLesson, generateLessonViaSpider } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
   fetchLessonById: vi.fn(),
+  DEMO_DRAFTS: [
+    {
+      id: "demo-draft-1",
+      title: "Demo-Methan",
+      category: "Organic Chemistry",
+      theory: "Demo-Theorie zu Methan.",
+      createdAt: "2026-03-09T12:00:00.000Z",
+      challenge: { question: "Demo-Frage?", difficulty: "easy" },
+    },
+  ],
   databases: {
     updateDocument: vi.fn(),
     deleteDocument: vi.fn(),
@@ -103,6 +113,103 @@ describe("AdminDashboard", () => {
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByText("C")).toBeInTheDocument();
     expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
+  });
+
+  it("previews a demo draft from the loaded data instead of the server", async () => {
+    fetchDrafts.mockResolvedValue(DEMO_DRAFTS);
+    render(<AdminDashboard />);
+
+    const card = (await screen.findByRole("heading", { name: "Demo-Methan" })).closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Demo-Theorie zu Methan.")).toBeInTheDocument();
+    expect(fetchLessonById).not.toHaveBeenCalled();
+  });
+
+  it("shows German category, difficulty and activity labels on drafts", async () => {
+    fetchDrafts.mockResolvedValue([
+      {
+        id: "lesson-organic",
+        title: "Alkene",
+        category: "Organic Chemistry",
+        createdAt: "2026-03-13T12:00:00.000Z",
+        challenge: { question: "Welche Bindung?", difficulty: "hard" },
+      },
+    ]);
+    render(<AdminDashboard />);
+
+    const card = (await screen.findByRole("heading", { name: "Alkene" })).closest("article");
+    expect(within(card).getByText("Organische Chemie")).toBeInTheDocument();
+    expect(within(card).getByText("Schwer")).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Organische Chemie" })
+    ).toHaveValue("Organic Chemistry");
+  });
+
+  it("sends English difficulty and activity keys for the German option labels", async () => {
+    generateLessonViaSpider.mockResolvedValue({ title: "Quiz-Lektion" });
+    render(<AdminDashboard />);
+
+    await screen.findByText("Methan aufbauen");
+    expect(screen.getByRole("option", { name: "Schwer" })).toHaveValue("hard");
+    expect(screen.getByRole("option", { name: "Wissens-Quiz" })).toHaveValue("quiz");
+
+    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
+      target: { value: "Ester" },
+    });
+    fireEvent.change(screen.getByLabelText("Schwierigkeitsgrad"), {
+      target: { value: "hard" },
+    });
+    fireEvent.change(screen.getByLabelText("Lektionstyp"), {
+      target: { value: "quiz" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+
+    await screen.findByRole("status");
+    expect(generateLessonViaSpider).toHaveBeenCalledWith(
+      expect.objectContaining({ difficulty: "hard", lessonType: "quiz" })
+    );
+  });
+
+  it("sends the English activity key for a combined lesson checkbox", async () => {
+    generateLessonViaSpider.mockResolvedValue({ title: "Kombi-Lektion" });
+    render(<AdminDashboard />);
+
+    await screen.findByText("Methan aufbauen");
+    fireEvent.click(screen.getByRole("button", { name: "Kombiniert" }));
+    fireEvent.click(screen.getByLabelText("Wissens-Quiz"));
+    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
+      target: { value: "Ester" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+
+    await screen.findByRole("status");
+    expect(generateLessonViaSpider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lessonFormat: "combined",
+        formats: ["molecule_builder", "quiz"],
+      })
+    );
+  });
+
+  it("leaves the admin screen through the one labelled exit button", async () => {
+    const onClose = vi.fn();
+    render(<AdminDashboard onClose={onClose} />);
+
+    await screen.findByText("Methan aufbauen");
+    expect(screen.queryByRole("button", { name: "Zurück zur App" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Admin verlassen" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the empty state without a developer hint", async () => {
+    fetchDrafts.mockResolvedValue([]);
+    render(<AdminDashboard />);
+
+    expect(await screen.findByText("Alles aufgeräumt")).toBeInTheDocument();
+    expect(screen.queryByText(/generate-agent-lesson/)).not.toBeInTheDocument();
   });
 
   it("does not crash when sorting drafts without a title by title", async () => {
