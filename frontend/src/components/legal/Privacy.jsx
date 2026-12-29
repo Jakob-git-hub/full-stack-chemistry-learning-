@@ -48,7 +48,7 @@ export default function Privacy() {
           Wir brauchen diese Daten, um dir den Account bereitzustellen (Art. 6 Abs. 1 Buchst. b DSGVO). Du musst keinen Account anlegen. Ohne Name, E-Mail-Adresse
           und Passwort geht es aber nicht, und veröffentlichte Zusatzlektionen siehst du nur angemeldet. Als Name reicht ein Spitzname.
         </p>
-        <p>Wenn du dein Passwort zurücksetzt, schicken wir dir dafür eine E-Mail.</p>
+        <p>Wenn du dein Passwort zurücksetzt, schicken wir dir dafür eine E-Mail mit einem Link, der eine Stunde gilt.</p>
         <p>Wenn du unter 16 bist, frag bitte deine Eltern, bevor du einen Account anlegst.</p>
       </Section>
 
@@ -103,8 +103,14 @@ export default function Privacy() {
 
       <Section title="Wie lange wir Daten behalten">
         <p>
-          Deine Accountdaten behalten wir, solange du den Account hast. Du kannst ihn jederzeit in deinem Profil unter „Einstellungen“ löschen. Dann werden
-          dein Account und dein Lernstand gelöscht. Das lässt sich nicht rückgängig machen.
+          Deine Accountdaten behalten wir, solange du den Account hast. Du kannst ihn jederzeit im Profil unter „Einstellungen“ mit „Account löschen“
+          und deinem Passwort löschen. Dein Account und dein gesamter Lernstand werden dann sofort aus unserer Datenbank gelöscht. Das lässt sich nicht
+          rückgängig machen.
+        </p>
+        <p>
+          In dem Browser, in dem du den Account löschst, leeren wir auch den lokalen Speicher. Auf anderen Geräten bleiben zum Beispiel das gewählte
+          Design und eine angefangene Lektion liegen, bis du sie dort löschst. Technische Protokolle und mögliche Sicherungskopien unserer Dienstleister
+          werden erst nach deren Fristen gelöscht. Die Besuchsstatistik ist nicht mit deinem Account verknüpft und bleibt bis zu 180 Tage bestehen.
         </p>
         <p>Möchtest du nur neu anfangen, kannst du dort auch allein deinen Fortschritt löschen.</p>
       </Section>
