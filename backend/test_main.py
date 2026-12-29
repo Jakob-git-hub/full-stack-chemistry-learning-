@@ -74,8 +74,10 @@ from main import (  # noqa: E402
     ZYTE_API_KEY,
     app,
     fetch_with_zyte,
+    format_validation_errors,
     get_databases,
     get_llm,
+    parse_lesson_json,
     plan_scraping,
     save_lesson_to_appwrite,
     structure_lesson,
@@ -2835,3 +2837,44 @@ async def test_auto_prompt_lists_the_fields_of_every_type(mock_llm, lesson_forma
     prompt = str([call.args for call in llm.ainvoke.call_args_list] or llm.mock_calls)
     for field in ("matches{}", "starting_materials[], steps[]", "cm⁻¹", "correct_option_id"):
         assert field in prompt
+
+
+# ---------------------------------------------------------------------------
+# Manueller Import: tolerantes Parsen und deutsche Fehlerpfade
+# ---------------------------------------------------------------------------
+def test_parse_lesson_json_accepts_plain_object():
+    assert parse_lesson_json(json.dumps(LESSON_JSON)) == LESSON_JSON
+
+
+def test_parse_lesson_json_accepts_markdown_fence():
+    text = "```json\n" + json.dumps(LESSON_JSON) + "\n```"
+    assert parse_lesson_json(text) == LESSON_JSON
+
+
+def test_parse_lesson_json_accepts_prose_around_object():
+    text = "Hier ist deine Lektion:\n" + json.dumps(LESSON_JSON) + "\nViel Spaß"
+    assert parse_lesson_json(text) == LESSON_JSON
+
+
+@pytest.mark.parametrize("text", ["", "   ", "kein json", "[1,2]"])
+def test_parse_lesson_json_rejects_with_german_message(text):
+    with pytest.raises(ValueError, match="JSON"):
+        parse_lesson_json(text)
+
+
+def test_format_validation_errors_names_the_challenge_field():
+    with pytest.raises(ValidationError) as exc:
+        LessonStructure(**{**LESSON_JSON, "challenge": {"type": "quiz"}})
+    lines = format_validation_errors(exc.value)
+    assert any(line.startswith("Aufgabe") for line in lines)
+    assert "Aufgabe, question: fehlt" in lines
+
+
+def test_format_validation_errors_names_the_section_number():
+    data = _combined_lesson().model_dump()
+    del data["sections"][1]["challenge"]["question"]
+    with pytest.raises(ValidationError) as exc:
+        LessonStructure(**data)
+    lines = format_validation_errors(exc.value)
+    assert any(line.startswith("Abschnitt 2") for line in lines)
+    assert "Abschnitt 2, Aufgabe, question: fehlt" in lines

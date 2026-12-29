@@ -1587,6 +1587,73 @@ def _parse_json(raw: Any) -> Any:
         return None
 
 
+def parse_lesson_json(text: str) -> dict[str, Any]:
+    """Liest ein Lektions-JSON aus eingefügtem Text, auch mit Codezaun oder Begleittext."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Kein JSON gefunden: Die Eingabe ist leer.")
+    candidates = [text.strip()]
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fence:
+        candidates.append(fence.group(1).strip())
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(parsed, dict):
+            raise ValueError(
+                "Das JSON muss ein Objekt sein ({ … }), keine Liste oder kein einzelner Wert."
+            )
+        return parsed
+    raise ValueError("Kein gültiges JSON gefunden. Bitte füge nur das JSON-Objekt der Lektion ein.")
+
+
+def _format_error_location(loc: tuple[Any, ...]) -> str:
+    parts: list[str] = []
+    index = 0
+    while index < len(loc):
+        item = loc[index]
+        if item == "sections" and index + 1 < len(loc) and isinstance(loc[index + 1], int):
+            parts.append(f"Abschnitt {loc[index + 1] + 1}")
+            index += 2
+            continue
+        if item == "challenge":
+            parts.append("Aufgabe")
+        elif isinstance(item, int):
+            parts.append(f"Eintrag {item + 1}")
+        else:
+            parts.append(str(item))
+        index += 1
+    return ", ".join(parts) or "Lektion"
+
+
+def _format_error_message(err: dict[str, Any]) -> str:
+    error_type = str(err.get("type", ""))
+    if error_type == "missing":
+        return "fehlt"
+    if error_type == "literal_error":
+        ctx = err.get("ctx") or {}
+        if "expected" in ctx:
+            return f"ungültiger Wert (erlaubt: {ctx['expected']})"
+        return "ungültiger Wert"
+    if error_type.startswith(
+        ("string_type", "int_", "bool_", "list_type", "dict_type", "model_type")
+    ):
+        return "falscher Typ"
+    return f"ungültig ({err.get('msg', '')})"
+
+
+def format_validation_errors(exc: ValidationError) -> list[str]:
+    """Eine Zeile je Fehler, z. B. „Abschnitt 2, Aufgabe, question: fehlt“."""
+    return [
+        f"{_format_error_location(tuple(err.get('loc', ())))}: {_format_error_message(err)}"
+        for err in exc.errors()
+    ]
+
+
 def _stored_sections(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Abschnitte einer gespeicherten Lektion, egal in welcher Form sie liegen."""
     challenge = _parse_json(doc.get("challenge"))
