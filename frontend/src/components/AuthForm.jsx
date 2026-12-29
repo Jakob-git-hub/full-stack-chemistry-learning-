@@ -7,7 +7,7 @@ import { Field, FormError } from "./kit/Fields";
 const EMPTY = { email: "", password: "", name: "", confirmPassword: "" };
 
 /** Anmelden und Registrieren. Den Wechsel dazwischen übernimmt die App über onSuccess("switch"). */
-export default function AuthForm({ mode = "login", onSuccess, onAdmin }) {
+export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot }) {
   const { login, register } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,7 +62,12 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin }) {
         </button>
       </form>
 
-      <p className="mt-6 text-mute">
+      {!joining && onForgot && (
+        <button type="button" className="link mt-4 min-h-[44px] text-ink" onClick={() => onForgot(form.email)}>
+          Passwort vergessen?
+        </button>
+      )}
+      <p className={joining || !onForgot ? "mt-6 text-mute" : "text-mute"}>
         {joining ? "Schon einen Account?" : "Noch keinen Account?"}{" "}
         <button
           type="button"

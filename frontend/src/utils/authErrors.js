@@ -4,6 +4,10 @@ const KNOWN = {
   user_already_exists: "Zu dieser E-Mail gibt es schon einen Account. Melde dich damit an.",
   user_email_already_exists: "Zu dieser E-Mail gibt es schon einen Account. Melde dich damit an.",
   user_blocked: "Dieser Account ist gesperrt.",
+  user_password_reset_required: "Du brauchst ein neues Passwort. Setze es über „Passwort vergessen?“ zurück.",
+  password_pwned: "Dieses Passwort ist aus einem Datenleck bekannt. Nimm ein anderes.",
+  password_recently_used: "Dieses Passwort hattest du schon. Nimm ein anderes.",
+  password_personal_data: "Das Passwort darf weder deinen Namen noch deine E-Mail enthalten.",
   general_rate_limit_exceeded: "Zu viele Versuche. Warte kurz und probiere es noch mal.",
 };
 

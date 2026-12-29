@@ -41,4 +41,14 @@ describe("profileApi", () => {
     await expect(api.refillHearts("a")).rejects.toThrow("kaputt");
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it("leert den Browser-Speicher erst, wenn der Account gelöscht ist", async () => {
+    localStorage.setItem("cookieFallback", "x");
+    send.mockRejectedValueOnce(Object.assign(new Error("falsch"), { status: 403 }));
+    await expect(api.deleteAccount("a", "falsch")).rejects.toThrow();
+    expect(localStorage.getItem("cookieFallback")).toBe("x");
+    await api.deleteAccount("a", "geheim");
+    expect(send).toHaveBeenLastCalledWith("/account/delete", expect.objectContaining({ body: '{"password":"geheim"}' }), "jwt-1");
+    expect(localStorage.getItem("cookieFallback")).toBeNull();
+  });
 });

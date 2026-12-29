@@ -34,7 +34,7 @@ function SignedOut({ onLogin }) {
   );
 }
 
-export default function Profile({ allLessons = [], user = null, initialTab, onRetryLesson, onBack, onLogin, onLogout }) {
+export default function Profile({ allLessons = [], user = null, initialTab, onRetryLesson, onBack, onLogin, onLogout, onAccountDeleted }) {
   const { profile, loading, getAchievements, getDailyGoalProgress, updateSettings, resetProgress } = useUserProfile();
   const [tab, setTab] = useState(initialTab || "overview");
 
@@ -83,6 +83,7 @@ export default function Profile({ allLessons = [], user = null, initialTab, onRe
             resetProgress={resetProgress}
             onLogin={onLogin}
             onLogout={onLogout}
+            onAccountDeleted={onAccountDeleted}
           />
         )}
       </div>

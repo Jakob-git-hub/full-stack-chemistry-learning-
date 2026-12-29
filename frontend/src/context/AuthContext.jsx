@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { Account, ID } from "appwrite";
 import { client, tracking } from "../services/appwrite";
+import { RECOVERY_PATH } from "../utils/recoveryLink";
 
 // ---------------------------------------------------------------------------
 // Auth Context
@@ -140,8 +141,11 @@ export function AuthProvider({ children }) {
   const requestPasswordReset = async (email) => {
     setError(null);
     try {
-      await account.createRecovery(email, `${window.location.origin}/reset-password`);
+      if (!account) throw new Error("Im Demo-Modus gibt es keine Accounts.");
+      await account.createRecovery({ email, url: `${window.location.origin}${RECOVERY_PATH}` });
     } catch (err) {
+      // Nicht verraten, ob es zu einer E-Mail einen Account gibt.
+      if (err?.type === "user_not_found") return;
       setError(err.message || "Fehler beim Senden der Reset-E-Mail");
       throw err;
     }
@@ -150,10 +154,11 @@ export function AuthProvider({ children }) {
   // -------------------------------------------------------------------------
   // Passwort zurücksetzen (mit Token)
   // -------------------------------------------------------------------------
-  const resetPassword = async (userId, secret, password, passwordAgain) => {
+  const resetPassword = async (userId, secret, password) => {
     setError(null);
     try {
-      await account.updateRecovery(userId, secret, password, passwordAgain);
+      if (!account) throw new Error("Im Demo-Modus gibt es keine Accounts.");
+      await account.updateRecovery({ userId, secret, password });
     } catch (err) {
       setError(err.message || "Passwort-Reset fehlgeschlagen");
       throw err;

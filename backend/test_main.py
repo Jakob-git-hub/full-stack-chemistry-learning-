@@ -26,7 +26,7 @@ import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from langchain_core.messages import HumanMessage, SystemMessage
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 import httpx
 import pytest
@@ -3326,6 +3326,7 @@ def _stored(appwrite_db):
         ("post", "/profile/hearts/refill"),
         ("post", "/profile/reset"),
         ("patch", "/profile/settings"),
+        ("post", "/account/delete"),
     ],
 )
 def test_profile_endpoints_require_session(appwrite_db, method, path):
@@ -3469,3 +3470,77 @@ def test_complete_builtin_lesson_needs_no_document(appwrite_db):
     assert response.status_code == status.HTTP_200_OK
     assert _stored(appwrite_db)["xp"] == main.DEFAULT_XP_REWARD
     appwrite_db.get_document.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Account löschen
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def account_deletion(appwrite_db):
+    """Zeichnet alle Appwrite-Aufrufe in ihrer Reihenfolge auf."""
+    calls = MagicMock()
+    calls.attach_mock(appwrite_db, "db")
+    account = {"$id": "test-admin-user", "email": "a@example.com"}
+    with (
+        patch("main.get_users", return_value=calls.users),
+        patch("main.Account.get", return_value=account),
+        patch("main.Account.create_email_password_session", calls.login),
+    ):
+        yield calls
+
+
+def _delete_account(password="geheim123"):
+    return client.post(
+        "/account/delete", json={"password": password}, headers=APPWRITE_ADMIN_HEADERS
+    )
+
+
+def test_delete_account_removes_all_profiles_then_account(account_deletion):
+    account_deletion.db.list_documents.side_effect = [
+        {"documents": [{"$id": "p1"}, {"$id": "p2"}]},
+        {"documents": []},
+    ]
+    response = _delete_account()
+    assert response.status_code == status.HTTP_200_OK
+    assert account_deletion.login.call_args.kwargs["email"] == "a@example.com"
+    queries = account_deletion.db.list_documents.call_args.kwargs["queries"]
+    assert AppwriteQuery.equal("user_id", "test-admin-user") in queries
+    deleted = [
+        entry.kwargs["document_id"]
+        for entry in account_deletion.db.delete_document.call_args_list
+    ]
+    assert deleted == ["p1", "p2"]
+    assert account_deletion.mock_calls[-1] == call.users.delete(user_id="test-admin-user")
+
+
+@pytest.mark.parametrize(
+    ("code", "kind", "expected"),
+    [
+        (401, "user_invalid_credentials", 403),
+        (400, "general_argument_invalid", 403),
+        (429, "general_rate_limit_exceeded", 429),
+        (500, "general_unknown", 502),
+    ],
+)
+def test_delete_account_needs_the_password(account_deletion, code, kind, expected):
+    account_deletion.login.side_effect = AppwriteException("secret detail", code, kind)
+    response = _delete_account("falsch123")
+    assert response.status_code == expected
+    assert "secret" not in response.text
+    account_deletion.db.delete_document.assert_not_called()
+    account_deletion.users.delete.assert_not_called()
+
+
+def test_delete_account_keeps_progress_without_users_scope(account_deletion):
+    account_deletion.users.update_status.side_effect = AppwriteException(
+        "missing scope", 401, "general_unauthorized_scope"
+    )
+    assert _delete_account().status_code == status.HTTP_502_BAD_GATEWAY
+    account_deletion.db.delete_document.assert_not_called()
+
+
+def test_delete_account_keeps_account_if_profiles_remain(account_deletion):
+    account_deletion.db.list_documents.return_value = {"documents": [{"$id": "p1"}]}
+    account_deletion.db.delete_document.side_effect = RuntimeError("down")
+    assert _delete_account().status_code == status.HTTP_502_BAD_GATEWAY
+    account_deletion.users.delete.assert_not_called()

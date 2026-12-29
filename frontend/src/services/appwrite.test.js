@@ -4,6 +4,7 @@ vi.mock("appwrite", () => ({
   Client: vi.fn(() => ({
     setEndpoint: vi.fn().mockReturnThis(),
     setProject: vi.fn().mockReturnThis(),
+    setLocale: vi.fn().mockReturnThis(),
     ping: vi.fn(),
   })),
   Databases: vi.fn(() => ({

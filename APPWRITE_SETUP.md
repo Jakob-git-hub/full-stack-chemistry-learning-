@@ -76,7 +76,7 @@
 1. Go to **Auth** → **Settings**
 2. **Email/Password**: Enable ✅
 3. **Email Verification**: Enable ✅ (optional but recommended)
-4. **Password Recovery**: Enable ✅
+4. **Password Recovery**: Enable ✅. The email links to `/reset-password` on the frontend's domain, so that domain must be known to Appwrite (section 5). Emails use the German template (`client.setLocale("de")`) and show the Appwrite project name
 5. **Session Settings**:
    - Session Length: 365 days (or your preference)
    - Limit Sessions: 10
@@ -214,7 +214,7 @@ This repository's reference instance:
 
 ### API keys
 
-- The backend requires a **permanent** API key from the Appwrite Console (Project → **API Keys** → Create API key, with `databases.read` / `databases.write` scopes — plus `users.read` if you want server-side user lookups).
+- The backend requires a **permanent** API key from the Appwrite Console (Project → **API Keys** → Create API key, with the scopes `databases.read`, `databases.write` and `users.write`). Without `users.write`, learners cannot delete their account: `POST /account/delete` then answers 502 and deletes nothing.
 - **CLI-generated ephemeral keys do not work** for the Python SDK / REST `X-Appwrite-Key` auth: they are rejected with `api_key_invalid`, and when sent as a Bearer token they authenticate as a restricted principal (documents list returns `total: 0`, document reads 404, `lessons` list 401). Do not paste ephemeral keys into `backend/.env` expecting them to work.
 - Store the permanent key only in `backend/.env` (`APPWRITE_API_KEY`). Never commit it, and never put it in frontend env or client-side code.
 

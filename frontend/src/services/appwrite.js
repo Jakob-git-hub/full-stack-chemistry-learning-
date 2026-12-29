@@ -24,6 +24,9 @@ if (projectId) {
   client.setProject(projectId);
 }
 
+// Bestimmt die Sprache der E-Mails, die Appwrite verschickt.
+client.setLocale("de");
+
 const databases = new Databases(client);
 
 const analyticsTrackingId = import.meta.env.VITE_APPWRITE_ANALYTICS_TRACKING_ID;
