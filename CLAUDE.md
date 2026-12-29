@@ -1,8 +1,5 @@
 # CLAUDE.md
 
-@.github/copilot-instructions.md
-@tech-stack.md
-
 ChemVibe is a gamified, Duolingo-style platform for learning organic chemistry.
 UI text, code comments and most docs are in **German**; keep new user-facing
 strings and comments German.
