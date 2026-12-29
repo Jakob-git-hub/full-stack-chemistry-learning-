@@ -3,7 +3,7 @@
 //
 // Unterstützt eine Teilmenge von SMILES, ausreichend für organische
 // Chemie-Lektionen:
-//   - Atome: C, O, N, H (und zweibuchstabige Elemente wie Cl, Br)
+//   - Atome: C, H, O, N, S, P, F, Cl, Br, I
 //   - Bindungen: - (einfach), = (doppel), # (dreifach), Default = einfach
 //   - Verzweigungen in Klammern: z. B. CC(C)O
 //   - Ringverschlüsse (Ziffern): erzeugen schließende Bindungen, z. B. C1CCCCC1
@@ -23,6 +23,12 @@ export const SMILES_TO_ATOM_TYPE = {
   O: "oxygen",
   N: "nitrogen",
   H: "hydrogen",
+  S: "sulfur",
+  P: "phosphorus",
+  F: "fluorine",
+  Cl: "chlorine",
+  Br: "bromine",
+  I: "iodine",
 };
 
 /**

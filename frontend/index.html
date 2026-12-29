@@ -1,9 +1,50 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ChemVibe – Organische Chemie Lernplattform</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>ChemVibe – Chemie zum Zusammenstecken</title>
+    <meta
+      name="description"
+      content="Lerne organische Chemie, indem du Moleküle selbst baust."
+    />
+    <meta name="theme-color" content="#e9f4ee" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="de_DE" />
+    <meta property="og:title" content="ChemVibe – Chemie zum Zusammenstecken" />
+    <meta
+      property="og:description"
+      content="Lerne organische Chemie, indem du Moleküle selbst baust."
+    />
+    <meta property="og:image" content="/social.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Chemie zum Zusammenstecken: ein Methanmodell, dem ein Wasserstoff fehlt"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="preload"
+      href="/src/assets/fonts/chemvibe-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script>
+      // Vor dem ersten Bild, damit das dunkle Thema nicht hell aufblitzt.
+      try {
+        if (localStorage.getItem("chemvibe_theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.querySelector('meta[name="theme-color"]').content = "#1e2723";
+        }
+      } catch {
+        /* kein Zugriff auf localStorage: helles Thema */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

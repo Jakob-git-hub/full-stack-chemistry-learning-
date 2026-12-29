@@ -15,6 +15,8 @@ strings and comments German.
 
 ## Commands
 
+This repo lives in iCloud Drive, where npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill instead of running them in the repo.
+
 Frontend (in `frontend/`):
 
 ```bash
@@ -58,8 +60,9 @@ The standalone spider can also push items to `POST /scraped-data`.
 
 ## Frontend
 
-- `App.jsx` holds the view state (`view`, no router), the skill tree and the
-  hardcoded `BASE_LESSONS`, which are always shown ahead of published lessons.
+- `App.jsx` holds the view state (`view`, no router). The hardcoded
+  `BASE_LESSONS` are in `data/baseLessons.js` and are always shown ahead of
+  published lessons.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built
@@ -86,7 +89,8 @@ The standalone spider can also push items to `POST /scraped-data`.
   demo data and stores progress in `localStorage`.
 - Never call `client.ping()` at module level (caused a white screen); it runs
   after mount in `main.jsx`.
-- Keep the warm pastel, rounded Tailwind design and both light and dark themes.
+- Design: "Baukasten". Use the tokens in `frontend/src/index.css`, keep both light
+  and dark themes, and see `docs/design/redesign-2026-12-28/README.md`.
 - Appwrite rejects unknown attributes. `completed_lessons` and `settings` are
   JSON **strings**. Schema: `APPWRITE_SETUP.md`.
 - `challenge` is stored as a JSON string.
@@ -100,7 +104,7 @@ backend runs on Heroku.
 
 ## Known issues (checked 2026-12-28)
 
-- Backend tests resolve real hostnames; without DNS, 11 of 165 fail. With DNS
+- Backend tests resolve real hostnames; without DNS, some fail. With DNS
   stubbed, all pass.
 - `backend/requirements.txt` has no `scrapy`, which `/generate-spider-lesson`
   needs at runtime.

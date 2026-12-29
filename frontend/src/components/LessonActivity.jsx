@@ -1,142 +1,65 @@
-import { useState } from "react";
+import { kindOf } from "../utils/labels";
+import Quiz from "./lesson/Quiz";
+import Retro from "./lesson/Retro";
+import Sorter from "./lesson/Sorter";
+import Spectrum from "./lesson/Spectrum";
+import Tutorial from "./lesson/Tutorial";
 import MoleculeBuilder from "./MoleculeBuilder";
 
-function TutorialActivity({ challenge, onComplete, xpReward }) {
-  const [completed, setCompleted] = useState(false);
-
-  const completeTutorial = () => {
-    if (completed) return;
-    setCompleted(true);
-    onComplete?.(xpReward);
-  };
-
+/** Der Aufgabe fehlt etwas zum Lösen: ehrlich sagen und einen Ausweg geben. */
+function NotYet({ challenge, onLeave, help }) {
   return (
-    <div className="space-y-4">
-      <p className="text-sm leading-6 text-[var(--chemvibe-ink-secondary)]">{challenge?.question}</p>
-      <ol className="space-y-3">
-        {(challenge?.steps || []).map((step, index) => (
-          <li key={`${step.title}-${index}`} className="rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-amber-soft)] p-4">
-            <h4 className="font-bold text-[var(--chemvibe-ink)]">
-              {index + 1}. {step.title}
-            </h4>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[var(--chemvibe-ink-secondary)]">
-              {step.content}
-            </p>
-          </li>
-        ))}
-      </ol>
-      <button
-        type="button"
-        onClick={completeTutorial}
-        disabled={completed}
-        className="rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-indigo)] px-5 py-3 text-sm font-bold text-white transition-all hover:bg-[var(--chemvibe-indigo)]/90 btn-press disabled:cursor-default disabled:bg-[var(--chemvibe-emerald)] disabled:opacity-80"
-      >
-        {completed ? "Tutorial abgeschlossen" : "Tutorial abschließen"}
-      </button>
-    </div>
-  );
-}
-
-function QuizActivity({ challenge, onComplete, onLoseHeart, xpReward }) {
-  const [selectedOptionId, setSelectedOptionId] = useState("");
-  const [feedback, setFeedback] = useState(null);
-  const [completed, setCompleted] = useState(false);
-
-  const checkAnswer = async () => {
-    if (!selectedOptionId || completed) return;
-    const correct = selectedOptionId === challenge?.correct_option_id;
-    setFeedback({ correct });
-    if (correct) {
-      setCompleted(true);
-      onComplete?.(xpReward);
-    } else {
-      await onLoseHeart?.();
-    }
-  };
-
-  return (
-    <div>
-      <p className="text-sm leading-6 text-[var(--chemvibe-ink-secondary)]">{challenge?.question}</p>
-      <div role="radiogroup" aria-label="Antwortmöglichkeiten" className="mt-4 space-y-2">
-        {(challenge?.options || []).map((option) => (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={selectedOptionId === option.id}
-            disabled={completed}
-            key={option.id}
-            onClick={() => {
-              setSelectedOptionId(option.id);
-              setFeedback(null);
-            }}
-            className={`w-full rounded-[var(--chemvibe-radius-sm)] border p-3 text-left text-sm transition ${
-              selectedOptionId === option.id
-                ? "border-[var(--chemvibe-indigo)] bg-[var(--chemvibe-indigo-soft)] text-[var(--chemvibe-indigo)]"
-                : "border-[var(--chemvibe-border)] bg-[var(--chemvibe-card)] text-[var(--chemvibe-ink)] hover:border-[var(--chemvibe-indigo-soft)]"
-            }`}
-          >
-            {option.text}
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        onClick={checkAnswer}
-        disabled={!selectedOptionId || completed}
-        className="mt-4 rounded-[var(--chemvibe-radius)] bg-[var(--chemvibe-indigo)] px-5 py-3 text-sm font-bold text-white transition-all hover:bg-[var(--chemvibe-indigo)]/90 btn-press disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        Antwort prüfen
-      </button>
-      {feedback && (
-        <p
-          role="status"
-          className={`mt-4 rounded-[var(--chemvibe-radius-sm)] p-3 text-sm ${
-            feedback.correct
-              ? "bg-[var(--chemvibe-emerald-soft)] text-[var(--chemvibe-emerald)]"
-              : "bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)]"
-          }`}
-        >
-          {feedback.correct
-            ? `Richtig! ${challenge?.explanation || ""}`
-            : "Noch nicht richtig. Wähle eine andere Antwort und versuche es erneut."}
+    <div className="lesson-task mx-auto max-w-page px-5 sm:px-8">
+      <div>
+        <h1 className="display max-w-[24ch] hyphens-auto [--display:clamp(1.75rem,4vw,3.25rem)]">Dieser Aufgabe fehlt noch etwas</h1>
+        <p className="mt-4 max-w-prose text-lead text-mute">
+          {challenge?.question ? `Geplant ist: ${challenge.question}` : "Sie ist angelegt, lässt sich so aber nicht lösen."}
         </p>
-      )}
+        <div className="mt-8 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3 [&>.btn-quiet]:max-sm:-ml-3">
+          <button type="button" className="btn btn-lg btn-core" onClick={onLeave}>
+            Andere Lektion wählen
+          </button>
+          {help}
+        </div>
+      </div>
     </div>
   );
 }
 
+/** Der Schritt zum Selbermachen, je nach Art der Aufgabe. */
 export default function LessonActivity({
   challenge,
+  name,
+  title,
+  onward = null,
+  help,
+  onReadManual,
+  onLeave,
+  draft,
+  sound,
+  xpReward = 30,
   onComplete,
   onLoseHeart,
-  xpReward = 30,
+  onProgress,
+  onChange,
+  onBuilt,
 }) {
-  if (challenge?.type === "tutorial") {
-    return (
-      <TutorialActivity
-        challenge={challenge}
-        onComplete={onComplete}
-        xpReward={xpReward}
-      />
-    );
+  const common = { challenge, onward, xpReward, onComplete, onProgress };
+  switch (kindOf(challenge)) {
+    case "tutorial":
+      return <Tutorial {...common} title={title} help={help} />;
+    case "quiz":
+      return <Quiz {...common} help={help} onLoseHeart={onLoseHeart} />;
+    case "spectrum":
+      return <Quiz {...common} help={help} onLoseHeart={onLoseHeart} figure={<Spectrum challenge={challenge} />} />;
+    case "sort":
+    case "reaction":
+      return <Sorter {...common} help={help} onLoseHeart={onLoseHeart} />;
+    case "retro":
+      return <Retro {...common} help={help} onLoseHeart={onLoseHeart} />;
+    case "build":
+      return <MoleculeBuilder {...common} {...{ name, draft, sound, onReadManual, onChange, onBuilt }} />;
+    default:
+      return <NotYet challenge={challenge} onLeave={onLeave} help={help} />;
   }
-
-  if (challenge?.type === "quiz") {
-    return (
-      <QuizActivity
-        challenge={challenge}
-        onComplete={onComplete}
-        onLoseHeart={onLoseHeart}
-        xpReward={xpReward}
-      />
-    );
-  }
-
-  return (
-    <MoleculeBuilder
-      challenge={challenge}
-      onComplete={onComplete}
-      xpReward={xpReward}
-    />
-  );
 }

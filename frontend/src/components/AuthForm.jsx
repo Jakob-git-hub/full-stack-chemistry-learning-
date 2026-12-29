@@ -1,227 +1,90 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { client } from "../services/appwrite";
+import { explainAuthError } from "../utils/authErrors";
+import { Field, FormError } from "./kit/Fields";
 
-// ---------------------------------------------------------------------------
-// Auth Form Component (Login / Register)
-// ---------------------------------------------------------------------------
-export default function AuthForm({ mode = "login", onSuccess }) {
-  const { login, register, error: authError } = useAuth();
-  const [isLoading, setIsLoading] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-    name: "",
-    confirmPassword: "",
+const EMPTY = { email: "", password: "", name: "", confirmPassword: "" };
+
+/** Anmelden und Registrieren. Den Wechsel dazwischen übernimmt die App über onSuccess("switch"). */
+export default function AuthForm({ mode = "login", onSuccess, onAdmin }) {
+  const { login, register } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState(EMPTY);
+  const joining = mode === "register";
+  const demo = !client?.config?.project;
+
+  const field = (name) => ({
+    name,
+    value: form[name],
+    required: true,
+    onChange: (event) => {
+      setForm((last) => ({ ...last, [name]: event.target.value }));
+      setError("");
+    },
   });
 
-  const isRegister = mode === "register";
-
-  const handleChange = (e) => {
-    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-    setFormError("");
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setFormError("");
-
-    if (isRegister) {
-      if (formData.password !== formData.confirmPassword) {
-        setFormError("Passwörter stimmen nicht überein");
-        return;
-      }
-      if (formData.password.length < 6) {
-        setFormError("Passwort muss mindestens 6 Zeichen haben");
-        return;
-      }
-      if (!formData.name.trim()) {
-        setFormError("Name ist erforderlich");
-        return;
-      }
+  const submit = async (event) => {
+    event.preventDefault();
+    if (joining) {
+      if (form.password !== form.confirmPassword) return setError("Passwörter stimmen nicht überein");
+      if (form.password.length < 6) return setError("Passwort muss mindestens 6 Zeichen haben");
+      if (!form.name.trim()) return setError("Name ist erforderlich");
     }
-
-    setIsLoading(true);
+    setError("");
+    setBusy(true);
     try {
-      if (isRegister) {
-        await register(formData.email, formData.password, formData.name);
-      } else {
-        await login(formData.email, formData.password);
-      }
-      if (onSuccess) onSuccess();
+      if (joining) await register(form.email, form.password, form.name);
+      else await login(form.email, form.password);
+      onSuccess?.();
     } catch (err) {
-      setFormError(err.message || "Fehler bei der Anmeldung");
+      setError(explainAuthError(err, "Das hat nicht geklappt. Versuche es noch mal."));
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
-  };
-
-  const switchMode = () => {
-    setFormError("");
-    if (onSuccess) onSuccess("switch");
+    return undefined;
   };
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      {/* Card */}
-      <div className="chemvibe-page p-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-[var(--chemvibe-radius)] flex items-center justify-center text-white font-bold text-2xl mx-auto mb-4 bg-gradient-to-br from-[var(--chemvibe-rose)] to-[var(--chemvibe-amber)]">
-            C
-          </div>
-          <h2 className="chemvibe-serif text-fluid-xl text-[var(--chemvibe-ink)]">
-            {isRegister ? "Account erstellen" : "Willkommen zurück"}
-          </h2>
-          <p className="text-[var(--chemvibe-ink-secondary)] mt-2">
-            {isRegister
-              ? "Starte deine Reise in die Organische Chemie"
-              : "Melde dich an, um deinen Fortschritt zu speichern"}
-          </p>
-        </div>
+    <div className="mx-auto w-full max-w-md px-5 pb-16 pt-6 sm:px-8 md:pt-12">
+      <h1 className="display [--display:clamp(2rem,6vw,2.5rem)]">{joining ? "Account erstellen" : "Willkommen zurück"}</h1>
+      <p className="mt-2 text-lead text-mute">{joining ? "Dann bleibt dein Fortschritt gespeichert." : "Melde dich an und lern weiter."}</p>
 
-        {/* Error Messages */}
-        {(authError || formError) && (
-          <div
-            role="alert"
-            aria-live="polite"
-            className="mb-6 p-4 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-rose-soft)] bg-[var(--chemvibe-rose-soft)] text-[var(--chemvibe-rose)] text-sm flex items-center gap-2"
-          >
-            <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.188 3 1.732 3z" />
-            </svg>
-            <span>{formError || authError}</span>
-          </div>
-        )}
+      <form onSubmit={submit} className="mt-8 grid gap-5">
+        {joining && <Field label="Name" type="text" autoComplete="name" {...field("name")} />}
+        <Field label="E-Mail" type="email" autoComplete="email" {...field("email")} />
+        <Field label="Passwort" type="password" autoComplete={joining ? "new-password" : "current-password"} {...field("password")} />
+        {joining && <Field label="Passwort bestätigen" type="password" autoComplete="new-password" {...field("confirmPassword")} />}
+        <FormError>{error}</FormError>
+        <button type="submit" disabled={busy} className="btn btn-lg btn-core mt-1 w-full">
+          {joining ? (busy ? "Erstelle Account …" : "Account erstellen") : busy ? "Melde an …" : "Anmelden"}
+        </button>
+      </form>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {isRegister && (
-            <div>
-              <label htmlFor="name" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
-                Name
-              </label>
-              <input
-                type="text"
-                id="name"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                required
-                autoComplete="name"
-                className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
-                placeholder="Dein Name"
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
-              E-Mail
-            </label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-              required
-              autoComplete="email"
-              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
-              placeholder="deine@email.de"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
-              Passwort
-            </label>
-            <input
-              type="password"
-              id="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              required
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
-              placeholder="••••••••"
-            />
-          </div>
-
-          {isRegister && (
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-[var(--chemvibe-ink-secondary)] mb-1">
-                Passwort bestätigen
-              </label>
-              <input
-                type="password"
-                id="confirmPassword"
-                name="confirmPassword"
-                value={formData.confirmPassword}
-                onChange={handleChange}
-                required
-                autoComplete="new-password"
-                className="w-full px-4 py-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-border)] focus:border-[var(--chemvibe-indigo)] focus:ring-2 focus:ring-[var(--chemvibe-indigo-soft)] focus:outline-none transition text-[var(--chemvibe-ink)] placeholder-[var(--chemvibe-muted)]"
-                placeholder="••••••••"
-              />
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full py-3.5 rounded-[var(--chemvibe-radius)] font-bold text-lg bg-[var(--chemvibe-indigo)] text-white hover:bg-[var(--chemvibe-indigo)]/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors btn-press"
-          >
-            {isLoading ? (
-              <span className="flex items-center justify-center gap-2">
-                <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                </svg>
-                {isRegister ? "Erstelle Account..." : "Melde an..."}
-              </span>
-            ) : (
-              isRegister ? "Account erstellen" : "Anmelden"
-            )}
-          </button>
-        </form>
-
-        {/* Switch Mode */}
-        <div className="mt-6 text-center text-[var(--chemvibe-ink-secondary)]">
-          {isRegister ? (
-            <>
-              Schon einen Account?{" "}
-              <button
-                type="button"
-                onClick={switchMode}
-                className="text-[var(--chemvibe-indigo)] font-semibold hover:opacity-80 transition-opacity"
-              >
-                Anmelden
-              </button>
-            </>
-          ) : (
-            <>
-              Noch keinen Account?{" "}
-              <button
-                type="button"
-                onClick={switchMode}
-                className="text-[var(--chemvibe-indigo)] font-semibold hover:opacity-80 transition-opacity"
-              >
-                Registrieren
-              </button>
-            </>
-          )}
-        </div>
-
-        {/* Demo Hint */}
-        <div className="mt-6 p-3 rounded-[var(--chemvibe-radius-sm)] border border-[var(--chemvibe-amber-soft)] bg-[var(--chemvibe-amber-soft)] text-[var(--chemvibe-amber)] text-xs text-center flex items-center justify-center gap-2">
-          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 012-2h2a2 2 0 012 2v6m0 0H5a2 2 0 01-2-2V6a2 2 0 012-2h2a2 2 0 012 2v2m2-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z" />
-          </svg>
-          Demo-Modus: Appwrite nicht konfiguriert? Die App funktioniert auch ohne Login mit lokalen Daten.
-        </div>
-      </div>
+      <p className="mt-6 text-mute">
+        {joining ? "Schon einen Account?" : "Noch keinen Account?"}{" "}
+        <button
+          type="button"
+          className="link min-h-[44px] text-ink"
+          onClick={() => {
+            setError("");
+            onSuccess?.("switch");
+          }}
+        >
+          {joining ? "Anmelden" : "Registrieren"}
+        </button>
+      </p>
+      {!joining && onAdmin && (
+        <button type="button" className="link min-h-[44px] text-mute" onClick={onAdmin}>
+          Zum Admin-Bereich
+        </button>
+      )}
+      {demo && (
+        <p className="mt-4 text-caption text-mute">
+          Diese Demo läuft ohne Server. Anmelden geht hier nicht, dein Fortschritt bleibt in diesem Browser.
+        </p>
+      )}
     </div>
   );
 }

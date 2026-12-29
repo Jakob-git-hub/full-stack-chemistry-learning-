@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { useEffect } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
 
-// Polyfill requestAnimationFrame for jsdom (used by Header scroll handler,
-// LessonInProgress animated counter, Lenis raf loop).
+// Polyfill requestAnimationFrame for jsdom.
 if (typeof window !== "undefined" && !window.requestAnimationFrame) {
   window.requestAnimationFrame = (cb) => setTimeout(cb, 16);
   window.cancelAnimationFrame = (id) => clearTimeout(id);
@@ -27,17 +25,6 @@ vi.mock("./services/appwrite", () => ({
   },
 }));
 
-// Mock Preloader so the entry sequence finishes immediately in tests, making
-// the preloader-gated Header available without waiting on real timers.
-vi.mock("./components/Preloader", () => ({
-  default: function Preloader({ onFinish }) {
-    useEffect(() => {
-      onFinish?.();
-    }, [onFinish]);
-    return null;
-  },
-}));
-
 import { fetchPublishedLessons, tracking } from "./services/appwrite";
 
 describe("App", () => {
@@ -46,6 +33,7 @@ describe("App", () => {
   });
 
   afterEach(() => {
+    localStorage.clear();
     localStorage.removeItem("chemvibe_theme");
   });
 
@@ -55,6 +43,26 @@ describe("App", () => {
     expect(
       await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })
     ).toBeInTheDocument();
+  });
+
+  it("shows the landing page to newcomers only and starts the first lesson from it", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Erstes Molekül bauen" }));
+    expect(await screen.findByText("Methan aufbauen")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Zurück zum Lernpfad" }));
+    expect(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Erstes Molekül bauen" })).not.toBeInTheDocument();
+  });
+
+  it("plugs the loose atom into the landing page model from the keyboard", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    const atom = await screen.findByRole("button", { name: "Wasserstoff an das Methan stecken" });
+    fireEvent.click(atom);
+    await waitFor(() => expect(atom).not.toBeInTheDocument());
+    expect(screen.queryByText("Hier fehlt ein Wasserstoff. Steck ihn an.")).not.toBeInTheDocument();
   });
 
   it("opens a lesson from its accessible lesson card", async () => {
