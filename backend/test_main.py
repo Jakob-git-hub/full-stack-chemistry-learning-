@@ -3047,3 +3047,75 @@ def test_import_appwrite_failure_returns_500(appwrite_db):
     appwrite_db.create_document.side_effect = RuntimeError("boom")
     response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
+# Manueller Import: Prompt
+# ---------------------------------------------------------------------------
+def test_prompt_endpoint_requires_admin():
+    """POST /lessons/prompt ohne Admin-Header wird abgelehnt."""
+    response = client.post("/lessons/prompt", json={"topic": "Ester"})
+    assert response.status_code in (401, 403)
+
+
+def test_prompt_single_contains_type_instructions(monkeypatch):
+    """Single-Format: Prompt enthält Thema, Typ-Anweisung und JSON-Hinweis."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "lesson_type": "quiz"},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert "Ester" in prompt
+    assert main.TYPE_INSTRUCTIONS["quiz"] in prompt
+    # Der Satz ist im Prompt umbrochen; Leerraum vor dem Vergleich normalisieren.
+    assert "Antworte ausschließlich mit dem JSON-Objekt" in " ".join(prompt.split())
+
+
+def test_prompt_combined_lists_formats(monkeypatch):
+    """Combined-Format: Prompt enthält beide gewählten Typ-Anweisungen."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={
+            "topic": "Ester",
+            "lesson_format": "combined",
+            "formats": ["quiz", "tutorial"],
+        },
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert main.TYPE_INSTRUCTIONS["quiz"] in prompt
+    assert main.TYPE_INSTRUCTIONS["tutorial"] in prompt
+    assert "combined" in prompt
+
+
+def test_prompt_with_source_text(monkeypatch):
+    """Quelltext wird angehängt; der Hinweis auf gescrapte Daten entfällt."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "source_text": "Quelle XYZ"},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert "Quelle XYZ" in prompt
+    assert "gescrapten" not in prompt
+
+
+def test_prompt_needs_no_llm_key(monkeypatch):
+    """Ohne LLM-Key funktioniert der Prompt-Endpoint weiterhin."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt", json={"topic": "Ester"}, headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 200
+
+
+def test_lesson_system_prompt_default_source_hint_unchanged():
+    """Der Standard-Hinweis reproduziert den bisherigen Prompt-Text."""
+    prompt = main._lesson_system_prompt("Ester", "medium", "quiz", "single", None)
+    assert "aus den gescrapten\nRohdaten" in prompt
