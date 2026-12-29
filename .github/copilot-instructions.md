@@ -51,7 +51,7 @@ All commands run from the repository root unless noted.
 3. **No hardcoded secrets.** Never hardcode API keys, Appwrite endpoints, or Zyte tokens. Reference them via `.env` / environment variables only (`os.getenv()` in backend, `VITE_APPWRITE_*` in frontend). Note: `frontend/.env` currently has hardcoded values — do not replicate that pattern.
 4. **Keep separation clean.** Do not mix Python backend code into `frontend/` or vice versa.
 5. **`scrapy.cfg` stays at the repo root.** Zyte Scrapy Cloud deployment depends on it being root-level; do not move it.
-6. **Tailwind design vibe.** Warm, organic, student-friendly aesthetic: pastels (Amber, Rose, Indigo, Emerald), rounded corners, soft shadows, glassmorphism, Inter font. Avoid sterile/default Bootstrap styling.
+6. **Design: "Baukasten".** Use the tokens in `frontend/src/index.css`. Learning screens stay calm and flat; only the landing page is fancy. Orange (`core`) marks the next step, on one button per view. The reasoning is in `docs/design/redesign-2026-12-28/README.md`.
 7. **Environment files.** Frontend uses `.env` (Appwrite config) with `.env.example` as template; backend uses `.env.example`. Spider uses `.env.spider.example`.
 
 ## CI/CD (`.github/workflows/ci-cd.yml`)

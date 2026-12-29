@@ -44,9 +44,9 @@ Build a molecule from atoms/bonds on a canvas.
 
 ---
 
-## 2. reaction_arrow (Planned)
+## 2. reaction_arrow (Implemented)
 
-Drag reaction arrow, assign reactants/products.
+Sort the substances into reactants and products. `role` may also be `reagent`, `catalyst` or `solvent`.
 
 ```json
 {
@@ -124,9 +124,9 @@ Classic multiple choice question.
 
 ---
 
-## 5. drag_drop_groups (Planned)
+## 5. drag_drop_groups (Implemented)
 
-Match functional groups to compounds.
+Sort compounds into groups. `matches` must name one of the `groups` for every compound.
 
 ```json
 {
@@ -161,9 +161,11 @@ Match functional groups to compounds.
 
 ---
 
-## 6. spectroscopy_match (Planned)
+## 6. spectroscopy_match (Implemented)
 
-Match NMR/IR/MS spectra to structure.
+Match NMR/IR/MS spectra to structure. Peaks depend on `spectrum_type`:
+`hnmr` uses `shift` (ppm), `multiplicity`, `integration`; `ir` uses `shift` (cm⁻¹), `label`, `intensity` (0–100);
+`ms` uses `shift` (m/z), `intensity` (0–100). An option's `smiles` is shown as a small model.
 
 ```json
 {
@@ -181,42 +183,51 @@ Match NMR/IR/MS spectra to structure.
       { "shift": 3.7, "multiplicity": "s", "integration": 3 }
     ],
     "options": [
-      { "id": "A", "name": "Ethylmethylether", "smiles": "CCOCC" },
-      { "id": "B", "name": "Methylpropanoat", "smiles": "CCC(=O)OC" },
-      { "id": "C", "name": "1-Methoxypropan", "smiles": "CCCOC" }
+      { "id": "A", "text": "Diethylether", "smiles": "CCOCC" },
+      { "id": "B", "text": "Methylpropanoat", "smiles": "CCC(=O)OC" },
+      { "id": "C", "text": "1-Methoxypropan", "smiles": "CCCOC" }
     ],
-    "correct": "B"
+    "correct": "B",
+    "explanation": "Das Singulett bei 3,7 ppm gehört zur Methoxygruppe des Esters."
   }
 }
 ```
 
 ---
 
-## 7. retrosynthesis (Planned)
+## 7. retrosynthesis (Implemented)
 
-Plan synthesis backwards from target.
+Plan synthesis backwards from target. `steps` is the solution, starting at the target: `title` is exactly one entry of
+`allowed_reactions`, `content` says why, `smiles` is the precursor left after the step. Without `steps` a lesson can't be
+played, so newly generated ones must have them. The other allowed reactions must not lead to the target or a precursor.
 
 ```json
 {
-  "title": "Retrosynthese: Ibuprofen",
+  "title": "Retrosynthese: Ethylacetat",
   "category": "Syntheseplanung",
   "theory": "Retrosynthese zerlegt ein Zielmolekül in einfachere Vorstufen durch Umkehrung bekannter Reaktionen.",
   "challenge": {
     "type": "retrosynthesis",
-    "question": "Plane die Retrosynthese für Ibuprofen. Welche Diskonnektionen sind sinnvoll?",
+    "question": "Wie lässt sich Ethylacetat aus Ethanol herstellen?",
     "difficulty": "hard",
-    "target_smiles": "CC(C)CC1=CC=C(C=C1)C(C)C(=O)O",
-    "allowed_reactions": [
-      "friedel_crafts_acylation",
-      "grignard",
-      "reduction",
-      "oxidation"
-    ],
-    "max_steps": 4,
-    "starting_materials": ["benzene", "propanoic_acid", "isobutylene"]
+    "target_smiles": "CC(=O)OCC",
+    "allowed_reactions": ["Veresterung", "Oxidation", "Hydrierung"],
+    "max_steps": 2,
+    "starting_materials": ["Ethanol"],
+    "steps": [
+      { "title": "Veresterung", "content": "Der Ester entsteht aus Essigsäure und Ethanol.", "smiles": "CC(=O)O" },
+      { "title": "Oxidation", "content": "Essigsäure entsteht, wenn man Ethanol oxidiert.", "smiles": "CCO" }
+    ]
   }
 }
 ```
+
+---
+
+## Combined lessons
+
+A combined lesson has `lesson_type: "combined"` and `sections[]` instead of one `challenge`. In Appwrite everything goes
+into the `challenge` text: `{"type": "combined", "difficulty": "medium", "sections": [...]}`.
 
 ---
 
@@ -269,7 +280,7 @@ VERFÜGBARE AUFGABENTYPEN (wähle passend zum Thema):
 
 7. "retrosynthesis" - Syntheseplanung rückwärts
    → Für: Mehrstufige Synthesen, Strategie
-   → Felder: target_smiles, allowed_reactions[], max_steps, starting_materials[]
+   → Felder: target_smiles, allowed_reactions[], max_steps, starting_materials[], steps[]
 
 ENTSCHEIDUNGSREGELN:
 - Einfache Struktur → molecule_builder

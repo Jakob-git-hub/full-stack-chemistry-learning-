@@ -26,22 +26,24 @@
 | `title` | String | 255 | ✅ | Lesson title |
 | `category` | String | 100 | ✅ | e.g., "Alkane", "Alkohole" |
 | `theory` | String | 10000 | ✅ | Theory explanation |
-| `challenge` | String | 50000 | ✅ | JSON string of challenge object |
+| `challenge` | String or `text` | 16383 (`text`) | ✅ | JSON string of the challenge object. Combined lessons store `{"type":"combined","difficulty":…,"sections":[…]}` here |
 | `status` | String | 20 | ✅ | Enum: "draft", "published" |
 | `topic` | String | 255 | ❌ | Optional topic tag |
-| `created_at` | DateTime | - | ✅ | Auto-set on create |
-| `updated_at` | DateTime | - | ✅ | Auto-set on update |
+| `order` | Integer | min 0 | ❌ | Position in the learning path |
+
+   Don't add `created_at` or `updated_at`: Appwrite keeps `$createdAt` and `$updatedAt` itself, and the backend sends no
+   dates. A required date attribute would make every save fail.
 
 5. **Indexes** (for performance):
    - `status` (Key: `status`, Type: Key)
    - `category` (Key: `category`, Type: Key)
-   - `created_at` (Key: `created_at`, Type: Key)
 
 6. **Permissions** (Settings → Permissions):
    - **Read**: `role:users` (any signed-in user; anonymous reads are rejected on purpose)
-   - **Create**: `role:admin` (only backend/admin creates)
-   - **Update**: `role:admin`
-   - **Delete**: `role:admin`
+   - **Create**: `label:admin` (only backend/admin creates)
+   - **Update**: `label:admin`
+   - **Delete**: `label:admin`
+   - Also grant `read` to `label:admin`. A user only counts as admin here if they carry the `admin` label in Appwrite Auth.
    - The app's backend writes lessons with its server-side API key; the frontend never writes lessons.
 
 ### Collection 2: `user_profiles`
@@ -51,13 +53,13 @@
 
 | Attribute ID | Type | Size/Options | Required | Description |
 |--------------|------|--------------|----------|-------------|
-| `user_id` | String | 36 | ✅ | Appwrite Account user $id |
+| `user_id` | String | 26 | ✅ | Appwrite Account user $id |
 | `xp` | Integer | - | ✅ | Default: 0 |
 | `streak` | Integer | - | ✅ | Default: 0 |
 | `hearts` | Integer | - | ✅ | Default: 3 |
 | `level` | Integer | - | ✅ | Default: 1 |
 | `last_heart_regen` | DateTime | - | ❌ | Last regeneration timestamp |
-| `completed_lessons` | Text | 50000 | ✅ | **JSON-encoded array** of lesson entries (objects with `lessonId`, `title`, `xpEarned`, ...). Serialized/deserialized by frontend `profileData.js` and backend `/lessons/complete`. Legacy plain-number values (`"0"`) must be migrated to `"[]"`. |
+| `completed_lessons` | Text (`text`) | ~16383 chars max | ✅ | **JSON-encoded array** of lesson entries (objects with `lessonId`, `title`, `xpEarned`, ...). Serialized/deserialized by frontend `profileData.js` and backend `/lessons/complete`. Legacy plain-number values (`"0"`) must be migrated to `"[]"`. The live column is `text`; a very long history could hit the size limit, so switch it to `mediumtext` if profiles approach it. |
 | `streak_freeze` | Integer | - | ❌ | Default: 0 |
 | `daily_goal` | Integer | - | ❌ | Default: 50 |
 | `last_lesson_date` | String | 32 | ❌ | ISO date (`YYYY-MM-DD`) of the last completed lesson |
@@ -67,7 +69,7 @@
 4. **Indexes**:
    - `user_id` (Key: `user_id`, Type: **Unique**)
 
-5. **Permissions** — enable **Document Security** on the collection, and give each document per-user permissions (`read`/`update` for `user:{user_id}`) when it is created. The frontend passes these permissions at document creation time. The live collection uses document security; without it, document-level permissions are ignored.
+5. **Permissions** — table-level permission is only `create("users")`. Enable **Document Security** on the collection, and give each document per-user permissions (`read`/`update` for `user:{user_id}`) when it is created. The frontend passes these permissions at document creation time. The live collection uses document security; without it, document-level permissions are ignored.
 
 ## 4. Configure Authentication
 
@@ -84,8 +86,10 @@
 1. Go to **Auth** → **Platforms** → **Add Platform**
 2. Choose **Web App**
 3. Name: `ChemVibe Frontend`
-4. Hostname: `localhost` (for dev) + your production domain
+4. Hostname: `localhost` (for dev) + your production domain(s), e.g. the Appwrite Sites domain `full-stack-chemistry-learning.appwrite.network`
 5. Save
+
+> **Live state:** the reference project currently has **no platforms registered**. Add the web platforms above or browser auth/database calls may be blocked.
 
 ## 6. Configure CORS (if needed)
 
@@ -105,8 +109,9 @@ cp .env.example .env
 VITE_APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
 VITE_APPWRITE_PROJECT_ID=your-actual-project-id
 VITE_APPWRITE_DATABASE_ID=your-actual-database-id
-VITE_APPWRITE_LESSONS_COLLECTION_ID=lessons
-VITE_APPWRITE_PROFILES_COLLECTION_ID=user_profiles
+VITE_APPWRITE_LESSONS_COLLECTION_ID=lessons            # or the collection's real ID, see §11
+VITE_APPWRITE_PROFILES_COLLECTION_ID=user_profiles     # or the collection's real ID, see §11
+VITE_BACKEND_API_URL=http://localhost:8000             # Heroku URL in production
 ```
 
 ## 8. Test Connection
@@ -145,10 +150,17 @@ APPWRITE_ENDPOINT=https://cloud.appwrite.io/v1
 APPWRITE_PROJECT_ID=your-project-id
 APPWRITE_API_KEY=your-api-key-from-appwrite-console
 APPWRITE_DATABASE_ID=your-database-id
-APPWRITE_LESSONS_COLLECTION_ID=lessons
+APPWRITE_COLLECTION_ID=lessons
+APPWRITE_PROFILES_COLLECTION_ID=user_profiles
 
-# Zyte API
+# Zyte API (used by the backend for scraping)
 ZYTE_API_KEY=your-zyte-api-key
+ZYTE_API_URL=https://api.zyte.com/v1/extract
+
+# Shared secrets and CORS
+SPIDER_API_KEY=shared-secret-also-set-in-zyte   # protects the scraped-data ingestion endpoint
+ADMIN_API_KEY=your-admin-api-key
+ALLOWED_ORIGINS=https://your-frontend-domain    # defaults to * if unset
 
 # LLM (OpenAI-compatible endpoint - works with HuggingFace TGI, vLLM, etc.)
 LLM_API_KEY=your-llm-api-key
@@ -178,10 +190,17 @@ generated lesson using its existing server-side Appwrite API key. Do not put
 
 ## Production Deployment
 
-1. Add production domain to Platform settings
-2. Add production domain to CORS
-3. Set environment variables in hosting platform (Vercel, Netlify, etc.)
-4. Enable HTTPS in Appwrite project settings
+Three parts run in three places:
+
+| Part | Host | Appwrite-related config |
+|------|------|-------------------------|
+| Frontend (`frontend/`) | Appwrite Sites (static React build) | `VITE_*` variables at build time; its domain must be a registered platform |
+| Backend (`backend/`, FastAPI) | Heroku (`Procfile`) | All `APPWRITE_*`, `ADMIN_USER_IDS`, `ZYTE_API_KEY`, `LLM_*`, `SPIDER_API_KEY`, `ALLOWED_ORIGINS` as config vars |
+| Spider (`chem_spider/`, Scrapy) | Zyte Scrapy Cloud | `BACKEND_API_URL` (the Heroku URL), `SPIDER_API_KEY` (same value as on Heroku), `ZYTE_API_KEY`. It never talks to Appwrite directly: it POSTs scraped data to the Heroku backend, which writes to Appwrite |
+
+1. Add the production domain to Platform settings
+2. Set the Heroku config vars and the Zyte project settings above
+3. Use a **permanent** Appwrite API key on Heroku (see §11)
 ## 11. Live deployment state (fra.cloud.appwrite.io)
 
 This repository's reference instance:
@@ -189,7 +208,7 @@ This repository's reference instance:
 - **Project ID**: `6ae104eb001d990f63e6` (project name: ChemLeaner)
 - **Endpoint**: `https://fra.cloud.appwrite.io/v1`
 - **Database ID**: `6ae347430032fa3b3d1a` (`chemvibe_db`)
-- **`lessons` collection ID**: `6ae34795003d2e6b65ff` — `read("users")` only; indexes `status` and `category` (key) created and available.
+- **`lessons` collection ID**: `6ae34795003d2e6b65ff` — `read("users")` for everyone signed in, writes for `label:admin`; indexes `status` and `category` (key) created and available.
 - **`user_profiles` collection ID**: `6ae3491c0021a86ab1b0` — **Document Security enabled** (document-level permissions required).
 
 ### API keys

@@ -62,7 +62,9 @@ full-stack-chemistry-learning-/
 │   │   │   ├── MoleculeBuilder.jsx  # SVG Molekül-Baukasten (Drag&Drop, Bonds, Validation)
 │   │   │   ├── AdminDashboard.jsx   # Draft-Management (List, Detail, Publish, Delete)
 │   │   │   ├── AuthForm.jsx         # Login/Register Modal
-│   │   │   └── UserMenu.jsx         # Header User-Dropdown mit Stats
+│   │   │   ├── LearningPath.jsx     # Lernpfad
+│   │   │   ├── landing/             # Startseite für Neue
+│   │   │   └── Header.jsx           # Kopfzeile mit Navigation, Streak, Herzen und Account-Menü
 │   │   ├── context/
 │   │   │   ├── AuthContext.jsx      # Appwrite Account Auth (Session, Register, Login, Logout)
 │   │   │   └── UserProfileContext.jsx # User Progress (XP, Streak, Hearts, Level)
@@ -94,12 +96,12 @@ full-stack-chemistry-learning-/
 ## 4. Frontend (React 18 + Vite + Tailwind)
 
 ### Design
-- Duolingo-Ästhetik: Pastellfarben (Amber, Rose, Indigo, Emerald), Glassmorphism, Inter Font
+- Thema „Baukasten“: Lernansichten ruhig und flach, nur die Startseite ist aufwendig. Orange heißt „hier weiter“, ein Knopf je Ansicht. Regeln in `frontend/src/index.css`, Gründe in `docs/design/redesign-2026-12-28/README.md`
 - Status-Leiste: ❤️ Leben (3), 🔥 Streak, ⚡ XP, Level
 - Responsive Grid für Lektionen
 
 ### Views
-1. **Skill Tree** (`view="skilltree"`) – Lernpfad mit Lektions-Karten, XP/Streak/Hearts-Anzeige
+1. **Skill Tree** (`view="skilltree"`) – Lernpfad; wer neu ist, sieht darüber die Startseite
 2. **Lesson View** (`view="lesson"`) – Theorie + Molekül-Baukasten Challenge
 3. **Result View** (`view="result"`) – Abschluss-Feier mit XP-Belohnung
 4. **Auth View** (`view="auth"`) – Login/Register Modal (AuthForm)
@@ -111,7 +113,7 @@ full-stack-chemistry-learning-/
 | MoleculeBuilder | `src/components/MoleculeBuilder.jsx` | SVG Canvas 700x500, Atom-Nodes (C/H/O/N), Bond-Linien, Drag&Drop, Validierung gegen target_smiles |
 | AdminDashboard | `src/components/AdminDashboard.jsx` | Draft-Liste, Detail-Modal, Publish/Delete Buttons |
 | AuthForm | `src/components/AuthForm.jsx` | Login/Register Modal mit Validierung |
-| UserMenu | `src/components/UserMenu.jsx` | Header-Dropdown mit User-Stats |
+| Header | `src/components/Header.jsx` | Kopfzeile mit Navigation, Streak, Herzen und Account-Menü |
 
 ### Kontexte
 | Kontext | Pfad | Beschreibung |
@@ -183,8 +185,8 @@ LLM_MODEL=gpt-4o-mini
 ### Collection `lessons`
 Erforderliche Attribute:
 - `title` (string), `category` (string), `theory` (string)
-- `challenge` (string, JSON), `status` (string: "draft" | "published")
-- `topic` (string), `created_at` (datetime), `updated_at` (datetime)
+- `challenge` (string, JSON; combined lessons store `{"type":"combined","sections":[…]}`), `status` (string: "draft" | "published")
+- `topic` (string), `order` (integer); dates come from `$createdAt` and `$updatedAt`
 
 ### Collection `user_profiles`
 Erforderliche Attribute:
@@ -214,7 +216,7 @@ Erforderliche Attribute:
 
 - **Nie API-Keys hardcoden** – immer über `os.getenv()` (Backend) oder Vite Env-Variablen (Frontend)
 - **Frontend und Backend strikt trennen** – kein Python-Code im `frontend/`-Ordner
-- **Warmes Design beibehalten** – keine sterilen Bootstrap-Elemente (siehe `tech-stack.md`)
+- **Design „Baukasten“ beibehalten** – Lernansichten einfach halten (siehe `tech-stack.md`)
 - **Lektionen standardmäßig als `draft` speichern** – erst nach Admin-Freigabe sichtbar
 - **Demo-Fallback im Frontend** funktioniert ohne Appwrite für schnelles Testen
 - **Zyte Spider:** `scrapy.cfg` muss im Repo-Root bleiben für Zyte Deploy

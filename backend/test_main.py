@@ -560,7 +560,8 @@ def test_generate_agent_lesson_forwards_selected_type(appwrite_db):
         "single",
         None,
     )
-    assert appwrite_db.create_document.call_args.kwargs["data"]["challenge"]["type"] == "tutorial"
+    saved = appwrite_db.create_document.call_args.kwargs["data"]["challenge"]
+    assert json.loads(saved)["type"] == "tutorial"
 
 
 def test_generate_agent_lesson_missing_topic_field():
@@ -768,7 +769,7 @@ def test_publish_lesson_success(appwrite_db):
     assert kwargs["collection_id"] == "lessons"
     assert kwargs["document_id"] == "lesson-1"
     assert kwargs["data"]["status"] == "published"
-    assert "updated_at" in kwargs["data"]
+    assert set(kwargs["data"]) == {"status"}
 
 
 def test_publish_lesson_not_found(appwrite_db):
@@ -1166,7 +1167,7 @@ def test_save_lesson_to_appwrite_returns_document_id(appwrite_db):
     assert kwargs["data"]["title"] == "Nukleophile Substitution (SN2)"
     assert kwargs["data"]["status"] == "draft"
     assert kwargs["data"]["topic"] == "Nukleophile Substitution"
-    assert "created_at" in kwargs["data"]
+    assert "created_at" not in kwargs["data"]
 
 
 def test_save_lesson_to_appwrite_failure_raises_500(appwrite_db):
@@ -2146,8 +2147,9 @@ async def test_generate_agent_lesson_combined_format(appwrite_db):
         ["tutorial", "quiz"],
     )
     saved_data = appwrite_db.create_document.call_args.kwargs["data"]
-    assert saved_data["lesson_type"] == "combined"
-    assert len(saved_data["sections"]) == 2
+    saved_challenge = json.loads(saved_data["challenge"])
+    assert saved_challenge["type"] == "combined"
+    assert len(saved_challenge["sections"]) == 2
 
 
 def test_generate_agent_lesson_combined_without_formats_returns_422(appwrite_db):
@@ -2660,3 +2662,176 @@ def test_generate_agent_lesson_accepts_llm_target_bonds_list(
     ).json()
     assert job["status"] == "done"
     assert job["lesson"]["challenge"]["target_bonds"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Kombinierte Lektionen und Aufgabentypen: speichern, veröffentlichen, prüfen
+# ---------------------------------------------------------------------------
+DOCUMENTED_LESSON_ATTRIBUTES = {
+    "title", "category", "theory", "challenge", "status", "topic", "order",
+}
+SORT_TASK = {
+    "type": "drag_drop_groups",
+    "question": "Ordne zu.",
+    "difficulty": "hard",
+    "groups": [{"id": "g1", "name": "Alkohol"}],
+    "compounds": [{"id": "c1", "name": "Ethanol", "smiles": "CCO"}],
+    "matches": {"c1": "g1"},
+}
+
+
+def _combined_lesson():
+    return LessonStructure(
+        title="Alkohole",
+        category="Organic Chemistry",
+        theory="Einführung.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Lesen", type="theory", content="Alkohole tragen OH."),
+            Section(title="Zuordnen", type="challenge", challenge=Challenge(**SORT_TASK)),
+        ],
+    )
+
+
+@pytest.mark.parametrize("make", [_combined_lesson, lambda: LessonStructure(**LESSON_JSON)])
+def test_saved_lessons_fit_the_documented_collection(appwrite_db, make):
+    """Appwrite lehnt unbekannte Attribute und Objekte in Textfeldern ab."""
+    appwrite_db.create_document.return_value = {"$id": "x"}
+    save_lesson_to_appwrite(make(), "Thema")
+    data = appwrite_db.create_document.call_args.kwargs["data"]
+    assert set(data) <= DOCUMENTED_LESSON_ATTRIBUTES
+    assert all(isinstance(value, str) for value in data.values())
+
+
+def test_combined_lesson_survives_save_list_publish_and_xp(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "k1"}
+    save_lesson_to_appwrite(_combined_lesson(), "Alkohole")
+    document = {"$id": "k1", **appwrite_db.create_document.call_args.kwargs["data"]}
+
+    assert main._lesson_difficulty_from_doc(document) == "hard"
+
+    appwrite_db.list_documents.return_value = {"documents": [document]}
+    listed = client.get("/lessons", headers=ADMIN_HEADERS).json()[0]
+    assert (listed["lesson_type"], listed["difficulty"]) == ("combined", "hard")
+
+    appwrite_db.get_document.return_value = document
+    appwrite_db.update_document.return_value = {"$id": "k1", "status": "published"}
+    assert client.post("/lessons/k1/publish", headers=ADMIN_HEADERS).status_code == 200
+
+
+def test_publish_rejects_combined_lesson_with_broken_task(appwrite_db):
+    broken = {**SORT_TASK, "matches": {}}
+    appwrite_db.get_document.return_value = {
+        "$id": "k2",
+        "challenge": json.dumps(
+            {"type": "combined", "sections": [{"title": "A", "type": "challenge", "challenge": broken}]}
+        ),
+    }
+    response = client.post("/lessons/k2/publish", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.update_document.assert_not_called()
+
+
+def _retro(**extra):
+    return {
+        "type": "retrosynthesis",
+        "question": "Plane rückwärts.",
+        "difficulty": "hard",
+        "target_smiles": "CC(=O)OCC",
+        "allowed_reactions": ["Veresterung", "Hydrierung"],
+        "max_steps": 2,
+        **extra,
+    }
+
+
+def test_retrosynthesis_steps_must_be_allowed_reactions():
+    step = {"title": "Veresterung", "content": "Säure und Alkohol.", "smiles": "CC(=O)O"}
+    task = Challenge(**_retro(steps=[step]))
+    validate_challenge(task)
+    assert task.steps[0].smiles == "CC(=O)O"
+    with pytest.raises(ValueError):
+        validate_challenge(Challenge(**_retro(steps=[{**step, "title": "Grignard"}])))
+    with pytest.raises(ValueError):
+        validate_challenge(Challenge(**_retro(steps=[step] * 3)))
+
+
+async def test_generated_retrosynthesis_needs_a_solution(mock_llm):
+    lesson = {"title": "Ester", "category": "Synthese", "theory": "T.", "challenge": _retro()}
+    with patch("main.get_llm", return_value=mock_llm(json.dumps(lesson))):
+        with pytest.raises(HTTPException) as exc:
+            await structure_lesson("Ester", [], "hard", "retrosynthesis")
+    assert exc.value.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_quiz_option_keeps_structure_and_accepts_name():
+    option = main.QuizOption(id="A", name="Ethanol", smiles="CCO")
+    assert (option.text, option.smiles) == ("Ethanol", "CCO")
+
+
+def test_changing_difficulty_keeps_every_section(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "k3"}
+    save_lesson_to_appwrite(_combined_lesson(), "Alkohole")
+    document = {"$id": "k3", **appwrite_db.create_document.call_args.kwargs["data"]}
+    before = json.loads(document["challenge"])["sections"]
+    old_form = {"$id": "k3", "challenge": None, "sections": [json.dumps(item) for item in before]}
+
+    for stored in (document, old_form):
+        appwrite_db.get_document.return_value = stored
+        appwrite_db.update_document.return_value = {"$id": "k3"}
+        response = client.patch("/lessons/k3", json={"difficulty": "easy"}, headers=ADMIN_HEADERS)
+        assert response.status_code == 200
+        saved = json.loads(appwrite_db.update_document.call_args.kwargs["data"]["challenge"])
+        assert (saved["difficulty"], saved["sections"]) == ("easy", before)
+
+    patch_body = {"title": "Neu", "status": "published", "order": 2}
+    client.patch("/lessons/k3", json=patch_body, headers=ADMIN_HEADERS)
+    assert appwrite_db.update_document.call_args.kwargs["data"] == patch_body
+
+
+@pytest.mark.parametrize(
+    "kind,peak",
+    [("ir", {"shift": 1715, "label": "C=O", "intensity": 90}), ("ms", {"shift": 43, "intensity": 100})],
+)
+def test_ir_and_ms_peaks_survive_saving(appwrite_db, kind, peak):
+    task = Challenge(
+        type="spectroscopy_match", question="Welcher Stoff?", difficulty="medium",
+        spectrum_type=kind, peaks=[peak], correct="a",
+        options=[{"id": "a", "text": "Aceton", "smiles": "CC(=O)C"}, {"id": "b", "text": "Ethanol"}],
+    )
+    validate_challenge(task)
+    appwrite_db.create_document.return_value = {"$id": "s"}
+    save_lesson_to_appwrite(
+        LessonStructure(title="S", category="Analytical", theory="T", challenge=task), "S"
+    )
+    saved = json.loads(appwrite_db.create_document.call_args.kwargs["data"]["challenge"])
+    assert saved["peaks"] == [peak]
+    assert saved["options"][0]["smiles"] == "CC(=O)C"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {**SORT_TASK},  # nur eine Gruppe
+        {"type": "reaction_arrow", "reaction_smiles": "A>>B", "components": [
+            {"role": "reactant", "label": "A"}, {"role": "product", "label": "B"}, {"role": "arrow", "label": "C"}]},
+        {"type": "spectroscopy_match", "spectrum_type": "ir", "peaks": [{"shift": "breit"}],
+         "options": [{"id": "a", "text": "A"}], "correct": "a"},
+        _retro(),
+        _retro(allowed_reactions=["Veresterung"], steps=[{"title": "Veresterung", "content": "x"}]),
+    ],
+)
+def test_generated_tasks_must_be_playable(change):
+    task = Challenge(**{"question": "Q", "difficulty": "easy", **change})
+    validate_challenge(task)  # gespeicherte Lektionen bleiben gültig
+    with pytest.raises(ValueError):
+        main._require_playable(task)
+
+
+@pytest.mark.parametrize("lesson_format", ["single", "combined"])
+async def test_auto_prompt_lists_the_fields_of_every_type(mock_llm, lesson_format):
+    llm = mock_llm("{}")
+    with patch("main.get_llm", return_value=llm), pytest.raises(HTTPException):
+        await structure_lesson("Ester", [], "hard", "auto", lesson_format)
+    prompt = str([call.args for call in llm.ainvoke.call_args_list] or llm.mock_calls)
+    for field in ("matches{}", "starting_materials[], steps[]", "cm⁻¹", "correct_option_id"):
+        assert field in prompt

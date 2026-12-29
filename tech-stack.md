@@ -18,8 +18,8 @@ Welcome to the **ChemVibe** project repository! This file serves as the single s
 * **Styling:** Tailwind CSS
 * **Database Client:** Appwrite Web SDK v10
 * **Testing:** Vitest + ESLint
-* **Design Philosophy:** Human-centric, warm pastels (Amber, Rose, Indigo, Emerald), rounded corners, soft shadows, glassmorphism. **No sterile or default Bootstrap UI.**
-* **Font:** Inter
+* **Design:** "Baukasten", a molecular model kit in a foam case. Learning screens are calm and flat; only the landing page is fancy. Orange means "next step" and appears on one button per view. Tokens and rules live in `frontend/src/index.css`, the reasoning in `docs/design/redesign-2026-12-28/README.md`.
+* **Font:** ChemVibe Sans, self-hosted in `frontend/src/assets/fonts` (licence beside it)
 
 ### Backend (`/backend` - Hosted on Heroku)
 * **Language/Framework:** Python 3.x with **FastAPI**
@@ -40,7 +40,7 @@ Welcome to the **ChemVibe** project repository! This file serves as the single s
 * **Service:** Appwrite Cloud (https://fra.cloud.appwrite.io/v1)
 * **Project:** ChemLeaner (`6ae104eb001d990f63e6`)
 * **Collections:**
-  * `lessons`: title, category, theory, challenge (JSON), status ("draft"|"published"), topic, created_at, updated_at
+  * `lessons`: title, category, theory, challenge (JSON), status ("draft"|"published"), topic, order
   * `user_profiles`: user_id, xp, streak, hearts, level, last_heart_regen, completed_lessons
 
 ---
@@ -56,17 +56,18 @@ chem-vibe-project/
 │   │   ├── main.jsx          # React 18 createRoot, Appwrite ping after mount
 │   │   ├── components/
 │   │   │   ├── MoleculeBuilder.jsx   # SVG molecule builder (drag-drop, bonds, validation)
-│   │   │   ├── LessonActivity.jsx    # Molecule builder, guided tutorial, and quiz activities
+│   │   │   ├── LessonActivity.jsx    # Picks the exercise for each task type (components/lesson/)
 │   │   │   ├── AdminDashboard.jsx    # Draft management (list, view, publish, delete)
 │   │   │   ├── AuthForm.jsx          # Login/register modal
-│   │   │   ├── UserMenu.jsx          # Header user dropdown with stats (+ profile nav)
+│   │   │   ├── Header.jsx            # Header for every view: navigation, streak, hearts, theme, account menu
+│   │   │   ├── LearningPath.jsx      # Learning path; every lesson is a cut-out in its molecule's shape
+│   │   │   ├── landing/              # Landing page for newcomers
+│   │   │   ├── kit/                  # Shared parts: icons, dialog, tabs, fields, switch
 │   │   │   ├── LessonInProgress.jsx  # During-lesson: theory, callouts, progress, hearts, pause
-│   │   │   ├── LessonResult.jsx      # After-lesson: confetti, animated XP, streak, summary, share
+│   │   │   ├── LessonResult.jsx      # After-lesson: the built molecule turns into a 3D model; XP, streak, share
 │   │   │   ├── Profile.jsx           # Profile: overview, history, badges, settings tabs
 │   │   │   ├── LessonHistory.jsx     # Completed lessons list with filter & retry
-│   │   │   ├── Badges.jsx            # Badge collection view
-│   │   │   ├── AchievementBadge.jsx  # Single locked/unlocked badge with progress
-│   │   │   └── CategoryCard.jsx      # Skill tree category card with progress ring
+│   │   │   └── AchievementBadge.jsx  # Single locked/unlocked badge with progress
 │   │   ├── context/
 │   │   │   ├── AuthContext.jsx       # Appwrite Account auth (session, register, login, logout)
 │   │   │   └── UserProfileContext.jsx # User progress (XP, streak, hearts, level, achievements, lesson history, streak freeze, daily goal, settings, demo persistence)
@@ -113,9 +114,9 @@ chem-vibe-project/
 
 | View | Route/State | Description |
 |------|-------------|-------------|
-| Skill Tree | `view="skilltree"` | Learning path with category grouping, difficulty badges, progress rings |
+| Skill Tree | `view="skilltree"` | Learning path grouped by category. Newcomers (no account, lesson or draft) see the landing page above it |
 | Lesson In Progress | `view="lesson-in-progress"` | During-lesson: theory cards, Did-you-know callouts, progress bar, hearts, pause/resume, Molecule Builder |
-| Lesson Result | `view="lesson-result"` | After-lesson: confetti, animated XP counter, streak, hearts, lesson summary, actions, share |
+| Lesson Result | `view="lesson-result"` | After-lesson: 3D model of the molecule, XP, time, hearts, streak, next lesson, share |
 | Profile | `view="profile"` | Profile overview with tabs: overview, history, badges, settings |
 | Auth | `view="auth"` | Login/Register modal |
 | Admin | `showAdmin=true` | Appwrite-authenticated lesson generation, draft review, publish/delete (Ctrl+Shift+A) |
@@ -129,13 +130,13 @@ chem-vibe-project/
 | Component | Path | Description |
 |-----------|------|-------------|
 | LessonInProgress | `src/components/LessonInProgress.jsx` | During-lesson screen: theory cards, progress indicator, hearts, pause/resume, and lesson activity |
-| LessonActivity | `src/components/LessonActivity.jsx` | Renders molecule-builder, guided tutorial, and multiple-choice quiz activity payloads |
-| LessonResult | `src/components/LessonResult.jsx` | After-lesson screen: canvas confetti, animated XP counter, streak flame, hearts remaining, lesson summary, Next Lesson / Review Mistakes / Back to Skill Tree actions, share |
+| LessonActivity | `src/components/LessonActivity.jsx` | Picks the exercise: molecule builder, tutorial, quiz, sorting, reaction, spectrum or retrosynthesis |
+| LessonResult | `src/components/LessonResult.jsx` | After-lesson screen: the drawing unfolds into a 3D model; XP, time, hearts, streak, next lesson, repeat, back to the path, share |
 | Profile | `src/components/Profile.jsx` | Profile section with tabs: overview (avatar, level, XP bar, streak, hearts, stats), history, badges, settings |
 | LessonHistory | `src/components/LessonHistory.jsx` | Completed lessons list with category filter, retry button, empty state |
-| Badges | `src/components/Badges.jsx` | Badge collection view with unlocked/locked counts |
 | AchievementBadge | `src/components/AchievementBadge.jsx` | Single badge: locked/unlocked state, progress bar, icon |
-| CategoryCard | `src/components/CategoryCard.jsx` | Skill tree category card with progress ring |
+| LearningPath | `src/components/LearningPath.jsx` | Learning path with the next lesson on top |
+| Landing | `src/components/landing/Landing.jsx` | Landing page for newcomers |
 
 ### Achievements (Badges)
 Defined in `UserProfileContext.jsx` (`ACHIEVEMENT_DEFINITIONS`):
@@ -179,8 +180,8 @@ Workflow (`.github/workflows/ci-cd.yml`):
 
 ### `lessons`
 - `title` (string), `category` (string), `theory` (string)
-- `challenge` (string, JSON; `type` is `molecule_builder`, `tutorial`, or `quiz`), `status` (string: "draft" | "published")
-- `topic` (string), `created_at` (datetime), `updated_at` (datetime)
+- `challenge` (string, JSON; `type` is a task type from `backend/LESSON_JSON_TEMPLATE.md`, or `combined` with `sections`), `status` (string: "draft" | "published")
+- `topic` (string), `order` (integer); dates come from `$createdAt` and `$updatedAt`
 
 The admin generator sends the selected `lesson_type` to the Heroku
 `POST /generate-agent-lesson` endpoint. Omitted types default to

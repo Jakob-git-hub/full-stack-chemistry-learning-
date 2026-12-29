@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import LessonInProgress from "./LessonInProgress";
 
 // MoleculeBuilder mocken (verwendet SVG und wäre im Test schwer zu rendern)
 vi.mock("./MoleculeBuilder", () => ({
-  default: function MoleculeBuilderMock({ challenge, onComplete, xpReward }) {
+  default: function MoleculeBuilderMock({ draft, onChange, onComplete, onProgress, onReadManual }) {
     return (
-      <div data-testid="molecule-builder">
+      <div data-testid="molecule-builder" data-draft={draft?.atoms.length ?? 0}>
+        <button onClick={() => onProgress?.(0.5)}>halb fertig</button>
+        <button onClick={() => onProgress?.(0.1)}>wieder weniger</button>
+        <button onClick={() => onChange?.({ atoms: [{ id: "atom-0", type: "carbon", x: 1, y: 2 }], bonds: [] })}>
+          Atom setzen
+        </button>
+        <button onClick={onReadManual}>Anleitung</button>
         <button data-testid="challenge-complete" onClick={() => onComplete?.(30)}>
           Challenge abschließen
         </button>
@@ -40,26 +46,38 @@ const defaultProps = {
 describe("LessonInProgress", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
+
+  const progress = () => Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"));
 
   it("rendert die während-Lektion-Ansicht mit Theorie und Challenge", () => {
     render(<LessonInProgress {...defaultProps} />);
     expect(screen.getByText("Methan")).toBeInTheDocument();
-    expect(screen.getByText(/Organic Chemistry/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Nächste ▶"));
+    expect(screen.getByText("Organische Chemie")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
     expect(screen.getByText(/Molekül-Baukasten/i)).toBeInTheDocument();
     expect(screen.getByTestId("molecule-builder")).toBeInTheDocument();
   });
 
-  it("zeigt den Fortschrittsbalken an", () => {
+  it("zeigt Fortschritt ab dem ersten Schritt und lässt ihn nur wachsen", () => {
     render(<LessonInProgress {...defaultProps} />);
-    expect(screen.getByText(/Theorie 0%/)).toBeInTheDocument();
-    expect(screen.getByText(/Aktivität 0%/)).toBeInTheDocument();
+    const start = progress();
+    expect(start).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
+    const read = progress();
+    expect(read).toBeGreaterThan(start);
+    fireEvent.click(screen.getByText("halb fertig"));
+    const half = progress();
+    expect(half).toBeGreaterThan(read);
+    expect(half).toBeLessThan(100);
+    fireEvent.click(screen.getByText("wieder weniger"));
+    expect(progress()).toBe(half);
   });
 
   it("zeigt die Herzen-Anzeige an", () => {
     render(<LessonInProgress {...defaultProps} />);
-    expect(screen.getByText(/3 \/ 3/)).toBeInTheDocument();
+    expect(screen.getByText("3 von 3 Herzen")).toBeInTheDocument();
   });
 
   it("ruft onBack auf", () => {
@@ -70,7 +88,7 @@ describe("LessonInProgress", () => {
 
   it("schaltet Pause ein/aus", () => {
     render(<LessonInProgress {...defaultProps} />);
-    fireEvent.click(screen.getByText(/⏸ Pause/));
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(screen.getByText(/Lektion pausiert/i)).toBeInTheDocument();
     expect(defaultProps.onPause).toHaveBeenCalled();
     fireEvent.click(screen.getByText(/Weiterlernen/));
@@ -85,9 +103,47 @@ describe("LessonInProgress", () => {
 
   it("ruft onComplete mit XP auf, wenn Challenge abgeschlossen wird", async () => {
     render(<LessonInProgress {...defaultProps} />);
-    fireEvent.click(screen.getByText("Nächste ▶"));
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
     fireEvent.click(screen.getByTestId("challenge-complete"));
     await new Promise((r) => setTimeout(r, 0));
     expect(defaultProps.onComplete).toHaveBeenCalledWith(30, undefined, undefined);
+  });
+
+  it("merkt sich ein angefangenes Molekül und macht dort weiter", () => {
+    const { unmount } = render(<LessonInProgress {...defaultProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
+    expect(screen.getByTestId("molecule-builder")).toHaveAttribute("data-draft", "0");
+    fireEvent.click(screen.getByText("Atom setzen"));
+    unmount();
+
+    render(<LessonInProgress {...defaultProps} />);
+    expect(screen.getByTestId("molecule-builder")).toHaveAttribute("data-draft", "1");
+  });
+
+  it("öffnet die Anleitung über dem Baukasten, ohne ihn zu verlassen", () => {
+    render(<LessonInProgress {...defaultProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
+    fireEvent.click(screen.getByText("Anleitung"));
+    expect(within(screen.getByRole("dialog")).getByText(/Treibhausgas/)).toBeInTheDocument();
+    expect(screen.getByTestId("molecule-builder")).toBeInTheDocument();
+  });
+
+  it("bietet nach einem Speicherfehler einen neuen Versuch an", () => {
+    const retry = vi.fn();
+    render(<LessonInProgress {...defaultProps} error={{ message: "Nicht gespeichert.", retry }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Nicht gespeichert.");
+    fireEvent.click(screen.getByRole("button", { name: "Erneut speichern" }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("sagt beim Wiederholen, dass die XP gleich bleiben", () => {
+    render(<LessonInProgress {...defaultProps} alreadyDone />);
+    expect(screen.getByText(/bleiben deine XP gleich/)).toBeInTheDocument();
+  });
+
+  it("hat für eine leere Lektion einen Ausweg", () => {
+    render(<LessonInProgress {...defaultProps} lesson={{ id: "leer", title: "Leer" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Andere Lektion wählen" }));
+    expect(defaultProps.onBack).toHaveBeenCalled();
   });
 });

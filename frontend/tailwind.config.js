@@ -1,58 +1,60 @@
 /** @type {import('tailwindcss').Config} */
+
+// Farben stehen als OKLCH-Kanäle in src/index.css (hell und dunkel). Hier
+// bekommen sie nur ihre Namen, damit Deckkraft wie `bg-ink/10` funktioniert.
+const token = (name) => `oklch(var(--${name}) / <alpha-value>)`;
+
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
+    // Bewusst ersetzt statt erweitert: Es gibt nur diese Farben, Größen und Radien.
+    colors: {
+      transparent: "transparent",
+      current: "currentColor",
+      foam: { DEFAULT: token("foam"), lip: token("foam-lip"), in: token("foam-in"), wall: token("foam-wall") },
+      core: { DEFAULT: token("core"), wall: token("core-wall"), ink: token("core-ink") },
+      ink: token("ink"),
+      mute: token("mute"),
+      paper: token("paper"),
+      edge: token("edge"),
+      ok: token("ok"),
+      bad: token("bad"),
+    },
+    fontFamily: {
+      sans: ['"ChemVibe Sans"', '"ChemVibe Fallback"', "system-ui", "sans-serif"],
+    },
+    fontSize: {
+      caption: ["0.875rem", "1.25rem"],
+      body: ["1rem", "1.5rem"],
+      lead: ["1.125rem", "1.75rem"],
+      title: ["1.5rem", "1.75rem"],
+      display: ["var(--display, 3rem)", "1.1"],
+    },
+    borderRadius: {
+      none: "0",
+      tag: "6px",
+      inner: "8px",
+      control: "12px",
+      sheet: "16px",
+      panel: "24px",
+      full: "9999px",
+    },
+    boxShadow: {
+      none: "none",
+      sheet: "var(--shadow-sheet)",
+      dialog: "var(--shadow-dialog)",
+    },
+    transitionTimingFunction: {
+      DEFAULT: "ease",
+      out: "var(--ease-out)",
+      "in-out": "var(--ease-in-out)",
+      linear: "linear",
+    },
     extend: {
-      fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        serif: ["Georgia", "Cambria", "Times New Roman", "serif"],
-      },
-      colors: {
-        chemvibe: {
-          indigo: "#3D5A80",
-          amber: "#E08E0D",
-          rose: "#C0392B",
-          emerald: "#1E8449",
-        },
-        lab: {
-          indigo: "#3D5A80",
-          "indigo-soft": "rgba(61, 90, 128, 0.10)",
-          amber: "#E08E0D",
-          "amber-soft": "rgba(224, 142, 13, 0.10)",
-          rose: "#C0392B",
-          "rose-soft": "rgba(192, 57, 43, 0.10)",
-          emerald: "#1E8449",
-          "emerald-soft": "rgba(30, 132, 73, 0.10)",
-          paper: "#FAF7F0",
-          ink: "#2D3436",
-        },
-      },
-      animation: {
-        "orb-float": "chemvibe-orb-float var(--orb-duration, 12s) cubic-bezier(0.23, 1, 0.32, 1) infinite alternate",
-        "orb-pulse": "orbPulse 6s ease-in-out infinite",
-        "preloader-char": "preloaderCharReveal 550ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards",
-        "preloader-fade": "preloaderFadeIn 900ms cubic-bezier(0.23, 1, 0.32, 1) forwards",
-      },
-      keyframes: {
-        orbFloat: {
-          "0%": { transform: "translate3d(0, 0, 0) scale(1)" },
-          "50%": { transform: "translate3d(28px, -44px, 0) scale(1.06)" },
-          "100%": { transform: "translate3d(0, 0, 0) scale(1)" },
-        },
-        orbPulse: {
-          "0%, 100%": { opacity: "0.5", transform: "scale(1)" },
-          "50%": { opacity: "0.3", transform: "scale(1.12)" },
-        },
-      },
-      borderRadius: {
-        sm: "0.75rem",
-        DEFAULT: "1.25rem",
-        lg: "2rem",
-      },
+      maxWidth: { page: "82rem", prose: "62ch" },
+      screens: { xs: "480px" },
     },
   },
+  future: { hoverOnlyWhenSupported: true },
   plugins: [],
 };

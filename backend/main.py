@@ -656,11 +656,23 @@ class LessonReorderRequest(BaseModel):
 class TutorialStep(BaseModel):
     title: str
     content: str
+    # retrosynthesis: Vorstufe, die nach diesem Schritt übrig bleibt
+    smiles: Optional[str] = None
 
 
 class QuizOption(BaseModel):
     id: str
     text: str
+    # spectroscopy_match: Struktur zur Antwort, wird als Modell gezeigt
+    smiles: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_as_text(cls, data):
+        """LLMs nennen die Beschriftung einer Struktur oft ``name`` statt ``text``."""
+        if isinstance(data, dict) and not data.get("text") and data.get("name"):
+            data = {**data, "text": data["name"]}
+        return data
 
 
 class Section(BaseModel):
@@ -818,19 +830,30 @@ Aufgabentyp: "drag_drop_groups" — Funktionale Gruppen zuordnen
 → Für: Klassifikation, Reaktivität, funktionelle Gruppen
 → Erforderliche Felder: type, question, difficulty, groups[] (je id/name/smarts),
    compounds[] (je id/name/smiles), matches{} (compound-ID → group-ID)
+→ matches enthält jede compound-ID genau einmal.
 """,
     "spectroscopy_match": """
 Aufgabentyp: "spectroscopy_match" — Spektrum einer Struktur zuordnen
 → Für: NMR, IR, MS Interpretation
 → Erforderliche Felder: type, question, difficulty, spectrum_type ("hnmr"/"ir"/"ms"),
-   peaks[] (je shift/multiplicity/integration), options[] (je id und text),
-   correct (exakt eine option-ID)
+   peaks[], options[] (2–5, je id, text und smiles), correct (exakt eine option-ID),
+   explanation
+→ peaks je nach Spektrum: hnmr mit shift (ppm), multiplicity (s/d/t/q/m) und
+   integration; ir mit shift (cm⁻¹), label und intensity (0–100);
+   ms mit shift (m/z) und intensity (0–100).
 """,
     "retrosynthesis": """
 Aufgabentyp: "retrosynthesis" — Synthese rückwärts planen
 → Für: Mehrstufige Synthesen, Diskonnektionsstrategie
 → Erforderliche Felder: type, question, difficulty, target_smiles,
-   allowed_reactions[], max_steps, starting_materials[]
+   allowed_reactions[], max_steps, starting_materials[], steps[]
+→ steps[] ist die Musterlösung, vom Zielmolekül rückwärts: je Schritt title
+   (exakt einer der Einträge aus allowed_reactions), content (ein Satz, warum
+   und welche Vorstufen entstehen) und smiles (die wichtigste Vorstufe).
+→ Höchstens max_steps Schritte. allowed_reactions enthält außerdem ein bis drei
+   Reaktionen, mit denen weder das Zielmolekül noch eine Vorstufe herstellbar
+   ist: In jedem Schritt darf nur eine Reaktion richtig sein. Reaktionsnamen auf
+   Deutsch.
 """,
     "tutorial": """
 Aufgabentyp: "tutorial" — Geführte Schritt-für-Schritt-Erklärung
@@ -873,7 +896,9 @@ ENTSCHEIDUNGSREGELN:
 - Mehrstufige Synthese planen → retrosynthesis
 - Konzept einführen/anleiten → tutorial
 - Faktenwissen prüfen → quiz
-"""
+
+FELDER JE AUFGABENTYP (nur die des gewählten Typs verwenden):
+""" + "".join(TYPE_INSTRUCTIONS.values())
 
 
 def validate_challenge(challenge: Challenge) -> None:
@@ -961,6 +986,12 @@ def validate_challenge(challenge: Challenge) -> None:
             raise ValueError("Drag drop groups requires at least one compound")
         if not challenge.matches or len(challenge.matches) == 0:
             raise ValueError("Drag drop groups requires at least one match")
+        group_ids = {str(group.get("id")) for group in challenge.groups}
+        if any(
+            challenge.matches.get(str(compound.get("id"))) not in group_ids
+            for compound in challenge.compounds
+        ):
+            raise ValueError("Every compound must be matched to one of the groups")
         return
 
     if ctype == "retrosynthesis":
@@ -970,6 +1001,11 @@ def validate_challenge(challenge: Challenge) -> None:
             raise ValueError("Retrosynthesis requires at least one allowed reaction")
         if challenge.max_steps is not None and challenge.max_steps < 1:
             raise ValueError("Retrosynthesis max_steps must be at least 1")
+        steps = challenge.steps or []
+        if any(step.title not in challenge.allowed_reactions for step in steps):
+            raise ValueError("Retrosynthesis steps must use one of the allowed reactions")
+        if challenge.max_steps is not None and len(steps) > challenge.max_steps:
+            raise ValueError("Retrosynthesis has more steps than max_steps allows")
         return
 
     # molecule_builder (Default)
@@ -995,6 +1031,42 @@ def validate_challenge(challenge: Challenge) -> None:
         raise ValueError("Challenge palette is empty")
     if atom_types and not atom_types.issubset(palette_types):
         raise ValueError("Target atoms contain types missing from the palette")
+
+
+def _lesson_challenges(lesson: LessonStructure) -> list[Challenge]:
+    """All tasks of a lesson, whether it is a single or a combined one."""
+    tasks = [section.challenge for section in lesson.sections or []]
+    return [task for task in [lesson.challenge, *tasks] if task is not None]
+
+
+COMPONENT_ROLES = {"reactant", "reagent", "catalyst", "solvent", "product"}
+
+
+def _require_playable(task: Challenge) -> None:
+    """Strengere Regeln nur für neu generierte Aufgaben.
+
+    Sie entsprechen ``frontend/src/utils/tasks.js``: Was hier durchkommt, lässt
+    sich dort lösen. Ältere gespeicherte Lektionen bleiben bearbeitbar.
+    """
+    if task.type == "drag_drop_groups" and len(task.groups or []) < 2:
+        raise ValueError("Drag drop groups requires at least two groups")
+    if task.type == "reaction_arrow":
+        for item in task.components or []:
+            if item.get("role") not in COMPONENT_ROLES:
+                raise ValueError(f"Unknown reaction component role: {item.get('role')}")
+            if not (item.get("label") or item.get("smiles")):
+                raise ValueError("Reaction components need a label")
+    if task.type == "spectroscopy_match":
+        for peak in task.peaks or []:
+            try:
+                float(str(peak.get("shift")).replace(",", "."))
+            except ValueError:
+                raise ValueError("Spectroscopy peaks need a numeric shift") from None
+    if task.type == "retrosynthesis":
+        if not task.steps:
+            raise ValueError("Retrosynthesis requires steps as its solution")
+        if len(set(task.allowed_reactions or [])) < 2:
+            raise ValueError("Retrosynthesis requires at least two allowed reactions")
 
 
 def validate_lesson(lesson: LessonStructure) -> None:
@@ -1446,6 +1518,8 @@ Gesammelte Rohdaten:
 
         lesson = LessonStructure(**lesson_data)
         validate_lesson(lesson)
+        for task in _lesson_challenges(lesson):
+            _require_playable(task)
         if lesson_format == "combined":
             if lesson.lesson_type != "combined":
                 raise ValueError("LLM-generierte kombinierte Lektion hat kein lesson_type 'combined'")
@@ -1481,6 +1555,47 @@ Gesammelte Rohdaten:
 # ---------------------------------------------------------------------------
 # Schritt 4: In Appwrite speichern (als Draft)
 # ---------------------------------------------------------------------------
+def _challenge_text(lesson: LessonStructure) -> str:
+    """Serialisiert die Aufgabe(n) für das Text-Attribut ``challenge``.
+
+    Die Collection kennt nur ``challenge`` (String mit JSON). Kombinierte
+    Lektionen legen ihre Abschnitte deshalb mit hinein:
+    ``{"type": "combined", "difficulty": ..., "sections": [...]}``.
+    """
+    if lesson.lesson_type == "combined":
+        tasks = _lesson_challenges(lesson)
+        data: dict[str, Any] = {
+            "type": "combined",
+            "difficulty": tasks[0].difficulty if tasks else None,
+            "sections": [
+                section.model_dump(exclude_none=True)
+                for section in lesson.sections or []
+            ],
+        }
+    else:
+        data = lesson.challenge.model_dump(exclude_none=True) if lesson.challenge else {}
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _parse_json(raw: Any) -> Any:
+    """Appwrite liefert Text-Attribute als String, ältere Daten schon als Objekt."""
+    if not isinstance(raw, str):
+        return raw
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+
+
+def _stored_sections(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """Abschnitte einer gespeicherten Lektion, egal in welcher Form sie liegen."""
+    challenge = _parse_json(doc.get("challenge"))
+    raw = challenge.get("sections") if isinstance(challenge, dict) else None
+    raw = _parse_json(raw or doc.get("sections"))
+    sections = [_parse_json(section) for section in raw or []]
+    return [section for section in sections if isinstance(section, dict)]
+
+
 def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     """
     Speichert die generierte Lektion in der Appwrite-Collection `lessons`
@@ -1501,21 +1616,15 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
 
     databases = get_databases()
 
+    # Nur Attribute aus APPWRITE_SETUP.md: Unbekannte lehnt Appwrite ab.
+    # Zeitstempel führt Appwrite selbst ($createdAt, $updatedAt).
     document = {
         "title": lesson.title,
         "category": lesson.category,
         "theory": lesson.theory,
-        "challenge": (
-            lesson.challenge.model_dump() if lesson.challenge is not None else None
-        ),
-        "lesson_type": lesson.lesson_type,
-        "lesson_format": lesson.lesson_type,
-        "sections": [
-            section.model_dump() for section in (lesson.sections or [])
-        ],
+        "challenge": _challenge_text(lesson),
         "status": "draft",
         "topic": topic,
-        "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
     try:
@@ -1860,23 +1969,12 @@ def _lesson_difficulty_from_doc(doc: dict[str, Any]) -> Optional[str]:
     being stored as a JSON string.
     """
 
-    def _parse_challenge(raw: Any) -> Optional[dict[str, Any]]:
-        if isinstance(raw, str):
-            try:
-                raw = json.loads(raw)
-            except json.JSONDecodeError:
-                return None
-        return raw if isinstance(raw, dict) else None
-
-    challenge = _parse_challenge(doc.get("challenge"))
-    if challenge and challenge.get("difficulty"):
-        return str(challenge["difficulty"]).strip().lower()
-    for section in doc.get("sections") or []:
-        if not isinstance(section, dict):
-            continue
-        section_challenge = _parse_challenge(section.get("challenge"))
-        if section_challenge and section_challenge.get("difficulty"):
-            return str(section_challenge["difficulty"]).strip().lower()
+    tasks = [doc.get("challenge")]
+    tasks += [section.get("challenge") for section in _stored_sections(doc)]
+    for raw in tasks:
+        task = _parse_json(raw)
+        if isinstance(task, dict) and task.get("difficulty"):
+            return str(task["difficulty"]).strip().lower()
     return None
 
 
@@ -2169,15 +2267,20 @@ async def publish_lesson(
             collection_id=APPWRITE_COLLECTION_ID,
             document_id=lesson_id,
         )
-        # Kombinierte Lektionen haben kein einzelnes challenge-Feld (challenge
-        # ist None, die Aufgaben stecken in sections) – Validierung überspringen.
-        if document.get("lesson_type") != "combined":
-            challenge = (
-                Challenge(**document["challenge"])
-                if isinstance(document["challenge"], dict)
-                else Challenge.model_validate_json(document["challenge"])
-            )
-            validate_challenge(challenge)
+        # Kombinierte Lektionen: jede Aufgabe in den Abschnitten einzeln prüfen.
+        stored = _parse_json(document.get("challenge"))
+        combined = document.get("lesson_type") == "combined" or (
+            isinstance(stored, dict) and stored.get("type") == "combined"
+        )
+        if combined:
+            for section in _stored_sections(document):
+                task = _parse_json(section.get("challenge"))
+                if task:
+                    validate_challenge(Challenge(**task))
+        else:
+            if not isinstance(stored, dict):
+                raise ValueError("Lesson has no readable challenge")
+            validate_challenge(Challenge(**stored))
         doc = await run_appwrite(
             databases.update_document,
             database_id=APPWRITE_DATABASE_ID,
@@ -2185,7 +2288,6 @@ async def publish_lesson(
             document_id=lesson_id,
             data={
                 "status": "published",
-                "updated_at": datetime.now(timezone.utc).isoformat(),
             },
         )
         return {
@@ -2196,7 +2298,7 @@ async def publish_lesson(
     except (ValidationError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Lektionen mit einem invaliden Molekül-Puzzle können nicht veröffentlicht werden",
+            detail="Lektionen mit einer ungültigen Aufgabe können nicht veröffentlicht werden",
         ) from exc
     except AppwriteException as exc:
         if _is_appwrite_not_found(exc):
@@ -2307,6 +2409,8 @@ async def update_lesson(
                 challenge_data = None
         elif isinstance(raw_challenge, dict):
             challenge_data = dict(raw_challenge)
+        if challenge_data is None and (sections := _stored_sections(doc)):
+            challenge_data = {"type": "combined", "sections": sections}
         if challenge_data is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -2314,8 +2418,6 @@ async def update_lesson(
             )
         challenge_data["difficulty"] = difficulty
         updates["challenge"] = json.dumps(challenge_data, ensure_ascii=False)
-
-    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
 
     try:
         doc = await run_appwrite(
