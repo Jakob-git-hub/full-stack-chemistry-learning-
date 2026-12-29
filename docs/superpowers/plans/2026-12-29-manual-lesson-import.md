@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Der Admin kopiert einen exakten Prompt, lässt ihn von einem beliebigen LLM beantworten, fügt das JSON ein und bekommt einen validierten Entwurf in Appwrite; außerdem wird das Speichern abgeschlossener Lektionen diagnostiziert und repariert, und die offenen Issues #168 bis #174 werden behoben.
+**Goal:** Der Admin kopiert einen exakten Prompt, lässt ihn von einem beliebigen LLM beantworten, fügt das JSON ein und bekommt einen validierten Entwurf in Appwrite; außerdem wird das Speichern abgeschlossener Lektionen diagnostiziert und repariert, und die offenen Issues #168 bis #174 werden behoben (außer #169, nicht geplant).
 
-**Architecture:** Zwei neue Admin-Endpoints in `backend/main.py` (`POST /lessons/prompt`, `POST /lessons/import`) nutzen die vorhandene Validierung (`LessonStructure`, `validate_lesson`, `_require_playable`) und `save_lesson_to_appwrite`. Ein neues Panel `ImportForm.jsx` im Admin-Dashboard ersetzt `GenerateForm` im Seitenbereich. Teil 2 (Abschluss durch Nutzer) beginnt mit einer Diagnose und endet mit einem Freigabe-Punkt. Teil 3 behebt die offenen Issues #168 bis #174 als kleine, voneinander unabhängige Tasks mit je einem Test; die Fixes werden selbst geschrieben, PR #165 (Konflikte, rund 6 600 geänderte Zeilen) wird nicht gemergt.
+**Architecture:** Zwei neue Admin-Endpoints in `backend/main.py` (`POST /lessons/prompt`, `POST /lessons/import`) nutzen die vorhandene Validierung (`LessonStructure`, `validate_lesson`, `_require_playable`) und `save_lesson_to_appwrite`. Ein neues Panel `ImportForm.jsx` im Admin-Dashboard ersetzt `GenerateForm` im Seitenbereich. Teil 2 (Abschluss durch Nutzer) beginnt mit einer Diagnose und endet mit einem Freigabe-Punkt. Teil 3 behebt die offenen Issues #168 bis #174 (ohne #169) als kleine, voneinander unabhängige Tasks mit je einem Test; die Fixes werden selbst geschrieben, PR #165 (Konflikte, rund 6 600 geänderte Zeilen) wird nicht gemergt.
 
 **Tech Stack:** FastAPI + Pydantic + pytest (`backend/test_main.py`), React 18 + Vitest, Appwrite.
 
@@ -164,7 +164,7 @@
 
 ## Teil 3: Offene Issues #168 bis #174
 
-Reihenfolge: Task 7 vor Task 6. Tasks 7 bis 11 sind voneinander unabhängig. Task 12 nach Task 4 (beide ändern `AdminDashboard.jsx`). Alle Issues sind laut Issue-Text nur beim Lesen des Codes gefunden und nicht in der laufenden App reproduziert; jeder Task beginnt deshalb mit einem rot laufenden Test, der den Fehler belegt. Gelingt das nicht, den Task stoppen und melden, statt zu raten.
+Reihenfolge: Task 7 vor Task 6. Tasks 7 bis 10 sind voneinander unabhängig. Task 11 (#169, Spider) entfällt: Issue geschlossen, weil der Spider nicht gebraucht wird. Task 12 nach Task 4 (beide ändern `AdminDashboard.jsx`). Alle Issues sind laut Issue-Text nur beim Lesen des Codes gefunden und nicht in der laufenden App reproduziert; jeder Task beginnt deshalb mit einem rot laufenden Test, der den Fehler belegt. Gelingt das nicht, den Task stoppen und melden, statt zu raten.
 
 ### Task 7: Null Herzen bleiben null (#168)
 
@@ -222,23 +222,6 @@ Reihenfolge: Task 7 vor Task 6. Tasks 7 bis 11 sind voneinander unabhängig. Tas
 - [ ] **Step 3: Implement** die Prüfung `< 8` und den Text. Gilt nur für Registrierung, nicht für Anmeldung (vorhandene Konten mit kürzeren Passwörtern dürfen sich weiter anmelden: Test dafür ergänzen).
 - [ ] **Step 4: Run** `AuthForm.test.jsx` → PASS.
 - [ ] **Step 5: Commit** `fix: require 8-character passwords on registration (#172)`
-
-### Task 11: Spider behält Thema und Kategorie (#169)
-
-**Files:**
-- Modify: `chem_spider/spiders/chemistry.py`
-- Create: `chem_spider/test_spider_start.py`
-
-**Interfaces:**
-- Produces: `async def start(self)` (Scrapy 2.13 oder neuer), das pro `start_urls`-Eintrag `scrapy.Request(url, callback=self.parse, errback=self.handle_error, meta={"topic": ..., "category": ...}, dont_filter=True)` liefert. Die Request-Erzeugung liegt in einem Helfer `_start_requests()`; `start_requests()` bleibt als dünner Wrapper für ältere Scrapy-Versionen, **falls** `spider-requirements.txt` solche zulässt (Pin dort prüfen).
-
-- [ ] **Step 1: Failing test** (`pytest`, `asyncio`): Spider mit `urls="https://a.example,https://b.example", topic="SN2", category="Mechanismen"` instanziieren, `[r async for r in spider.start()]` sammeln → zwei Requests mit `meta == {"topic": "SN2", "category": "Mechanismen"}`, `errback` gesetzt, `dont_filter is True`; leere `urls` → keine Requests.
-- [ ] **Step 2: Run** `pytest chem_spider/test_spider_start.py -v` → FAIL.
-- [ ] **Step 3: Implement** wie oben; `scrapy check` muss weiter grün sein (braucht Netzwerk).
-- [ ] **Step 4: Run** Test und `scrapy check` → PASS.
-- [ ] **Step 5: Commit** `fix: keep topic and category with Scrapy 2.13+ start() (#169)`
-
-Hinweis: Die CI-Spider-Stufe führt nur `scrapy check` aus. Ob dort zusätzlich `pytest chem_spider` laufen soll, entscheidet der Nutzer; ohne Entscheidung wird `ci-cd.yml` nicht geändert.
 
 ### Task 12: Demo-Modus ohne Appwrite-Aufrufe (#173, #174)
 

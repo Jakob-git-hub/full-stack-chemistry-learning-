@@ -94,3 +94,5 @@ auf, Umschalter ohne Wirkung). Jedes Issue bekommt einen eigenen Fix mit Test.
 PR #165 hat Fixes dafür, ist aber groß und im Konflikt mit `main`; er wird nicht
 gemergt. Zu #174: Der Umschalter in den Einstellungen wird entfernt, weil der
 Modus von `VITE_APPWRITE_PROJECT_ID` abhängt (Entscheidung des Planers).
+
+#169 (Spider) wird nicht behoben und ist als „not planned“ geschlossen: Der Spider gehört zum ungenutzten Generierungsweg.
