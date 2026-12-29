@@ -3131,6 +3131,78 @@ def test_prompt_with_source_text(monkeypatch):
     assert "gescrapten" not in prompt
 
 
+def test_prompt_contains_olympiad_audience(monkeypatch):
+    """Zielgruppenzeile steht immer im Prompt, auch ohne Lernziele."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt", json={"topic": "Ester"}, headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert (
+        "Zielgruppe: Schülerinnen und Schüler in der Vorbereitung auf die "
+        "Chemie-Olympiade (IChO-Auswahlverfahren)."
+    ) in prompt
+    assert "Lernziele:" not in prompt
+
+
+def test_prompt_lists_learning_goals(monkeypatch):
+    """Lernziele werden als Aufzählungsblock im Prompt ausgegeben."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={
+            "topic": "Ester",
+            "learning_goals": ["SN1 und SN2 unterscheiden", "Stereochemie vorhersagen"],
+        },
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert (
+        "Lernziele:\n- SN1 und SN2 unterscheiden\n- Stereochemie vorhersagen"
+    ) in prompt
+
+
+def test_prompt_learning_goals_precede_source_text(monkeypatch):
+    """Lernziele stehen vor dem Quelltext-Block."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={
+            "topic": "Ester",
+            "learning_goals": ["Stereochemie vorhersagen"],
+            "source_text": "Quelle XYZ",
+        },
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert prompt.index("Lernziele:") < prompt.index("Quelltext:")
+
+
+def test_prompt_rejects_too_many_learning_goals(monkeypatch):
+    """Mehr als 10 Lernziele ergeben 422."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "learning_goals": [f"Ziel {i}" for i in range(11)]},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 422
+
+
+def test_prompt_rejects_overlong_learning_goal(monkeypatch):
+    """Ein Lernziel mit mehr als 300 Zeichen ergibt 422."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "learning_goals": ["x" * 301]},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 422
+
+
 def test_prompt_needs_no_llm_key(monkeypatch):
     """Ohne LLM-Key funktioniert der Prompt-Endpoint weiterhin."""
     monkeypatch.setattr(main, "LLM_API_KEY", "")

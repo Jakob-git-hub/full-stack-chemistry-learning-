@@ -26,6 +26,8 @@ import {
   fetchLessons,
   fetchLessonById,
   fetchDrafts,
+  fetchAllLessons,
+  DEMO_DRAFTS,
   fetchPublishedLessons,
   testAppwriteConnection,
 } from "./appwrite";
@@ -101,6 +103,24 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
       ["query-limit-100", "query-equal-status"]
     );
     expect(result[0].status).toBe("draft");
+  });
+
+  it("fetchAllLessons lädt alle Status ohne Filter", async () => {
+    mockListDocuments.mockResolvedValue({ documents: [lessonDoc, { ...lessonDoc, $id: "lesson-2", status: "draft" }] });
+    const result = await fetchAllLessons();
+    expect(mockListDocuments).toHaveBeenCalledWith(
+      APPWRITE_CONFIG.DATABASE_ID,
+      APPWRITE_CONFIG.COLLECTION_ID,
+      ["query-limit-100"]
+    );
+    expect(result).toHaveLength(2);
+  });
+
+  it("fetchAllLessons ruft im Demo-Modus Appwrite nicht auf und liefert DEMO_DRAFTS", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "");
+    const result = await fetchAllLessons();
+    expect(mockListDocuments).not.toHaveBeenCalled();
+    expect(result).toBe(DEMO_DRAFTS);
   });
 
   it("fetchLessonById lädt eine einzelne Lektion und mapped sie", async () => {

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DEMO_DRAFTS, fetchAllLessons, fetchDrafts, fetchLessonById } from "../services/appwrite";
 import { deleteLesson, publishLesson } from "../services/lessonGenerator";
 import { formatDate } from "../utils/formatUtils";
 import { categoryLabel, difficultyLabel, taskOf } from "../utils/labels";
 import ConfirmDelete from "./admin/ConfirmDelete";
+import Curriculum from "./admin/Curriculum";
 import ImportForm from "./admin/ImportForm";
 import Preview from "./admin/Preview";
 import { FormError } from "./kit/Fields";
@@ -69,6 +70,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [order, setOrder] = useState("newest");
+  const [lessons, setLessons] = useState([]);
+  const [preset, setPreset] = useState(null);
+  const importRef = useRef(null);
 
   const loadDrafts = useCallback(async () => {
     setLoading(true);
@@ -82,10 +86,22 @@ export default function AdminDashboard({ onClose, onPublish }) {
       setLoading(false);
     }
   }, []);
+  // Alle Lektionen (alle Status) für den Lehrplan; Fehler lassen den Lehrplan leer.
+  const loadLessons = useCallback(async () => {
+    try {
+      setLessons((await fetchAllLessons()) || []);
+    } catch (err) {
+      console.error("Fehler beim Laden der Lektionen:", err);
+      setLessons([]);
+    }
+  }, []);
   useEffect(() => {
-    const timer = setTimeout(() => loadDrafts(), 0);
+    const timer = setTimeout(() => {
+      loadDrafts();
+      loadLessons();
+    }, 0);
     return () => clearTimeout(timer);
-  }, [loadDrafts]);
+  }, [loadDrafts, loadLessons]);
 
   const categories = useMemo(() => [...new Set(drafts.map(categoryOf))].sort((a, b) => a.localeCompare(b)), [drafts]);
   const visible = useMemo(() => {
@@ -126,6 +142,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
     try {
       await publishLesson(id);
       forget(id);
+      await loadLessons();
       onPublish?.();
     } catch (err) {
       console.error("Fehler beim Veröffentlichen:", err);
@@ -168,6 +185,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
           ) : (
             <div className="grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
               <section aria-labelledby="drafts-title">
+                <Curriculum
+                  lessons={lessons}
+                  onCreate={(topic) => {
+                    // Neues Objekt, damit auch ein erneut gewähltes Thema den Effekt im Import-Panel auslöst.
+                    setPreset({ ...topic });
+                    importRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+                  }}
+                />
                 <div className="flex items-center justify-between gap-4">
                   <h2 id="drafts-title" className="title">Entwürfe</h2>
                   <button type="button" className="btn-quiet -mr-3" disabled={loading} onClick={loadDrafts}>
@@ -233,8 +258,14 @@ export default function AdminDashboard({ onClose, onPublish }) {
                   ))
                 )}
               </section>
-              <aside>
-                <ImportForm onCreated={loadDrafts} />
+              <aside ref={importRef}>
+                <ImportForm
+                  preset={preset}
+                  onCreated={async () => {
+                    await loadDrafts();
+                    await loadLessons();
+                  }}
+                />
               </aside>
             </div>
           )}

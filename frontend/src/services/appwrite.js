@@ -218,6 +218,15 @@ export async function fetchDrafts() {
 }
 
 /**
+ * Lädt alle Lektionen unabhängig vom Status (für den Lehrplan im Admin-Dashboard).
+ * Im Demo-Modus werden die Demo-Entwürfe zurückgegeben, ohne Appwrite aufzurufen.
+ */
+export async function fetchAllLessons() {
+  if (isDemoMode()) return DEMO_DRAFTS;
+  return fetchLessons();
+}
+
+/**
  * Lädt alle veröffentlichten Lektionen (für den öffentlichen Lernpfad).
  */
 export async function fetchPublishedLessons() {

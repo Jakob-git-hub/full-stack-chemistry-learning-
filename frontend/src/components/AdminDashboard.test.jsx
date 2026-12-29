@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
-import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { DEMO_DRAFTS, fetchAllLessons, fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { CURRICULUM } from "../data/curriculum";
 import { importLesson, publishLesson } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
+  fetchAllLessons: vi.fn(),
   fetchLessonById: vi.fn(),
   DEMO_DRAFTS: [
     {
@@ -61,6 +63,7 @@ describe("AdminDashboard", () => {
     vi.clearAllMocks();
     vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project");
     fetchDrafts.mockResolvedValue(drafts);
+    fetchAllLessons.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -199,6 +202,15 @@ describe("AdminDashboard", () => {
     expect(await screen.findByRole("heading", { name: "Neu" })).toBeInTheDocument();
     expect(importLesson).toHaveBeenCalledWith({ jsonText: json, topic: "" });
     expect(fetchDrafts).toHaveBeenCalledTimes(2);
+  });
+
+  it("zeigt den Lehrplan und übernimmt ein Thema in das Import-Panel", async () => {
+    render(<AdminDashboard />);
+
+    expect(await screen.findByRole("heading", { name: "Lehrplan" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Lektion erstellen" }));
+
+    expect(screen.getByLabelText("Thema")).toHaveValue(CURRICULUM[0].title);
   });
 
   it("shows an import error from the backend and keeps the pasted JSON", async () => {
