@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createDefaultProfile,
-  createProfileDocument,
   mapProfileDocument,
 } from "./profileData";
 
@@ -14,25 +13,6 @@ describe("profile data helpers", () => {
       settings: { demoMode: true },
     });
     expect(createDefaultProfile(false).settings.demoMode).toBe(false);
-  });
-
-  it("creates the Appwrite document from shared defaults", () => {
-    expect(createProfileDocument("user-1")).toEqual({
-      user_id: "user-1",
-      xp: 0,
-      streak: 0,
-      hearts: 3,
-      level: 1,
-      completed_lessons: "[]",
-      streak_freeze: 0,
-      daily_goal: 50,
-      settings: JSON.stringify({
-        sound: true,
-        notifications: true,
-        language: "de",
-        demoMode: false,
-      }),
-    });
   });
 
   it("maps profile documents and preserves legacy completed-lesson entries", () => {

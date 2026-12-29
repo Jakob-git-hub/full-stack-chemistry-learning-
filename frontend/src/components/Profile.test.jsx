@@ -48,7 +48,7 @@ describe("Profile", () => {
       ]),
       getDailyGoalProgress: vi.fn().mockReturnValue({ current: 30, target: 50, pct: 60 }),
       updateSettings: vi.fn().mockResolvedValue({}),
-      updateProfile: vi.fn().mockResolvedValue({}),
+      resetProgress: vi.fn().mockResolvedValue({}),
     });
   });
 
@@ -153,13 +153,11 @@ describe("Profile", () => {
     const dialog = screen.getByRole("dialog", { name: "Fortschritt löschen?" });
     expect(dialog).toHaveTextContent("150 XP, 1 Lektion");
     expect(within(dialog).getByRole("button", { name: "Abbrechen" })).toHaveFocus();
-    expect(context.updateProfile).not.toHaveBeenCalled();
+    expect(context.resetProgress).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Fortschritt löschen" }));
     });
-    expect(context.updateProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null })
-    );
+    expect(context.resetProgress).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Dein Fortschritt ist gelöscht.")).toBeInTheDocument();
   });
 

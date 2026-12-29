@@ -35,7 +35,7 @@ function SignedOut({ onLogin }) {
 }
 
 export default function Profile({ allLessons = [], user = null, initialTab, onRetryLesson, onBack, onLogin, onLogout }) {
-  const { profile, loading, getAchievements, getDailyGoalProgress, updateSettings, updateProfile } = useUserProfile();
+  const { profile, loading, getAchievements, getDailyGoalProgress, updateSettings, resetProgress } = useUserProfile();
   const [tab, setTab] = useState(initialTab || "overview");
 
   if (loading) return <LoadingScreen message="Lade Profil …" />;
@@ -80,7 +80,7 @@ export default function Profile({ allLessons = [], user = null, initialTab, onRe
             profile={profile}
             user={user}
             updateSettings={updateSettings}
-            updateProfile={updateProfile}
+            resetProgress={resetProgress}
             onLogin={onLogin}
             onLogout={onLogout}
           />

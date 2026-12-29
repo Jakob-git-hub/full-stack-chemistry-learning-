@@ -7,7 +7,7 @@ const baseProps = {
   profile: { userId: "Testnutzer", settings: { sound: true, demoMode: true } },
   user: null,
   updateSettings: vi.fn().mockResolvedValue({}),
-  updateProfile: vi.fn().mockResolvedValue({}),
+  resetProgress: vi.fn().mockResolvedValue({}),
   onLogin: vi.fn(),
   onLogout: vi.fn(),
 };

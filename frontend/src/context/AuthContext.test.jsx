@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { Query } from "appwrite";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { client, tracking } from "../services/appwrite";
 
@@ -60,7 +59,6 @@ function Wrapper({ children }) {
 // ---------------------------------------------------------------------------
 const {
   mockCreateDocument,
-  mockListDocuments,
   mockAccountCreate,
   mockAccountCreateEmailPasswordSession,
   mockAccountGet,
@@ -68,7 +66,6 @@ const {
   mockTracking,
 } = vi.hoisted(() => ({
   mockCreateDocument: vi.fn(),
-  mockListDocuments: vi.fn(),
   mockAccountCreate: vi.fn(),
   mockAccountCreateEmailPasswordSession: vi.fn(),
   mockAccountGet: vi.fn(),
@@ -101,7 +98,6 @@ vi.mock("../services/appwrite", () => ({
   tracking: mockTracking,
   databases: {
     createDocument: mockCreateDocument,
-    listDocuments: mockListDocuments,
   },
   APPWRITE_CONFIG: {
     DATABASE_ID: "chemvibe",
@@ -114,7 +110,6 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     vi.clearAllMocks();
     client.config.project = "test-project";
     mockCreateDocument.mockResolvedValue({ $id: "profile-1" });
-    mockListDocuments.mockResolvedValue({ documents: [] });
     mockAccountCreate.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
     mockAccountCreateEmailPasswordSession.mockResolvedValue({});
     mockAccountGet.mockResolvedValue({ $id: "user-1", name: "Alice", email: "a@b.de" });
@@ -126,7 +121,7 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     client.config.project = "test-project";
   });
 
-  it("registriert einen Nutzer, loggt ihn ein und erstellt ein Profil", async () => {
+  it("registriert einen Nutzer, loggt ihn ein und überlässt das Profil dem Backend", async () => {
     render(
       <Wrapper>
         <AuthConsumer />
@@ -141,34 +136,10 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
       email: "a@b.de",
       password: "pw",
     });
-    expect(mockCreateDocument).toHaveBeenCalled();
+    expect(mockCreateDocument).not.toHaveBeenCalled();
     expect(tracking.track).toHaveBeenCalledWith("signup_completed", {
       props: { method: "email" },
     });
-  });
-
-  it("erstellt kein dupliziertes Profil, wenn bereits eines für den Nutzer existiert (Issue #127)", async () => {
-    // Ein Profil existiert bereits (z. B. durch loadProfile während des Logins angelegt)
-    mockListDocuments.mockResolvedValueOnce({
-      documents: [{ $id: "profile-1", user_id: "user-1" }],
-    });
-
-    render(
-      <Wrapper>
-        <AuthConsumer />
-      </Wrapper>
-    );
-    fireEvent.click(screen.getByTestId("btn-register"));
-    await waitFor(() => {
-      expect(screen.getByTestId("user").textContent).toBe("Alice");
-    });
-    expect(mockListDocuments).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      [Query.equal("user_id", "user-1")]
-    );
-    // Es darf kein zweites Profil erstellt werden
-    expect(mockCreateDocument).not.toHaveBeenCalled();
   });
 
   it("loggt ein und setzt den User", async () => {

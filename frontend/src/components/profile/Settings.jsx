@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { isDemoMode } from "../../services/appwrite";
-import { MAX_HEARTS } from "../../utils/hearts";
 import { count, plural } from "../../utils/labels";
 import { useTheme } from "../../utils/theme";
 import Dialog from "../kit/Dialog";
@@ -68,18 +67,14 @@ function download(profile) {
   URL.revokeObjectURL(url);
 }
 
-const FRESH = {
-  xp: 0, streak: 0, hearts: MAX_HEARTS, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null,
-};
-
 /** Endgültig, deshalb mit Rückfrage. Der sichere Knopf hat den Fokus. */
-function ResetDialog({ open, onClose, profile, updateProfile, onDone }) {
+function ResetDialog({ open, onClose, profile, resetProgress, onDone }) {
   const [state, setState] = useState("ready"); // ready | busy | failed
   const lessons = profile.completedLessons?.length ?? 0;
   const reset = async () => {
     setState("busy");
     try {
-      await updateProfile(FRESH);
+      await resetProgress();
       setState("ready");
       onDone();
     } catch {
@@ -103,7 +98,7 @@ function ResetDialog({ open, onClose, profile, updateProfile, onDone }) {
   );
 }
 
-export default function Settings({ profile, user, updateSettings, updateProfile, onLogin, onLogout }) {
+export default function Settings({ profile, user, updateSettings, resetProgress, onLogin, onLogout }) {
   // Schalter reagieren sofort; gespeichert wird im Hintergrund, bei Fehlern springt der Schalter zurück.
   const [changed, setChanged] = useState({});
   const [failed, setFailed] = useState(false);
@@ -200,7 +195,7 @@ export default function Settings({ profile, user, updateSettings, updateProfile,
         open={asking}
         onClose={() => setAsking(false)}
         profile={profile}
-        updateProfile={updateProfile}
+        resetProgress={resetProgress}
         onDone={() => {
           setAsking(false);
           setNotice("reset");

@@ -439,26 +439,6 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(result.lessonEntry.lessonId).toBe("lesson-1");
   });
 
-  it("fällt auf localStorage zurück, wenn das Backend nicht erreichbar ist", async () => {
-    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
-      override: true,
-    });
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(
-      new TypeError("Network down")
-    );
-
-    const result = await completeLesson(lessonArgs);
-
-    const stored = JSON.parse(
-      localStorage.getItem("chemvibe_completed_lessons")
-    );
-    expect(stored).toHaveLength(1);
-    expect(result.lessonEntry.lessonId).toBe("lesson-1");
-    expect(result.xp).toBe(30);
-    expect(result.level).toBe(1);
-    expect(result.leveledUp).toBe(false);
-  });
-
   // Task 5 Befund (H3) / Task 6: Server-Fehler werden gemeldet, nicht still lokal gespeichert.
   it("meldet einen Fehler statt stillem Erfolg, wenn das Backend mit 503 antwortet", async () => {
     vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
@@ -510,7 +490,7 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(localStorage.getItem("chemvibe_completed_lessons")).toBeNull();
   });
 
-  it("fällt bei „Failed to fetch“ (Backend nicht erreichbar) auf localStorage zurück", async () => {
+  it("wirft bei „Failed to fetch“ (Backend nicht erreichbar) und schreibt nichts in localStorage", async () => {
     vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
       override: true,
     });
@@ -518,12 +498,9 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
       new TypeError("Failed to fetch")
     );
 
-    const result = await completeLesson(lessonArgs);
-
-    expect(result).toMatchObject({ offline: true, xp: 30 });
-    expect(
-      JSON.parse(localStorage.getItem("chemvibe_completed_lessons"))
-    ).toHaveLength(1);
+    await expect(completeLesson(lessonArgs)).rejects.toThrow("Failed to fetch");
+    expect(localStorage.getItem("chemvibe_completed_lessons")).toBeNull();
+    expect(localStorage.getItem("chemvibe_demo_profile")).toBeNull();
   });
 
   it("berechnet xp, level und leveledUp aus dem lokalen Stand", async () => {

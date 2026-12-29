@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { client, databases } from "./services/appwrite";
+import * as profileApi from "./services/profileApi";
 import { completeLesson as mockCompleteLessonOnServer } from "./services/lessonGenerator";
 
 // ---------------------------------------------------------------------------
@@ -15,8 +16,17 @@ function ContextConsumer() {
       <span data-testid="streak">{ctx.profile?.streak ?? 0}</span>
       <span data-testid="hearts">{ctx.profile?.hearts ?? 3}</span>
       <span data-testid="level">{ctx.profile?.level ?? 1}</span>
-      <button data-testid="add-xp" onClick={() => ctx.addXp(50)}>
+      <button data-testid="add-xp" onClick={() => ctx.completeLesson("lesson-50", 50, 100, 3)}>
         +50 XP
+      </button>
+      <button data-testid="add-more-xp" onClick={() => ctx.completeLesson("lesson-51", 50, 100, 3)}>
+        +50 XP
+      </button>
+      <button data-testid="mute" onClick={() => ctx.updateSettings({ sound: false })}>
+        Ton aus
+      </button>
+      <button data-testid="reset" onClick={ctx.resetProgress}>
+        Fortschritt löschen
       </button>
       <button data-testid="lose-heart" onClick={ctx.loseHeart}>
         ❤️ verlieren
@@ -76,6 +86,14 @@ vi.mock("./services/lessonGenerator", () => ({
   completeLesson: vi.fn(),
 }));
 
+vi.mock("./services/profileApi", () => ({
+  ensureProfile: vi.fn(),
+  loseHeart: vi.fn(),
+  refillHearts: vi.fn(),
+  resetProgress: vi.fn(),
+  saveSettings: vi.fn(),
+}));
+
 describe("UserProfileContext (Demo-Modus)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -117,7 +135,7 @@ describe("UserProfileContext (Demo-Modus)", () => {
     expect(screen.getByTestId("xp").textContent).toBe("50");
   });
 
-  it("addXp erhöht XP und berechnet Level (Level = floor(XP/100) + 1)", async () => {
+  it("ein Abschluss erhöht XP und berechnet Level (Level = floor(XP/100) + 1)", async () => {
     render(
       <Wrapper>
         <ContextConsumer />
@@ -125,7 +143,6 @@ describe("UserProfileContext (Demo-Modus)", () => {
     );
     await waitForProfileLoad();
     fireEvent.click(screen.getByTestId("add-xp"));
-    // addXp ist async; kurz warten
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByTestId("xp").textContent).toBe("50");
     expect(screen.getByTestId("level").textContent).toBe("1"); // 50/100 = 0 -> Level 1
@@ -140,7 +157,8 @@ describe("UserProfileContext (Demo-Modus)", () => {
     await waitForProfileLoad();
     // Zwei Mal 50 XP = 100 -> Level 2
     fireEvent.click(screen.getByTestId("add-xp"));
-    fireEvent.click(screen.getByTestId("add-xp"));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("50"));
+    fireEvent.click(screen.getByTestId("add-more-xp"));
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByTestId("xp").textContent).toBe("100");
     expect(screen.getByTestId("level").textContent).toBe("2");
@@ -230,6 +248,25 @@ describe("UserProfileContext (Demo-Modus)", () => {
       expect(profile.streak).toBe(1);
       expect(profile.lastLessonDate).toBe(new Date().toISOString().slice(0, 10));
     });
+  });
+
+  it("löscht den Fortschritt lokal und behält die Einstellungen", async () => {
+    localStorage.setItem(
+      "chemvibe_demo_profile",
+      JSON.stringify({ xp: 250, streak: 5, hearts: 1, level: 3, lastLessonDate: "2026-01-01", settings: { sound: false } })
+    );
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("0"));
+    expect(JSON.parse(localStorage.getItem("chemvibe_demo_profile"))).toMatchObject({
+      xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, settings: { sound: false },
+    });
+    expect(profileApi.resetProgress).not.toHaveBeenCalled();
   });
 
   it("persistiert das Demo-Profil in localStorage", async () => {
@@ -377,57 +414,84 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     });
   });
 
-  it("schreibt Offline-Fortschritt direkt in Appwrite, wenn Appwrite konfiguriert aber Backend down ist (Issue #127)", async () => {
-    databases.listDocuments.mockResolvedValueOnce({
-      documents: [
-        {
-          $id: "profile-1",
-          user_id: "user-1",
-          xp: 0,
-          streak: 0,
-          hearts: 3,
-          level: 1,
-          completed_lessons: [],
-          last_heart_regen: null,
-          last_lesson_date: null,
-          streak_freeze: 0,
-          daily_goal: 50,
-          settings: {},
-          $createdAt: new Date().toISOString(),
-        },
-      ],
-    });
-    mockCompleteLessonOnServer.mockResolvedValue({
-      offline: true,
-      xp: 30,
-      level: 1,
-      leveledUp: false,
-      lessonEntry: { lessonId: "lesson-1", heartsRemaining: 3 },
-    });
-    databases.updateDocument.mockResolvedValue({});
-
+  const DOC = {
+    $id: "profile-1", user_id: "user-1", xp: 120, streak: 2, hearts: 2, level: 2, completed_lessons: "[]",
+    last_heart_regen: "2026-01-01T10:00:00.000Z", settings: '{"sound":true}',
+  };
+  const renderOnline = async (documents = [DOC]) => {
+    databases.listDocuments.mockResolvedValue({ documents });
     render(
       <Wrapper>
         <ContextConsumer />
       </Wrapper>
     );
     await waitForProfileLoad();
+  };
 
-    fireEvent.click(screen.getByTestId("complete-lesson"));
-    await waitFor(() => {
-      expect(databases.updateDocument).toHaveBeenCalled();
-    });
+  afterEach(() => {
+    // Nichts davon darf die App selbst schreiben.
+    expect(databases.createDocument).not.toHaveBeenCalled();
+    expect(databases.updateDocument).not.toHaveBeenCalled();
+  });
 
-    const [dbId, collId, docId, data] = databases.updateDocument.mock.calls[0];
-    expect(dbId).toBe("chemvibe");
-    expect(collId).toBe("user_profiles");
-    expect(docId).toBe("profile-1");
-    expect(JSON.parse(data.completed_lessons)).toEqual(
-      expect.arrayContaining([expect.objectContaining({ lessonId: "lesson-1" })])
-    );
-    expect(data.xp).toBe(30);
-    expect(data.hearts).toBe(3);
-    expect(data.last_lesson_date).toBe(new Date().toISOString().slice(0, 10));
+  it("lässt ein fehlendes Profil vom Backend anlegen", async () => {
+    profileApi.ensureProfile.mockResolvedValue({ ...DOC, xp: 0 });
+    await renderOnline([]);
+    expect(profileApi.ensureProfile).toHaveBeenCalledWith("user-1");
+    expect(screen.getByTestId("hearts").textContent).toBe("2");
+  });
+
+  it("zeigt einen Herzverlust sofort und übernimmt die letzte Antwort", async () => {
+    const answers = [];
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("1"));
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("0"));
+    answers[0]({ ...DOC, hearts: 1 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByTestId("hearts").textContent).toBe("0");
+    answers[1]({ ...DOC, hearts: 0, xp: 121 });
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("121"));
+  });
+
+  it("schließt die Lektion erst ab, wenn der Herzverlust gespeichert ist", async () => {
+    let answer;
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    mockCompleteLessonOnServer.mockClear().mockResolvedValue({ xp: 150, level: 2 });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("1"));
+    fireEvent.click(screen.getByTestId("add-xp"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockCompleteLessonOnServer).not.toHaveBeenCalled();
+    answer({ ...DOC, hearts: 1 });
+    await waitFor(() => expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1));
+  });
+
+  it("behält den Herzverlust, wenn das Backend nicht antwortet", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    profileApi.loseHeart.mockRejectedValue(new TypeError("Failed to fetch"));
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(screen.getByTestId("hearts").textContent).toBe("1");
+    warn.mockRestore();
+  });
+
+  it("übernimmt aufgefüllte Herzen, Einstellungen und Zurücksetzen vom Backend", async () => {
+    profileApi.refillHearts.mockResolvedValue({ ...DOC, hearts: 3, last_heart_regen: null });
+    profileApi.saveSettings.mockResolvedValue({ ...DOC, xp: 125 });
+    profileApi.resetProgress.mockResolvedValue({ ...DOC, xp: 0 });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("regenerate-hearts"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("3"));
+    fireEvent.click(screen.getByTestId("mute"));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("125"));
+    expect(profileApi.saveSettings).toHaveBeenCalledWith("user-1", { sound: false });
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("0"));
   });
 
   it("reicht einen Serverfehler beim Lektionsabschluss an den Aufrufer weiter (kein stiller Erfolg)", async () => {
