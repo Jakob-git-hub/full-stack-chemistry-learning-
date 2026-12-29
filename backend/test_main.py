@@ -2434,6 +2434,37 @@ def test_complete_lesson_missing_profile_hearts_default_to_three(appwrite_db):
 
 
 # ---------------------------------------------------------------------------
+# Task 5 — Diagnose „Abschluss wird nicht gespeichert“ (H1: falsches Profil)
+# ---------------------------------------------------------------------------
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Task 5 Befund: complete_lesson nimmt documents[0] ohne Sortierung, "
+        "das Frontend (loadProfile) liest das neueste Profil (orderDesc $createdAt); "
+        "bei mehreren Profilen aktualisiert das Backend ein anderes Dokument als die UI anzeigt"
+    ),
+)
+def test_complete_lesson_selects_same_profile_as_ui(appwrite_db):
+    """Das Backend muss dasselbe Profil aktualisieren, das die UI lädt (neuestes zuerst)."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=3)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1"},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    queries = appwrite_db.list_documents.call_args.kwargs["queries"]
+    parsed = [json.loads(query) for query in queries]
+    assert {"method": "orderDesc", "attribute": "$createdAt"} in parsed
+
+
+# ---------------------------------------------------------------------------
 # #98 / #101 — admin & spider API key auth when key missing or wrong
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
