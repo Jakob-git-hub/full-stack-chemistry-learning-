@@ -4,6 +4,7 @@ vi.mock("appwrite", () => ({
   Client: vi.fn(() => ({
     setEndpoint: vi.fn().mockReturnThis(),
     setProject: vi.fn().mockReturnThis(),
+    ping: vi.fn(),
   })),
   Databases: vi.fn(() => ({
     listDocuments: vi.fn(),
@@ -26,6 +27,7 @@ import {
   fetchLessonById,
   fetchDrafts,
   fetchPublishedLessons,
+  testAppwriteConnection,
 } from "./appwrite";
 
 const mockListDocuments = databases.listDocuments;
@@ -224,6 +226,35 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
   it("fetchLessonById wirft Fehler weiter, wenn das Dokument fehlt", async () => {
     mockGetDocument.mockRejectedValue(new Error("Nicht gefunden"));
     await expect(fetchLessonById("missing")).rejects.toThrow("Nicht gefunden");
+  });
+
+  describe("Demo-Modus ohne Appwrite-Aufrufe (#174)", () => {
+    it("testAppwriteConnection pingt im Demo-Modus nicht und liefert false", async () => {
+      vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "");
+      const result = await testAppwriteConnection();
+      expect(client.ping).not.toHaveBeenCalled();
+      expect(result).toBe(false);
+    });
+
+    it("fetchPublishedLessons ruft im Demo-Modus nichts ab und liefert []", async () => {
+      vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "");
+      const result = await fetchPublishedLessons();
+      expect(mockListDocuments).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
+    });
+
+    it("testAppwriteConnection pingt bei gesetzter Projekt-ID", async () => {
+      client.ping.mockResolvedValue({});
+      const result = await testAppwriteConnection();
+      expect(client.ping).toHaveBeenCalled();
+      expect(result).toBe(true);
+    });
+
+    it("fetchPublishedLessons fragt bei gesetzter Projekt-ID Appwrite ab", async () => {
+      mockListDocuments.mockResolvedValue({ documents: [] });
+      await fetchPublishedLessons();
+      expect(mockListDocuments).toHaveBeenCalled();
+    });
   });
 
   it("APPWRITE_CONFIG enthält die erwarteten Collection-IDs", () => {

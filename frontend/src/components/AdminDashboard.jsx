@@ -99,6 +99,12 @@ export default function AdminDashboard({ onClose, onPublish }) {
   }, [drafts, search, category, order]);
 
   const open = async (lesson) => {
+    // Demo-Entwürfe liegen nur lokal vor; ein Serveraufruf würde scheitern (#173).
+    const local = DEMO_DRAFTS.find((draft) => draft.id === lesson.id);
+    if (local) {
+      setPreview(local);
+      return;
+    }
     setOpening(lesson.id);
     setError("");
     try {

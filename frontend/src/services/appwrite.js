@@ -42,6 +42,7 @@ if (tracking) {
  * Aufruf in main.jsx nach React-Mount.
  */
 export async function testAppwriteConnection() {
+  if (isDemoMode()) return false;
   try {
     await client.ping();
     console.log("✅ Appwrite connected successfully");
@@ -220,6 +221,7 @@ export async function fetchDrafts() {
  * Lädt alle veröffentlichten Lektionen (für den öffentlichen Lernpfad).
  */
 export async function fetchPublishedLessons() {
+  if (isDemoMode()) return [];
   return fetchLessons("published");
 }
 
