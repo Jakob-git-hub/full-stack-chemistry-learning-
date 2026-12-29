@@ -78,8 +78,8 @@ The standalone spider can also push items to `POST /scraped-data`.
 
 - Task types are listed in `TASK_TYPES`. A new type also needs `Challenge`
   fields, `TYPE_INSTRUCTIONS`, `validate_challenge` and a frontend renderer.
-- Auth dependencies: `require_appwrite_admin` (JWT in `X-Appwrite-JWT`, user in
-  `ADMIN_USER_IDS` or profile `is_admin`, or `X-Admin-Api-Key`),
+- Auth dependencies: `require_appwrite_admin` (JWT in `X-Appwrite-JWT`, account with
+  the Appwrite label `admin` or in `ADMIN_USER_IDS`, or `X-Admin-Api-Key`),
   `require_spider_api_key`, `get_authenticated_appwrite_user`.
 - Fetched URLs go through `is_allowed_url` (SSRF guard).
 - XP comes from the stored lesson difficulty, never from the client.
