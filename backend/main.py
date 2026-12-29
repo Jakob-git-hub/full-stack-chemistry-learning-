@@ -157,7 +157,8 @@ SPIDER_API_KEY = os.getenv("SPIDER_API_KEY", "")
 # ---------------------------------------------------------------------------
 # Rate limiting configuration (simple in-memory sliding window)
 # ---------------------------------------------------------------------------
-RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "60"))  # requests per window
+# Pro Adresse, nicht pro Person: Eine Schulklasse teilt sich oft eine Adresse.
+RATE_LIMIT_REQUESTS = int(os.getenv("RATE_LIMIT_REQUESTS", "300"))  # requests per window
 RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
 # Cap the number of distinct IPs tracked in memory so the dict cannot grow
 # unboundedly under a flood of unique client addresses.
@@ -170,15 +171,15 @@ MAX_INGEST_ITEMS = int(os.getenv("MAX_INGEST_ITEMS", "100"))
 # Comma-separated list of trusted reverse-proxy IPs. X-Forwarded-For is only
 # honored when the direct peer is one of these; otherwise the header is
 # ignored so clients cannot spoof their address. Empty (default) = trust none.
-# NOTE: Behind Heroku's router the direct peer is the router IP, so
-# TRUSTED_PROXY_IPS must be set to that IP for X-Forwarded-For-based client IP
-# detection to work; otherwise every request is attributed to the router IP and
-# shares a single rate-limit bucket.
+# Auf Heroku ist das nicht nötig, siehe ON_HEROKU.
 TRUSTED_PROXY_IPS = {
     ip.strip()
     for ip in os.getenv("TRUSTED_PROXY_IPS", "").split(",")
     if ip.strip()
 }
+# Heroku setzt DYNO in jedem Dyno. Dort kommt jede Anfrage über den Router, und der
+# hängt die Adresse des Clients als letzten Eintrag an X-Forwarded-For an.
+ON_HEROKU = bool(os.getenv("DYNO"))
 _rate_limit_state: dict[str, list[float]] = {}
 # Per-user Locks, um die kritische Sektion in /lessons/complete zu serialisieren
 # und doppelte Einträge bei gleichzeitigen Abschlüssen derselben Lektion zu vermeiden.
@@ -198,9 +199,16 @@ def _client_ip(request: Request) -> str:
     Uses the direct TCP peer (request.client.host). The X-Forwarded-For
     header is only trusted when the peer is a configured trusted proxy
     (TRUSTED_PROXY_IPS); the left-most forwarded entry is then used.
+    On Heroku the last entry is used, which the router itself appends.
     Falls back to "unknown" when there is no peer info.
     """
     peer = request.client.host if request.client else None
+    if ON_HEROKU:
+        candidate = ",".join(request.headers.getlist("x-forwarded-for")).split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            return peer or "unknown"
     if peer and peer in TRUSTED_PROXY_IPS:
         forwarded_for = request.headers.get("x-forwarded-for")
         if forwarded_for:
@@ -518,14 +526,6 @@ app = FastAPI(
 # ALLOWED_ORIGINS to an explicit origin list to enable credentialed CORS.
 _ALLOW_ALL_ORIGINS = "*" in ALLOWED_ORIGINS
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
-    allow_credentials=not _ALLOW_ALL_ORIGINS,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 
 # Infrastructure endpoints exempt from rate limiting.
 _RATE_LIMIT_EXEMPT_PATHS = frozenset({"/health", "/docs", "/redoc", "/openapi.json"})
@@ -547,6 +547,17 @@ async def rate_limit_middleware(request: Request, call_next: Callable) -> JSONRe
             headers={"Retry-After": str(RATE_LIMIT_WINDOW_SECONDS)},
         )
     return await call_next(request)
+
+
+# Erst nach dem Limit registriert, also außen: So zählen Preflights nicht mit, und
+# auch ein 429 trägt CORS-Header. Sonst sieht der Browser nur einen Netzwerkfehler.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=not _ALLOW_ALL_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # ---------------------------------------------------------------------------
 # LangChain LLM instance
@@ -2193,13 +2204,35 @@ async def _find_profile(databases: Databases, user_id: str) -> Optional[dict[str
 
 
 async def _load_profile(databases: Databases, user_id: str) -> dict[str, Any]:
+    """Das Profil des Nutzers. Fehlt es, wird es angelegt.
+
+    Das Anlegen bei der Registrierung kann scheitern, etwa beim Neustart des Servers.
+    Dann holt es der nächste Aufruf nach, und kein Fortschritt geht verloren.
+    """
     profile = await _find_profile(databases, user_id)
-    if profile is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User profile not found",
+    if profile is not None:
+        return profile
+    try:
+        return await run_appwrite(
+            databases.create_document,
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+            document_id=ID.unique(),
+            data={
+                **FRESH_PROGRESS,
+                "user_id": user_id,
+                "streak_freeze": 0,
+                "daily_goal": 50,
+                "settings": json.dumps(DEFAULT_SETTINGS),
+            },
+            permissions=[Permission.read(Role.user(user_id))],
         )
-    return profile
+    except AppwriteException as exc:
+        # 409: Ein anderer Prozess war schneller (user_id ist eindeutig).
+        profile = await _find_profile(databases, user_id) if exc.code == 409 else None
+        if profile is None:
+            raise
+        return profile
 
 
 def _current_hearts(
@@ -2229,7 +2262,6 @@ def _current_hearts(
 async def _change_profile(
     user: dict[str, Any],
     change: Callable[[dict[str, Any]], dict[str, Any]],
-    create: bool = False,
 ) -> dict[str, Any]:
     """Liest das eigene Profil, speichert die Felder aus `change` und gibt es zurück."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
@@ -2245,21 +2277,6 @@ async def _change_profile(
     databases = get_databases()
     async with _get_completion_lock(user_id):
         try:
-            if create and await _find_profile(databases, user_id) is None:
-                return await run_appwrite(
-                    databases.create_document,
-                    database_id=APPWRITE_DATABASE_ID,
-                    collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                    document_id=ID.unique(),
-                    data={
-                        **FRESH_PROGRESS,
-                        "user_id": user_id,
-                        "streak_freeze": 0,
-                        "daily_goal": 50,
-                        "settings": json.dumps(DEFAULT_SETTINGS),
-                    },
-                    permissions=[Permission.read(Role.user(user_id))],
-                )
             profile = await _load_profile(databases, user_id)
             data = change(profile)
             if not data:
@@ -2283,7 +2300,7 @@ async def _change_profile(
 @app.post("/profile")
 async def ensure_profile(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
     """Gibt das eigene Profil zurück und legt es beim ersten Mal an."""
-    return await _change_profile(user, lambda profile: {}, create=True)
+    return await _change_profile(user, lambda profile: {})
 
 
 @app.post("/profile/hearts/lose")
