@@ -1700,6 +1700,12 @@ def test_constant_time_compare_length_mismatch_false():
     assert main._constant_time_compare("short", "much-longer-key") is False
 
 
+def test_constant_time_compare_non_ascii():
+    """compare_digest nimmt nur ASCII-Strings an, deshalb wird vorher kodiert."""
+    assert main._constant_time_compare("schlüssel", "schlüssel") is True
+    assert main._constant_time_compare("schlüssel", "schluessel") is False
+
+
 async def test_constant_time_compare_empty_true():
     assert main._constant_time_compare("", "") is True
 
