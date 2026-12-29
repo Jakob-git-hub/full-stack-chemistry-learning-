@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
-import { Account, ID, Permission, Query, Role } from "appwrite";
-import { client, databases, APPWRITE_CONFIG, tracking } from "../services/appwrite";
-import { createProfileDocument } from "../services/profileData";
+import { Account, ID } from "appwrite";
+import { client, tracking } from "../services/appwrite";
 
 // ---------------------------------------------------------------------------
 // Auth Context
@@ -77,33 +76,7 @@ export function AuthProvider({ children }) {
       // Automatisch einloggen nach Registrierung
       await login(email, password);
 
-      // Erstelle Benutzerprofil in der user_profiles Collection. Vorher
-      // prüfen, ob bereits ein Profil existiert (loadProfile während des
-      // Logins kann bereits eines anlegen), um Duplikate zu vermeiden
-      // (Issue #127).
-      const existing = await databases.listDocuments(
-        APPWRITE_CONFIG.DATABASE_ID,
-        APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
-        [Query.equal("user_id", newUser.$id)]
-      );
-      if (existing.documents.length === 0) {
-        try {
-          await databases.createDocument(
-            APPWRITE_CONFIG.DATABASE_ID,
-            APPWRITE_CONFIG.PROFILES_COLLECTION_ID,
-            ID.unique(),
-            createProfileDocument(newUser.$id),
-            [
-              Permission.read(Role.user(newUser.$id)),
-              Permission.update(Role.user(newUser.$id)),
-              Permission.delete(Role.user(newUser.$id)),
-            ]
-          );
-        } catch (profileErr) {
-          console.warn("Konnte Benutzerprofil nicht erstellen:", profileErr);
-        }
-      }
-
+      // Das Profil legt das Backend an, sobald der UserProfileContext es lädt.
       tracking?.track("signup_completed", { props: { method: "email" } });
 
       return newUser;

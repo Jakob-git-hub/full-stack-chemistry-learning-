@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import quote
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Optional
 
 from dotenv import load_dotenv
@@ -38,7 +38,9 @@ import httpx
 from appwrite.client import Client
 from appwrite.exception import AppwriteException
 from appwrite.id import ID
+from appwrite.permission import Permission
 from appwrite.query import Query as AppwriteQuery
+from appwrite.role import Role
 from appwrite.services.account import Account
 from appwrite.services.databases import Databases
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, status
@@ -2081,6 +2083,8 @@ async def verify_admin_access(_: None = Depends(require_appwrite_admin)):
 # the previous flat 30 XP default.)
 XP_BY_DIFFICULTY = {"easy": 20, "medium": 30, "hard": 50}
 DEFAULT_XP_REWARD = XP_BY_DIFFICULTY["medium"]
+# Fest eingebaute Lektionen (frontend/src/data/baseLessons.js), nicht in Appwrite.
+BASE_LESSON_IDS = {"demo-1", "demo-2", "demo-3"}
 
 
 def _lesson_difficulty_from_doc(doc: dict[str, Any]) -> Optional[str]:
@@ -2103,9 +2107,15 @@ def _lesson_difficulty_from_doc(doc: dict[str, Any]) -> Optional[str]:
 async def _lesson_xp_reward(databases: Databases, lesson_id: str) -> int:
     """Derive the XP reward for a lesson from its stored difficulty.
 
-    Falls back to the medium reward when the lesson cannot be loaded or
-    declares no difficulty — the client is never trusted to report XP.
+    Falls back to the medium reward when Appwrite is temporarily unavailable or
+    the lesson declares no difficulty — the client is never trusted to report
+    XP. Unknown and unpublished lessons are rejected with 404.
     """
+    if lesson_id in BASE_LESSON_IDS:
+        return DEFAULT_XP_REWARD
+    unknown = HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="Lektion nicht gefunden"
+    )
     try:
         doc = await run_appwrite(
             databases.get_document,
@@ -2114,14 +2124,213 @@ async def _lesson_xp_reward(databases: Databases, lesson_id: str) -> int:
             document_id=lesson_id,
         )
     except Exception as exc:  # noqa: BLE001
+        # 400: Die ID hat kein gültiges Format, 404: Die Lektion gibt es nicht.
+        if getattr(exc, "code", None) in (400, 404):
+            raise unknown from exc
         logger.warning(
             "Lesson %s could not be loaded for XP derivation; using default: %s",
             lesson_id,
             exc,
         )
         return DEFAULT_XP_REWARD
+    if doc.get("status", "published") != "published":
+        raise unknown
     difficulty = _lesson_difficulty_from_doc(doc)
     return XP_BY_DIFFICULTY.get(difficulty or "", DEFAULT_XP_REWARD)
+
+
+# ---------------------------------------------------------------------------
+# Profil: Fortschritt schreibt nur das Backend, die App liest ihn nur.
+# ---------------------------------------------------------------------------
+MAX_HEARTS = 3
+HEART_REGEN = timedelta(minutes=30)
+# Die Uhren von Browser und Server gehen nie ganz gleich.
+HEART_REGEN_TOLERANCE = timedelta(minutes=1)
+FRESH_PROGRESS = {
+    "xp": 0,
+    "streak": 0,
+    "hearts": MAX_HEARTS,
+    "level": 1,
+    "completed_lessons": "[]",
+    "last_heart_regen": None,
+    "last_lesson_date": None,
+}
+DEFAULT_SETTINGS = {
+    "sound": True,
+    "notifications": True,
+    "language": "de",
+    "demoMode": False,
+}
+
+
+class ProfileSettingsRequest(BaseModel):
+    """Einstellungen, die Lernende ändern dürfen; alles andere wird ignoriert."""
+
+    sound: Optional[bool] = None
+    notifications: Optional[bool] = None
+    language: Optional[Literal["de", "en"]] = None
+
+
+async def _find_profile(databases: Databases, user_id: str) -> Optional[dict[str, Any]]:
+    """Das neueste Profil des Nutzers, wie loadProfile im Frontend."""
+    result = await run_appwrite(
+        databases.list_documents,
+        database_id=APPWRITE_DATABASE_ID,
+        collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+        queries=[
+            AppwriteQuery.equal("user_id", user_id),
+            AppwriteQuery.order_desc("$createdAt"),
+        ],
+    )
+    documents = result["documents"]
+    return documents[0] if documents else None
+
+
+async def _load_profile(databases: Databases, user_id: str) -> dict[str, Any]:
+    profile = await _find_profile(databases, user_id)
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User profile not found",
+        )
+    return profile
+
+
+def _current_hearts(
+    profile: dict[str, Any], now: datetime
+) -> tuple[int, Optional[str]]:
+    """Herzen samt fälliger Auffüllung (alle 30 Minuten eins) und Start der Uhr."""
+    stored = profile.get("hearts")
+    hearts = MAX_HEARTS if stored is None else int(stored)
+    if hearts >= MAX_HEARTS:
+        return MAX_HEARTS, None
+    since_text = profile.get("last_heart_regen")
+    try:
+        since = datetime.fromisoformat(str(since_text).replace("Z", "+00:00"))
+    except ValueError:
+        return hearts, now.isoformat()
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+    due = max(0, (now - since + HEART_REGEN_TOLERANCE) // HEART_REGEN)
+    if not due:
+        return hearts, since_text
+    hearts = min(MAX_HEARTS, hearts + due)
+    if hearts >= MAX_HEARTS:
+        return hearts, None
+    return hearts, (since + due * HEART_REGEN).isoformat()
+
+
+async def _change_profile(
+    user: dict[str, Any],
+    change: Callable[[dict[str, Any]], dict[str, Any]],
+    create: bool = False,
+) -> dict[str, Any]:
+    """Liest das eigene Profil, speichert die Felder aus `change` und gibt es zurück."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+    user_id = user.get("$id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session"
+        )
+    databases = get_databases()
+    async with _get_completion_lock(user_id):
+        try:
+            if create and await _find_profile(databases, user_id) is None:
+                return await run_appwrite(
+                    databases.create_document,
+                    database_id=APPWRITE_DATABASE_ID,
+                    collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                    document_id=ID.unique(),
+                    data={
+                        **FRESH_PROGRESS,
+                        "user_id": user_id,
+                        "streak_freeze": 0,
+                        "daily_goal": 50,
+                        "settings": json.dumps(DEFAULT_SETTINGS),
+                    },
+                    permissions=[Permission.read(Role.user(user_id))],
+                )
+            profile = await _load_profile(databases, user_id)
+            data = change(profile)
+            if not data:
+                return profile
+            await run_appwrite(
+                databases.update_document,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                document_id=profile["$id"],
+                data=data,
+            )
+            return {**profile, **data}
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _api_error(
+                status.HTTP_502_BAD_GATEWAY, "Profil konnte nicht gespeichert werden", exc
+            )
+
+
+@app.post("/profile")
+async def ensure_profile(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
+    """Gibt das eigene Profil zurück und legt es beim ersten Mal an."""
+    return await _change_profile(user, lambda profile: {}, create=True)
+
+
+@app.post("/profile/hearts/lose")
+async def lose_heart(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
+    """Zieht nach einem Fehler ein Herz ab."""
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        hearts, since = _current_hearts(profile, now)
+        return {
+            "hearts": max(0, hearts - 1),
+            "last_heart_regen": since or now.isoformat(),
+        }
+
+    return await _change_profile(user, change)
+
+
+@app.post("/profile/hearts/refill")
+async def refill_hearts(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
+    """Füllt die Herzen auf, die nach der Serveruhr fällig sind."""
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        hearts, since = _current_hearts(profile, datetime.now(timezone.utc))
+        if (hearts, since) == (profile.get("hearts"), profile.get("last_heart_regen")):
+            return {}
+        return {"hearts": hearts, "last_heart_regen": since}
+
+    return await _change_profile(user, change)
+
+
+@app.post("/profile/reset")
+async def reset_progress(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
+    """Löscht den eigenen Fortschritt; Einstellungen bleiben."""
+    return await _change_profile(user, lambda profile: dict(FRESH_PROGRESS))
+
+
+@app.patch("/profile/settings")
+async def update_profile_settings(
+    request: ProfileSettingsRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Ändert nur die übergebenen Einstellungen."""
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        try:
+            stored = _parse_json(profile.get("settings"))
+        except ValueError:
+            stored = None
+        settings = stored if isinstance(stored, dict) else DEFAULT_SETTINGS
+        changes = request.model_dump(exclude_none=True)
+        return {"settings": json.dumps({**settings, **changes})} if changes else {}
+
+    return await _change_profile(user, change)
 
 
 @app.post("/lessons/complete")
@@ -2143,24 +2352,7 @@ async def complete_lesson(
 
     async with _get_completion_lock(user_id):
         try:
-            result = await run_appwrite(
-                databases.list_documents,
-                database_id=APPWRITE_DATABASE_ID,
-                collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                queries=[
-                    AppwriteQuery.equal("user_id", user_id),
-                    AppwriteQuery.order_desc("$createdAt"),
-                ],
-            )
-            documents = result["documents"]
-            if not documents:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="User profile not found",
-                )
-
-            # Wie loadProfile im Frontend: das neueste Profil (orderDesc $createdAt).
-            profile = documents[0]
+            profile = await _load_profile(databases, user_id)
             # completed_lessons ist ein Text-Attribut: JSON-String speichern/lesen.
             completed_raw = profile.get("completed_lessons")
             if isinstance(completed_raw, str):
@@ -2197,16 +2389,16 @@ async def complete_lesson(
                 else await _lesson_xp_reward(databases, request.lesson_id)
             )
 
-            # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
-            # Herzstand nach dem Lektionsabschluss).
-            new_hearts = int(request.hearts_remaining)
+            # Es gilt der gespeicherte Herzstand; der Client kann ihn nur senken
+            # (falls ein Herzverlust den Server vorher nicht erreicht hat).
             stored_hearts = profile.get("hearts")
-            current_hearts = 3 if stored_hearts is None else int(stored_hearts)
+            stored_hearts = MAX_HEARTS if stored_hearts is None else int(stored_hearts)
+            new_hearts = min(request.hearts_remaining, stored_hearts)
             last_heart_regen = profile.get("last_heart_regen")
-            if new_hearts >= 3:
+            if new_hearts >= MAX_HEARTS:
                 last_heart_regen = None
-            elif new_hearts < current_hearts:
-                last_heart_regen = now.isoformat()
+            elif new_hearts < stored_hearts:
+                last_heart_regen = last_heart_regen or now.isoformat()
 
             entry = {
                 "lessonId": request.lesson_id,
@@ -2234,8 +2426,6 @@ async def complete_lesson(
             if already_completed or last_lesson_date == today:
                 streak = int(profile.get("streak") or 0)
             else:
-                from datetime import timedelta
-
                 yesterday = (now.date() - timedelta(days=1)).isoformat()
                 streak = (
                     int(profile.get("streak") or 0) + 1

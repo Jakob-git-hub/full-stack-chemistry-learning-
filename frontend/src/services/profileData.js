@@ -18,22 +18,6 @@ export function createDefaultProfile(demoMode) {
   };
 }
 
-export function createProfileDocument(userId, demoMode = false) {
-  const profile = createDefaultProfile(demoMode);
-  return {
-    user_id: userId,
-    xp: profile.xp,
-    streak: profile.streak,
-    hearts: profile.hearts,
-    level: profile.level,
-    // Text-Attribute in Appwrite: JSON serialisieren (siehe mapProfileDocument)
-    completed_lessons: JSON.stringify(profile.completedLessons),
-    streak_freeze: profile.streakFreeze,
-    daily_goal: profile.dailyGoal,
-    settings: JSON.stringify(profile.settings),
-  };
-}
-
 function parseJsonAttribute(value, fallback) {
   if (value == null) return fallback;
   if (typeof value !== "string") return value; // already parsed (z.B. Legacy/Demo)

@@ -56,9 +56,12 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    in the UI.
 3. The admin edits and publishes. Learners read published lessons **directly
    from Appwrite** (`services/appwrite.js`).
-4. `POST /lessons/complete` updates XP, streak and hearts server-side. Server
-   errors are shown with a retry; only network failures fall back to
-   `localStorage`.
+4. `POST /lessons/complete` updates XP, streak and hearts server-side. Errors,
+   including network failures, are shown with a retry.
+5. The profile is read directly from Appwrite but written only by the backend:
+   `POST /profile` (create), `/profile/hearts/lose`, `/profile/hearts/refill`,
+   `/profile/reset`, `PATCH /profile/settings` (`services/profileApi.js`). Built-in
+   lesson ids are mirrored in `BASE_LESSON_IDS`.
 
 The standalone spider can also push items to `POST /scraped-data`.
 

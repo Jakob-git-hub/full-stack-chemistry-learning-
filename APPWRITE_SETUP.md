@@ -69,7 +69,7 @@
 4. **Indexes**:
    - `user_id` (Key: `user_id`, Type: **Unique**)
 
-5. **Permissions** — table-level permission is only `create("users")`. Enable **Document Security** on the collection, and give each document per-user permissions (`read`/`update` for `user:{user_id}`) when it is created. The frontend passes these permissions at document creation time. The live collection uses document security; without it, document-level permissions are ignored.
+5. **Permissions** — grant no table-level permissions. Enable **Document Security** on the collection; the backend creates each document with only `read` for `user:{user_id}`. The app reads the profile directly and changes it only through the backend (`/profile`, `/lessons/complete`).
 
 ## 4. Configure Authentication
 

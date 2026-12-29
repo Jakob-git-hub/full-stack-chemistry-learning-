@@ -19,14 +19,14 @@ mocked — no real network requests are made.
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from langchain_core.messages import HumanMessage, SystemMessage
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
@@ -3305,3 +3305,167 @@ def test_complete_lesson_keeps_progress_with_sdk_documents(appwrite_db):
     lesson_ids = {entry["lessonId"] for entry in json.loads(data["completed_lessons"])}
     assert lesson_ids == {"alt", "neu"}
     assert data["xp"] == 30 + main.DEFAULT_XP_REWARD
+
+
+# ---------------------------------------------------------------------------
+# Profil: Fortschritt schreibt nur das Backend
+# ---------------------------------------------------------------------------
+def _minutes_ago(minutes):
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+
+
+def _stored(appwrite_db):
+    return appwrite_db.update_document.call_args.kwargs["data"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("post", "/profile"),
+        ("post", "/profile/hearts/lose"),
+        ("post", "/profile/hearts/refill"),
+        ("post", "/profile/reset"),
+        ("patch", "/profile/settings"),
+    ],
+)
+def test_profile_endpoints_require_session(appwrite_db, method, path):
+    response = client.request(method, path, json={})
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_ensure_profile_creates_read_only_document(appwrite_db):
+    appwrite_db.list_documents.return_value = {"documents": []}
+    appwrite_db.create_document.return_value = {"$id": "new", "xp": 0}
+
+    response = client.post(
+        "/profile", json={"xp": 9999, "user_id": "other"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    kwargs = appwrite_db.create_document.call_args.kwargs
+    assert kwargs["data"]["user_id"] == "test-admin-user"
+    assert kwargs["data"]["xp"] == 0
+    assert kwargs["permissions"] == ['read("user:test-admin-user")']
+
+
+def test_ensure_profile_returns_existing(appwrite_db):
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts(xp=70)]}
+    response = client.post("/profile", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.json()["xp"] == 70
+    appwrite_db.create_document.assert_not_called()
+    appwrite_db.update_document.assert_not_called()
+
+
+@pytest.mark.parametrize(("hearts", "expected"), [(3, 2), (1, 0), (0, 0)])
+def test_lose_heart(appwrite_db, hearts, expected):
+    since = None if hearts == 3 else _minutes_ago(5)
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=hearts, last_heart_regen=since)]
+    }
+    response = client.post("/profile/hearts/lose", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.json()["hearts"] == expected
+    assert _stored(appwrite_db)["hearts"] == expected
+    assert _stored(appwrite_db)["last_heart_regen"] == (since or ANY)
+    assert _stored(appwrite_db)["last_heart_regen"] is not None
+
+
+@pytest.mark.parametrize(
+    ("hearts", "minutes", "expected"), [(1, 31, 2), (0, 65, 2), (1, 300, 3), (2, 29.5, 3)]
+)
+def test_refill_hearts(appwrite_db, hearts, minutes, expected):
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            _profile_with_hearts(hearts=hearts, last_heart_regen=_minutes_ago(minutes))
+        ]
+    }
+    response = client.post("/profile/hearts/refill", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.json()["hearts"] == expected
+    assert (_stored(appwrite_db)["last_heart_regen"] is None) == (expected == 3)
+
+
+def test_refill_hearts_waits_until_due(appwrite_db):
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=1, last_heart_regen=_minutes_ago(20))]
+    }
+    response = client.post("/profile/hearts/refill", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.json()["hearts"] == 1
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_reset_progress(appwrite_db):
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(xp=500, streak=4, level=6, hearts=0)]
+    }
+    response = client.post("/profile/reset", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert _stored(appwrite_db) == main.FRESH_PROGRESS
+
+
+def test_profile_settings_change_nothing_else(appwrite_db):
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(settings='{"sound": true, "language": "de"}')]
+    }
+    response = client.patch(
+        "/profile/settings",
+        json={"sound": False, "xp": 9999, "is_admin": True},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    stored = _stored(appwrite_db)
+    assert set(stored) == {"settings"}
+    assert json.loads(stored["settings"]) == {"sound": False, "language": "de"}
+
+
+def test_profile_appwrite_error_returns_502(appwrite_db):
+    appwrite_db.list_documents.side_effect = RuntimeError("secret detail")
+    response = client.post("/profile/reset", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_502_BAD_GATEWAY
+    assert "secret" not in response.text
+
+
+def test_complete_lesson_cannot_raise_hearts(appwrite_db):
+    since = _minutes_ago(5)
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=1, last_heart_regen=since)]
+    }
+    appwrite_db.get_document.return_value = {"status": "published", "challenge": "{}"}
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "hearts_remaining": 3},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert _stored(appwrite_db)["hearts"] == 1
+    assert _stored(appwrite_db)["last_heart_regen"] == since
+
+
+@pytest.mark.parametrize("code", [400, 404])
+def test_complete_lesson_rejects_unknown_lesson(appwrite_db, code):
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts()]}
+    appwrite_db.get_document.side_effect = AppwriteException("unknown", code)
+    response = client.post(
+        "/lessons/complete", json={"lesson_id": "nope"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_complete_lesson_rejects_draft(appwrite_db):
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts()]}
+    appwrite_db.get_document.return_value = {"status": "draft", "challenge": "{}"}
+    response = client.post(
+        "/lessons/complete", json={"lesson_id": "draft"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_complete_builtin_lesson_needs_no_document(appwrite_db):
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts()]}
+    response = client.post(
+        "/lessons/complete", json={"lesson_id": "demo-1"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert _stored(appwrite_db)["xp"] == main.DEFAULT_XP_REWARD
+    appwrite_db.get_document.assert_not_called()

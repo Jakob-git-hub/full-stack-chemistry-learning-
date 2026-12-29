@@ -75,7 +75,7 @@ function writeCompletedLessons(entries) {
   }
 }
 
-async function requestAdminEndpoint(path, options = {}, jwt = null) {
+export async function requestAdminEndpoint(path, options = {}, jwt = null) {
   const token = jwt ?? (await new Account(client).createJWT()).jwt;
   const response = await fetch(`${BACKEND_API_URL}${path}`, {
     ...options,
@@ -255,11 +255,10 @@ export async function importLesson({ jsonText, topic }) {
  *
  * Im Demo-Modus (Appwrite nicht konfiguriert) wird der Abschluss in
  * localStorage persistiert und ein backend-ähnliches Ergebnis ({ xp, level,
- * streak, leveledUp, lessonEntry, offline: true }) zurückgegeben. Der
- * Offline-Fallback greift nur, wenn das Backend nicht erreichbar ist (z. B.
- * „Failed to fetch“). Antwortet der Server mit einem Fehler (HTTP-Status) oder
- * weist Appwrite die Sitzung ab, wird der Fehler geworfen, damit die UI einen
- * erneuten Versuch anbieten kann, statt still Erfolg zu melden. Der Abschluss
+ * streak, leveledUp, lessonEntry, offline: true }) zurückgegeben. Mit Appwrite
+ * speichert nur das Backend. Antwortet es mit einem Fehler oder gar nicht, wird
+ * der Fehler geworfen, damit die UI einen erneuten Versuch anbieten kann, statt
+ * still Erfolg zu melden. Der lokale Abschluss
  * wird sowohl unter `chemvibe_completed_lessons` (Abwärtskompatibilität) als
  * auch – in derselben Shape, die UserProfileContext liest und schreibt – im
  * Demo-Profil unter `chemvibe_demo_profile` gespiegelt, damit XP, Level,
@@ -382,40 +381,21 @@ export async function completeLesson({
     return completeLocally();
   }
 
-  try {
-    return await requestAdminEndpoint("/lessons/complete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lesson_id: lessonId,
-        xp_reward: xpReward,
-        score,
-        hearts_remaining: heartsRemaining,
-        lesson_title: lessonTitle,
-        lesson_category: lessonCategory,
-        time_spent_seconds: timeSpentSeconds,
-      }),
-    });
-  } catch (err) {
-    // Der Server hat geantwortet (HTTP-Fehler) oder Appwrite hat die Sitzung
-    // abgelehnt: nicht still lokal speichern, sondern den Fehler weitergeben.
-    if (
-      typeof err?.status === "number" ||
-      (typeof err?.code === "number" && err.code >= 400)
-    ) {
-      console.error(
-        "Lektionsabschluss konnte nicht gespeichert werden:",
-        err.message
-      );
-      throw err;
-    }
-    // Backend nicht erreichbar → lokaler Fallback, damit die UI nicht abstürzt
-    console.warn(
-      "Backend nicht erreichbar, speichere Lektionsabschluss lokal:",
-      err.message
-    );
-    return completeLocally();
-  }
+  // Fehler gehen an den Aufrufer: Die App zeigt sie mit „Erneut speichern“.
+  // Lokal gilt nichts als gespeichert, denn den Fortschritt schreibt nur das Backend.
+  return requestAdminEndpoint("/lessons/complete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      lesson_id: lessonId,
+      xp_reward: xpReward,
+      score,
+      hearts_remaining: heartsRemaining,
+      lesson_title: lessonTitle,
+      lesson_category: lessonCategory,
+      time_spent_seconds: timeSpentSeconds,
+    }),
+  });
 }
 
 export async function generateLessonViaSpider({
