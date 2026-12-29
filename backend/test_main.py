@@ -3144,3 +3144,97 @@ def test_lesson_system_prompt_default_source_hint_unchanged():
     """Der Standard-Hinweis reproduziert den bisherigen Prompt-Text."""
     prompt = main._lesson_system_prompt("Ester", "medium", "quiz", "single", None)
     assert "aus den gescrapten\nRohdaten" in prompt
+
+
+# ---------------------------------------------------------------------------
+# Appwrite-SDK-Dokumente werden flach gelesen (_sdk_to_dict)
+# ---------------------------------------------------------------------------
+from appwrite.models.document import Document  # noqa: E402
+from appwrite.models.document_list import DocumentList  # noqa: E402
+
+
+def _sdk_document_response(**fields):
+    """Antwort-Dict eines Appwrite-Dokuments mit Systemfeldern und eigenen Feldern."""
+    response = {
+        "$id": "doc-1",
+        "$sequence": "1",
+        "$collectionId": "lessons",
+        "$databaseId": "chemvibe",
+        "$createdAt": "2026-12-29T10:00:00+00:00",
+        "$updatedAt": "2026-12-29T10:00:00+00:00",
+        "$permissions": [],
+    }
+    response.update(fields)
+    return response
+
+
+def _sdk_document(**fields):
+    """Echtes SDK-Modell `Document` mit den übergebenen eigenen Feldern."""
+    return Document.with_data(_sdk_document_response(**fields), dict)
+
+
+def test_sdk_to_dict_flattens_document():
+    result = main._sdk_to_dict(_sdk_document(title="T", challenge="{}"))
+    assert result["title"] == "T"
+    assert result["challenge"] == "{}"
+    assert result["$id"] == "doc-1"
+    assert "data" not in result
+
+
+def test_sdk_to_dict_flattens_document_list():
+    document_list = DocumentList.with_data(
+        {"total": 1, "documents": [_sdk_document_response(title="T")]}, dict
+    )
+    result = main._sdk_to_dict(document_list)
+    assert result["documents"][0]["title"] == "T"
+    assert "data" not in result["documents"][0]
+
+
+def test_sdk_to_dict_keeps_plain_data_key():
+    """Ein Attribut namens `data` ohne `$id` bleibt unangetastet."""
+    assert main._sdk_to_dict({"data": {"a": 1}}) == {"data": {"a": 1}}
+
+
+def test_publish_lesson_reads_sdk_document(appwrite_db):
+    lesson = _sdk_document(
+        title="Ester",
+        challenge=json.dumps(LESSON_JSON["challenge"]),
+        status="draft",
+    )
+    appwrite_db.get_document.return_value = lesson
+    appwrite_db.update_document.return_value = _sdk_document(status="published")
+
+    response = client.post("/lessons/doc-1/publish", headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["status"] == "published"
+
+
+def test_complete_lesson_keeps_progress_with_sdk_documents(appwrite_db):
+    """Mit echten SDK-Dokumenten bleibt der bisherige Fortschritt erhalten."""
+    profile = _sdk_document_response(
+        user_id="test-admin-user",
+        completed_lessons=json.dumps([{"lessonId": "alt", "xpEarned": 30}]),
+        xp=30,
+        level=1,
+        streak=1,
+        hearts=3,
+        last_heart_regen=None,
+        last_lesson_date=None,
+    )
+    appwrite_db.list_documents.return_value = DocumentList.with_data(
+        {"total": 1, "documents": [profile]}, dict
+    )
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = _sdk_document()
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "neu", "hearts_remaining": 3},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    lesson_ids = {entry["lessonId"] for entry in json.loads(data["completed_lessons"])}
+    assert lesson_ids == {"alt", "neu"}
+    assert data["xp"] == 30 + main.DEFAULT_XP_REWARD

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
 import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
-import { importLesson } from "../services/lessonGenerator";
+import { importLesson, publishLesson } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
@@ -215,5 +215,18 @@ describe("AdminDashboard", () => {
       "Aufgabe, question: fehlt"
     );
     expect(screen.getByLabelText("JSON einfügen")).toHaveValue('{"title": "Neu"}');
+  });
+
+  it("shows the server message when publishing a lesson fails", async () => {
+    publishLesson.mockRejectedValue(new Error("Lektion nicht gefunden"));
+    render(<AdminDashboard />);
+
+    const heading = await screen.findByText("Methan aufbauen");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Veröffentlichen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Veröffentlichung fehlgeschlagen: Lektion nicht gefunden"
+    );
   });
 });
