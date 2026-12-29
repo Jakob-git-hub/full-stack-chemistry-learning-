@@ -3,7 +3,7 @@ import { useUserProfile } from "../context/UserProfileContext";
 import { readDraft, writeDraft, clearDraft } from "../utils/draft";
 import { isBuild, kindOf, lessonName, taskOf } from "../utils/labels";
 import { viewTransition } from "../utils/motion";
-import { activityName, buildSections, headingOf, onwardLabel } from "../utils/sections";
+import { activityName, buildSections, explains, headingOf, onwardLabel } from "../utils/sections";
 import LessonActivity from "./LessonActivity";
 import CutOut from "./kit/CutOut";
 import Dialog from "./kit/Dialog";
@@ -96,7 +96,7 @@ export default function LessonInProgress({
     if (target > index) advance(1);
     viewTransition(() => {
       setIndex(target);
-      setSolved(false);
+      setSolved(null);
       document.documentElement.scrollTop = 0;
     });
   };
@@ -127,17 +127,22 @@ export default function LessonInProgress({
   };
 
   // Nach der letzten Aufgabe geht es zum Ergebnis, sonst zum nächsten Schritt.
+  // Steht unter der Lösung eine Erklärung, geht es erst auf Knopfdruck weiter.
   const next = sections[index + 1];
-  const [solved, setSolved] = useState(false);
-  const complete = async (xpReward, score, heartsRemaining) => {
-    advance(1);
-    if (next) {
-      setSolved(true);
-      return;
-    }
+  const [solved, setSolved] = useState(null); // was die gelöste Aufgabe gemeldet hat
+  const finish = async (xpReward, score, heartsRemaining) => {
+    if (saving) return;
     setSaving(true);
     await onComplete?.(xpReward, score, heartsRemaining);
     setSaving(false);
+  };
+  const complete = (...result) => {
+    advance(1);
+    if (next || explains(section)) {
+      setSolved(result);
+      return undefined;
+    }
+    return finish(...result);
   };
 
   const theory = sections.filter((item) => item.type !== "challenge");
@@ -178,7 +183,7 @@ export default function LessonInProgress({
             key={index}
             challenge={section.challenge}
             name={isBuild(lesson) && lessonName(lesson) !== lesson.title ? lessonName(lesson) : undefined}
-            onward={solved ? { label: onwardLabel(next), go: () => goTo(index + 1) } : null}
+            onward={solved ? { label: onwardLabel(next), go: () => (next ? goTo(index + 1) : finish(...solved)) } : null}
             onLeave={onBack}
             title={lesson.title}
             draft={index === draftAt ? draft : null}
