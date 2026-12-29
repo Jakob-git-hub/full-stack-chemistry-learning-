@@ -14,6 +14,12 @@ describe("parseSmiles", () => {
     );
   });
 
+  it.each(["C1CCCCC=1", "C=1CCCCC1", "C-1CCCCC-1"])("liest das Bindungssymbol an nur einer oder beiden Ringziffern (%s)", (smiles) => {
+    const { bonds } = parseSmiles(smiles);
+
+    expect(bonds).toContainEqual({ a: 0, b: 5, order: smiles.includes("=") ? 2 : 1 });
+  });
+
   it("parst einen einfachen Ring ohne Bindungssymbole (C1CCCCC1)", () => {
     const { atoms, bonds } = parseSmiles("C1CCCCC1");
 

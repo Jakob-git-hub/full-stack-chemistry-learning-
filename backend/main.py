@@ -13,6 +13,7 @@ Alle API-Schlüssel und Konfigurationen über os.getenv().
 """
 
 import asyncio
+import hmac
 import ipaddress
 import json
 import logging
@@ -410,12 +411,7 @@ async def require_spider_api_key(
 
 def _constant_time_compare(a: str, b: str) -> bool:
     """Constant-time string comparison to avoid timing leaks."""
-    if len(a) != len(b):
-        return False
-    result = 0
-    for x, y in zip(a, b):
-        result |= ord(x) ^ ord(y)
-    return result == 0
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
 
 def _api_error(

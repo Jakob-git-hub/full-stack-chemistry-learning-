@@ -77,14 +77,14 @@ export function parseSmiles(smiles) {
     return s.slice(start, index);
   }
 
-  // Liest optionales Bindungssymbol, Default = einfach.
+  // Liest optionales Bindungssymbol; null, wenn keins angegeben ist.
   function parseBond() {
     const ch = peek();
     if (ch in BOND_ORDER) {
       index++;
       return BOND_ORDER[ch];
     }
-    return 1;
+    return null;
   }
 
   // Parst eine Kette von Atomen; jedes neue Atom wird an `current` angebunden.
@@ -117,7 +117,8 @@ export function parseSmiles(smiles) {
           ringOpenings.set(digit, { atomId: current, bondOrder: order });
         } else {
           // Zweites Auftreten: schließende Bindung erstellen
-          const ringBondOrder = pending.bondOrder ?? order;
+          // Das Symbol darf an der Öffnung oder am Schluss stehen (C=1…C1, C1…C=1).
+          const ringBondOrder = pending.bondOrder ?? order ?? 1;
           if (current !== null && pending.atomId !== null) {
             bonds.push({ a: pending.atomId, b: current, order: ringBondOrder });
           }
@@ -133,7 +134,7 @@ export function parseSmiles(smiles) {
       const id = atoms.length;
       atoms.push({ id, symbol, type });
       if (current !== null) {
-        bonds.push({ a: current, b: id, order });
+        bonds.push({ a: current, b: id, order: order ?? 1 });
       }
       current = id;
     }
