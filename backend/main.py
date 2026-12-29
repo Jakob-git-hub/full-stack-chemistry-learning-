@@ -28,7 +28,7 @@ from urllib.parse import quote
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import ValidationError
@@ -619,6 +619,9 @@ class GenerateLessonRequest(BaseModel):
 
 class PromptRequest(GenerateLessonRequest):
     source_text: Optional[str] = Field(None, max_length=20000)
+    learning_goals: Optional[list[Annotated[str, Field(max_length=300)]]] = Field(
+        None, max_length=10
+    )
 
 
 def build_import_prompt(request: PromptRequest) -> str:
@@ -634,6 +637,13 @@ def build_import_prompt(request: PromptRequest) -> str:
         request.formats,
         source_hint,
     )
+    prompt += (
+        "\n\nZielgruppe: Schülerinnen und Schüler in der Vorbereitung auf die "
+        "Chemie-Olympiade (IChO-Auswahlverfahren)."
+    )
+    goals = [goal for goal in (request.learning_goals or []) if goal.strip()]
+    if goals:
+        prompt += "\n\nLernziele:\n" + "\n".join(f"- {goal.strip()}" for goal in goals)
     if has_source:
         prompt += "\n\nQuelltext:\n" + request.source_text.strip()
     return prompt
