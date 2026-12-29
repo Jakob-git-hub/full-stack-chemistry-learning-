@@ -130,7 +130,7 @@ export default function AdminDashboard({ onClose, onPublish }) {
     } catch (err) {
       console.error("Fehler beim Veröffentlichen:", err);
       setPreview(null);
-      setError("Veröffentlichung fehlgeschlagen.");
+      setError(`Veröffentlichung fehlgeschlagen: ${err.message}`);
     } finally {
       setPublishing(null);
     }

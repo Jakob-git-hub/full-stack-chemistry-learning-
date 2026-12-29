@@ -1169,11 +1169,21 @@ def _sdk_to_dict(obj):
     Accepts pydantic models (converted via ``model_dump(by_alias=True)``), dicts
     and lists. Anything else (str, int, bool, None, arbitrary test mocks) is
     returned unchanged so mocked call sites keep working.
+
+    Der SDK legt die eigenen Attribute eines Dokuments unter ``data`` ab. Ein
+    Dict mit ``$id`` und dict-wertigem ``data`` wird deshalb flach zu
+    ``{**data, **rest}`` zusammengeführt; die Systemfelder gewinnen. Dicts ohne
+    ``$id`` (z. B. Benutzerkonto) bleiben unverändert.
     """
     if isinstance(obj, BaseModel):
         return _sdk_to_dict(obj.model_dump(by_alias=True))
     if isinstance(obj, dict):
-        return {key: _sdk_to_dict(value) for key, value in obj.items()}
+        converted = {key: _sdk_to_dict(value) for key, value in obj.items()}
+        data = converted.get("data")
+        if "$id" in converted and isinstance(data, dict):
+            rest = {key: value for key, value in converted.items() if key != "data"}
+            return {**data, **rest}
+        return converted
     if isinstance(obj, (list, tuple)):
         return [_sdk_to_dict(item) for item in obj]
     return obj
