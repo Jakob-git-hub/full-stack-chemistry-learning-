@@ -2357,6 +2357,82 @@ def test_complete_lesson_persists_profile_fields(appwrite_db):
     assert stored["last_lesson_date"] == today
 
 
+def _profile_with_hearts(**overrides):
+    """Profil-Dokument für Herz-Tests; `overrides` ergänzt oder entfernt Felder."""
+    profile = {
+        "$id": "profile-1",
+        "user_id": "test-admin-user",
+        "completed_lessons": json.dumps([]),
+        "xp": 0,
+        "level": 1,
+        "streak": 0,
+        "hearts": 3,
+        "last_heart_regen": None,
+        "last_lesson_date": None,
+    }
+    profile.update(overrides)
+    return profile
+
+
+def test_complete_lesson_keeps_zero_hearts(appwrite_db):
+    """#168: 0 verbleibende Herzen werden nicht zu 3 umgewandelt."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=1)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "hearts_remaining": 0},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 0
+
+
+def test_complete_lesson_zero_profile_hearts_stay_zero(appwrite_db):
+    """#168: Profil mit 0 Herzen bleibt bei 0; last_heart_regen bleibt erhalten."""
+    regen = "2026-12-29T10:00:00+00:00"
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=0, last_heart_regen=regen)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "hearts_remaining": 0},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 0
+    assert data["last_heart_regen"] == regen
+
+
+def test_complete_lesson_missing_profile_hearts_default_to_three(appwrite_db):
+    """Fehlt `hearts` im Profil und im Request, gelten 3 Herzen als Standard."""
+    profile = _profile_with_hearts()
+    del profile["hearts"]
+    appwrite_db.list_documents.return_value = {"documents": [profile]}
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1"},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 3
+
+
 # ---------------------------------------------------------------------------
 # #98 / #101 — admin & spider API key auth when key missing or wrong
 # ---------------------------------------------------------------------------

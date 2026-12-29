@@ -2159,8 +2159,9 @@ async def complete_lesson(
 
             # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
             # Herzstand nach dem Lektionsabschluss).
-            new_hearts = int(request.hearts_remaining or 3)
-            current_hearts = int(profile.get("hearts") or 3)
+            new_hearts = int(request.hearts_remaining)
+            stored_hearts = profile.get("hearts")
+            current_hearts = 3 if stored_hearts is None else int(stored_hearts)
             last_heart_regen = profile.get("last_heart_regen")
             if new_hearts >= 3:
                 last_heart_regen = None
