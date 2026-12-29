@@ -140,7 +140,9 @@ ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS_RAW.split(",") if o.strip(
 # ---------------------------------------------------------------------------
 # Other admin-facing backend endpoints use this API key.
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
-# Appwrite user IDs allowed to generate lessons through the dashboard.
+# Appwrite label that marks an account as admin (Auth > Users > Labels).
+ADMIN_LABEL = "admin"
+# Appwrite user IDs that are admins without the label.
 APPWRITE_ADMIN_USER_IDS = {
     user_id.strip()
     for user_id in os.getenv("ADMIN_USER_IDS", "").split(",")
@@ -309,9 +311,9 @@ def require_appwrite_admin(
     x_appwrite_jwt: str | None = Header(None),
     x_admin_api_key: Optional[str] = Header(None),
 ) -> None:
-    """Verify an Appwrite session and authorize via the env allowlist or the
-    user's profile is_admin flag. Profile-based admin works without configuring
-    ADMIN_USER_IDS.
+    """Verify an Appwrite session and authorize via the account's "admin" label
+    or the ADMIN_USER_IDS allowlist. Both can only be set server-side; profile
+    data is never used for authorization.
 
     When Appwrite is not configured (APPWRITE_PROJECT_ID missing), the session
     cannot be validated against Appwrite. Access is then only granted when the
@@ -349,34 +351,12 @@ def require_appwrite_admin(
 
     user_id = user.get("$id")
 
-    # Legacy allowlist via ADMIN_USER_IDS env var.
-    if user_id in APPWRITE_ADMIN_USER_IDS:
+    # Labels vergibt nur die Appwrite-Konsole oder ein API-Key, nie der Nutzer selbst.
+    if ADMIN_LABEL in (user.get("labels") or []):
         return
 
-    # Profile-based admin flag: users whose user_profiles document has
-    # is_admin = true are authorized even when not in the env allowlist.
-    # Read through an admin client so collection read permissions never block
-    # the check for the authenticated user's own profile.
-    if APPWRITE_API_KEY and APPWRITE_DATABASE_ID and APPWRITE_PROFILES_COLLECTION_ID:
-        try:
-            admin_client = Client()
-            admin_client.set_endpoint(APPWRITE_ENDPOINT)
-            admin_client.set_project(APPWRITE_PROJECT_ID)
-            admin_client.set_key(APPWRITE_API_KEY)
-            databases = Databases(admin_client)
-            docs = _sdk_to_dict(
-                databases.list_documents(
-                    APPWRITE_DATABASE_ID,
-                    APPWRITE_PROFILES_COLLECTION_ID,
-                    [AppwriteQuery.equal("user_id", user_id)],
-                )
-            ).get("documents", [])
-            if any(doc.get("is_admin") is True for doc in docs):
-                return
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "Admin profile lookup failed for user %s: %s", user_id, exc
-            )
+    if user_id in APPWRITE_ADMIN_USER_IDS:
+        return
 
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

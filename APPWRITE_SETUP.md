@@ -64,7 +64,7 @@
 | `daily_goal` | Integer | - | ❌ | Default: 50 |
 | `last_lesson_date` | String | 32 | ❌ | ISO date (`YYYY-MM-DD`) of the last completed lesson |
 | `settings` | String | 4096 | ❌ | **JSON-encoded object** (e.g. `{"sound":true,"animations":true}`) |
-| `is_admin` | Boolean | - | ❌ | Default: `false`; fallback admin check when `ADMIN_USER_IDS` is not set |
+| `is_admin` | Boolean | - | ❌ | Unused. Admin rights come from the `admin` label on the account (section 10) |
 
 4. **Indexes**:
    - `user_id` (Key: `user_id`, Type: **Unique**)
@@ -126,8 +126,8 @@ Open http://localhost:5173 - you should see the app load with demo data (since n
 
 ## 9. Add Demo Lessons (Optional)
 
-Use the Admin Dashboard (Ctrl+Shift+A; sign in with an Appwrite user listed in
-`ADMIN_USER_IDS`) or Appwrite Console to add lessons:
+Use the Admin Dashboard (Ctrl+Shift+A; sign in with an Appwrite user that has
+the `admin` label) or Appwrite Console to add lessons:
 
 ```json
 {
@@ -167,13 +167,14 @@ LLM_API_KEY=your-llm-api-key
 LLM_API_URL=https://api.openai.com/v1  # or your HF endpoint
 LLM_MODEL=gpt-4o-mini  # or your model name
 
-# Appwrite user IDs allowed to generate lessons from the admin dashboard
-ADMIN_USER_IDS=your-appwrite-admin-user-id
+# Optional: Appwrite user IDs that are admins without the "admin" label
+ADMIN_USER_IDS=
 ```
 
-The admin dashboard signs in through Appwrite Email/Password authentication. Add
-the `$id` of each permitted Appwrite user to `ADMIN_USER_IDS` (comma-separated
-for multiple admins) in the Heroku config vars. The frontend sends a short-lived
+The admin dashboard signs in through Appwrite Email/Password authentication. Give
+each admin the label `admin` (Auth → Users → user → Labels); users cannot change
+their own labels. As an alternative, list user `$id`s in `ADMIN_USER_IDS`
+(comma-separated) in the Heroku config vars. The frontend sends a short-lived
 Appwrite session JWT to Heroku; Heroku validates it with Appwrite and saves the
 generated lesson using its existing server-side Appwrite API key. Do not put
 `APPWRITE_API_KEY` or `ADMIN_API_KEY` in frontend environment variables.

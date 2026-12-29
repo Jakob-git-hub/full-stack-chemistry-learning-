@@ -1386,10 +1386,8 @@ def test_generate_lesson_rejects_invalid_appwrite_session():
 
 
 def test_generate_lesson_requires_admin_user_configuration(monkeypatch):
-    """No env allowlist and a non-admin profile is forbidden (not 503)."""
+    """Ohne Liste und ohne Admin-Label gibt es 403 (nicht 503)."""
     monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
-    # Skip the profile lookup so the test stays deterministic (no network call).
-    monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
     with patch("main.Account.get", return_value={"$id": "regular-user"}):
         response = run_generation(
             "/generate-agent-lesson",
@@ -1405,48 +1403,39 @@ def test_admin_access_endpoint_confirms_admin_user():
     assert response.json() == {"authorized": True}
 
 
-def test_admin_access_authorizes_profile_is_admin(monkeypatch):
-    """A profile with is_admin=true is authorized even if not in the env allowlist."""
-    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
-    with patch("main.Account.get", return_value={"$id": "profile-admin"}):
-        with patch("main.Databases") as mock_databases:
-            mock_databases.return_value.list_documents.return_value = {
-                "documents": [
-                    {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
-                ]
-            }
-            response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+def test_admin_access_authorizes_admin_label(monkeypatch):
+    """Das Label "admin" genügt, auch ohne Eintrag in ADMIN_USER_IDS."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
+    with patch(
+        "main.Account.get", return_value={"$id": "label-admin", "labels": ["admin"]}
+    ):
+        response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == {"authorized": True}
 
 
-def test_admin_access_rejects_profile_not_admin(monkeypatch):
-    """A profile without is_admin=true is forbidden when not in the env allowlist."""
-    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", {"other-admin"})
-    with patch("main.Account.get", return_value={"$id": "regular-user"}):
+@pytest.mark.parametrize("labels", [None, [], ["editor"], ["administrator"]])
+def test_admin_access_rejects_other_labels(monkeypatch, labels):
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
+    with patch(
+        "main.Account.get", return_value={"$id": "regular-user", "labels": labels}
+    ):
+        response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def test_admin_access_ignores_profile_data(monkeypatch):
+    """Adminrechte kommen nie aus dem Profil."""
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
+    with patch("main.Account.get", return_value={"$id": "regular-user", "labels": []}):
         with patch("main.Databases") as mock_databases:
             mock_databases.return_value.list_documents.return_value = {
                 "documents": [
-                    {"$id": "prof-1", "user_id": "regular-user", "is_admin": False}
+                    {"$id": "prof-1", "user_id": "regular-user", "is_admin": True}
                 ]
             }
             response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-def test_admin_access_authorizes_profile_is_admin_without_allowlist(monkeypatch):
-    """Profile is_admin=true authorizes even when ADMIN_USER_IDS is empty."""
-    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
-    with patch("main.Account.get", return_value={"$id": "profile-admin"}):
-        with patch("main.Databases") as mock_databases:
-            mock_databases.return_value.list_documents.return_value = {
-                "documents": [
-                    {"$id": "prof-1", "user_id": "profile-admin", "is_admin": True}
-                ]
-            }
-            response = client.get("/admin/access", headers=APPWRITE_ADMIN_HEADERS)
-    assert response.status_code == status.HTTP_200_OK
-    assert response.json() == {"authorized": True}
 
 
 def test_list_lessons_requires_admin_api_key():

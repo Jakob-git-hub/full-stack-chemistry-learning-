@@ -67,8 +67,8 @@ function InnerAppContent() {
   const [showAdmin, setShowAdmin] = useState(false);
   const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
 
-  // Profile mit isAdmin betreten den Admin-Bereich direkt, AdminLogin gilt für die Sitzung.
-  const isAdmin = (profile?.isAdmin ?? false) || sessionIsAdmin;
+  // Accounts mit dem Appwrite-Label „admin“ betreten den Admin-Bereich direkt, AdminLogin gilt für die Sitzung.
+  const isAdmin = (user?.labels?.includes("admin") ?? false) || sessionIsAdmin;
   const hearts = profile?.hearts ?? 3;
 
   const main = useRef(null);
