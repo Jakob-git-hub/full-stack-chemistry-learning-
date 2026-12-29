@@ -96,3 +96,14 @@ gemergt. Zu #174: Der Umschalter in den Einstellungen wird entfernt, weil der
 Modus von `VITE_APPWRITE_PROJECT_ID` abhängt (Entscheidung des Planers).
 
 #169 (Spider) wird nicht behoben und ist als „not planned“ geschlossen: Der Spider gehört zum ungenutzten Generierungsweg.
+
+## Befund Teil 2 (Task 5, 2026-12-29)
+
+Code-Diagnose (Tests als xfail / it.fails festgehalten) und Live-Prüfung in Appwrite (nur lesend):
+
+- **H1 doppelte Profile:** Im Code möglich (Backend liest `documents[0]` ohne Sortierung, die UI das neueste Profil). **Live ausgeschlossen:** Die Profil-Collection hat einen Unique-Index auf `user_id`, und es gibt genau ein Profil.
+- **Backend speichert:** Das Profil wurde am 2026-12-29 um 11:21 UTC aktualisiert; der Eintrag `completedAt` hat Python-Format (`…568297+00:00`), stammt also von `POST /lessons/complete`. Damit ist `APPWRITE_API_KEY` auf Heroku gesetzt, und der Server-Pfad funktioniert zumindest für diesen Abschluss.
+- **H3 stiller Fallback:** Bestätigt. Jeder Backend-Fehler wird zu `{ offline: true }`; die UI meldet Erfolg, obwohl nichts gespeichert sein muss.
+- **H2 veralteter Zustand, H4 Feldnamen:** ausgeschlossen.
+
+Offen: Welches Verhalten der Nutzer konkret sieht (z. B. Fortschritt nach Neuladen weg, nur einzelne Lektionen fehlen), ist nicht reproduziert. Task 6 wartet auf diese Angabe und die Freigabe des Fixes.
