@@ -1,4 +1,118 @@
+# CLAUDE.md
+
 @.github/copilot-instructions.md
 @tech-stack.md
 
+ChemVibe is a gamified, Duolingo-style platform for learning organic chemistry.
+UI text, code comments and most docs are in **German**; keep new user-facing
+strings and comments German.
+
+## Layout
+
+| Path | What it is |
+|------|------------|
+| `frontend/` | React 18 + Vite + Tailwind app, Appwrite Web SDK |
+| `backend/` | FastAPI service, almost all in `main.py` (~2500 lines) |
+| `chem_spider/` | Scrapy spider; `scrapy.cfg` must stay at the repo root (Zyte deploy) |
+| `scripts/setup-env.sh` | Creates missing `.env` files from the templates |
+
+## Commands
+
 This repo lives in iCloud Drive, where npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill instead of running them in the repo.
+
+Frontend (in `frontend/`):
+
+```bash
+npm ci
+npm run dev      # port 5173
+npm run lint
+npm test
+npm run build
+```
+
+Backend (in `backend/`, Python 3.11 as in CI):
+
+```bash
+pip install -r requirements.txt pytest pytest-asyncio
+uvicorn main:app --reload
+ruff check main.py
+pytest -v
+```
+
+Spider (from the repo root):
+
+```bash
+pip install -r spider-requirements.txt
+scrapy check     # needs network access to Wikipedia
+scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
+```
+
+## Data flow
+
+1. An admin requests a lesson. `POST /generate-agent-lesson` (Zyte) or
+   `/generate-spider-lesson` (Scrapy subprocess) returns `202 {job_id}`.
+2. A background job runs: LLM picks URLs -> fetch -> LLM builds the lesson ->
+   saved to Appwrite as `status: "draft"`.
+3. The frontend polls `GET /generate-jobs/{job_id}`
+   (`services/lessonGenerator.js`).
+4. The admin edits and publishes. Learners read published lessons **directly
+   from Appwrite** (`services/appwrite.js`).
+5. `POST /lessons/complete` updates XP, streak and hearts server-side.
+
+The standalone spider can also push items to `POST /scraped-data`.
+
+## Frontend
+
+- `App.jsx` holds the view state (`view`, no router). The hardcoded
+  `BASE_LESSONS` are in `data/baseLessons.js` and are always shown ahead of
+  published lessons.
+- State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
+  (XP, hearts, streak, achievements).
+- `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built
+  molecules against `target_smiles`.
+- Admin UI: `AdminLogin`, `AdminDashboard`, `LearningTreeEditor`; open with
+  Ctrl+Shift+A.
+
+## Backend
+
+- Task types are listed in `TASK_TYPES`. A new type also needs `Challenge`
+  fields, `TYPE_INSTRUCTIONS`, `validate_challenge` and a frontend renderer.
+- Auth dependencies: `require_appwrite_admin` (JWT in `X-Appwrite-JWT`, user in
+  `ADMIN_USER_IDS` or profile `is_admin`, or `X-Admin-Api-Key`),
+  `require_spider_api_key`, `get_authenticated_appwrite_user`.
+- Fetched URLs go through `is_allowed_url` (SSRF guard).
+- XP comes from the stored lesson difficulty, never from the client.
+- Generation jobs are JSON files in `/tmp`, so they do not survive a restart.
+- LLM is any OpenAI-compatible endpoint; the default is NVIDIA NIM.
+
+## Rules
+
+- No secrets in code. Use `.env` files (templates: `*.example`).
+- Demo mode must keep working: without `VITE_APPWRITE_PROJECT_ID` the app uses
+  demo data and stores progress in `localStorage`.
+- Never call `client.ping()` at module level (caused a white screen); it runs
+  after mount in `main.jsx`.
+- Design: "Baukasten". Use the tokens in `frontend/src/index.css`, keep both light
+  and dark themes, and see `docs/design/redesign-2026-12-28/README.md`.
+- Appwrite rejects unknown attributes. `completed_lessons` and `settings` are
+  JSON **strings**. Schema: `APPWRITE_SETUP.md`.
+- `challenge` is stored as a JSON string.
+
+## CI and deploy
+
+`.github/workflows/ci-cd.yml` runs frontend (lint, test, build), backend (ruff,
+pytest) and spider (`scrapy check`) jobs on pushes and PRs to `main`. There is no
+deploy job: the frontend is deployed by Appwrite's GitHub integration, the
+backend runs on Heroku.
+
+## Known issues (checked 2026-12-28)
+
+- Backend tests resolve real hostnames; without DNS, some fail. With DNS
+  stubbed, all pass.
+- `backend/requirements.txt` has no `scrapy`, which `/generate-spider-lesson`
+  needs at runtime.
+- The root `requirements.txt` is for the **spider** (Zyte build), not the
+  backend.
+- `tech-stack.md`, `SESSION_CONTEXT.md` and `.github/copilot-instructions.md`
+  are partly stale (open PRs #1/#2, GitHub Pages deploy, components such as
+  `Badges.jsx` and `CategoryCard.jsx` that do not exist). Trust the code.
