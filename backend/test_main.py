@@ -74,8 +74,10 @@ from main import (  # noqa: E402
     ZYTE_API_KEY,
     app,
     fetch_with_zyte,
+    format_validation_errors,
     get_databases,
     get_llm,
+    parse_lesson_json,
     plan_scraping,
     save_lesson_to_appwrite,
     structure_lesson,
@@ -2355,6 +2357,105 @@ def test_complete_lesson_persists_profile_fields(appwrite_db):
     assert stored["last_lesson_date"] == today
 
 
+def _profile_with_hearts(**overrides):
+    """Profil-Dokument für Herz-Tests; `overrides` ergänzt oder entfernt Felder."""
+    profile = {
+        "$id": "profile-1",
+        "user_id": "test-admin-user",
+        "completed_lessons": json.dumps([]),
+        "xp": 0,
+        "level": 1,
+        "streak": 0,
+        "hearts": 3,
+        "last_heart_regen": None,
+        "last_lesson_date": None,
+    }
+    profile.update(overrides)
+    return profile
+
+
+def test_complete_lesson_keeps_zero_hearts(appwrite_db):
+    """#168: 0 verbleibende Herzen werden nicht zu 3 umgewandelt."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=1)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "hearts_remaining": 0},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 0
+
+
+def test_complete_lesson_zero_profile_hearts_stay_zero(appwrite_db):
+    """#168: Profil mit 0 Herzen bleibt bei 0; last_heart_regen bleibt erhalten."""
+    regen = "2026-12-29T10:00:00+00:00"
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=0, last_heart_regen=regen)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1", "hearts_remaining": 0},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 0
+    assert data["last_heart_regen"] == regen
+
+
+def test_complete_lesson_missing_profile_hearts_default_to_three(appwrite_db):
+    """Fehlt `hearts` im Profil und im Request, gelten 3 Herzen als Standard."""
+    profile = _profile_with_hearts()
+    del profile["hearts"]
+    appwrite_db.list_documents.return_value = {"documents": [profile]}
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1"},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    data = appwrite_db.update_document.call_args.kwargs["data"]
+    assert data["hearts"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Task 5 — Diagnose „Abschluss wird nicht gespeichert“ (H1: falsches Profil)
+# ---------------------------------------------------------------------------
+def test_complete_lesson_selects_same_profile_as_ui(appwrite_db):
+    """Das Backend muss dasselbe Profil aktualisieren, das die UI lädt (neuestes zuerst)."""
+    appwrite_db.list_documents.return_value = {
+        "documents": [_profile_with_hearts(hearts=3)]
+    }
+    appwrite_db.get_document.side_effect = AppwriteException("lesson not found")
+    appwrite_db.update_document.return_value = {"$id": "profile-1"}
+
+    response = client.post(
+        "/lessons/complete",
+        json={"lesson_id": "lesson-1"},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    queries = appwrite_db.list_documents.call_args.kwargs["queries"]
+    parsed = [json.loads(query) for query in queries]
+    assert {"method": "orderDesc", "attribute": "$createdAt"} in parsed
+
+
 # ---------------------------------------------------------------------------
 # #98 / #101 — admin & spider API key auth when key missing or wrong
 # ---------------------------------------------------------------------------
@@ -2835,3 +2936,211 @@ async def test_auto_prompt_lists_the_fields_of_every_type(mock_llm, lesson_forma
     prompt = str([call.args for call in llm.ainvoke.call_args_list] or llm.mock_calls)
     for field in ("matches{}", "starting_materials[], steps[]", "cm⁻¹", "correct_option_id"):
         assert field in prompt
+
+
+# ---------------------------------------------------------------------------
+# Manueller Import: tolerantes Parsen und deutsche Fehlerpfade
+# ---------------------------------------------------------------------------
+def test_parse_lesson_json_accepts_plain_object():
+    assert parse_lesson_json(json.dumps(LESSON_JSON)) == LESSON_JSON
+
+
+def test_parse_lesson_json_accepts_markdown_fence():
+    text = "```json\n" + json.dumps(LESSON_JSON) + "\n```"
+    assert parse_lesson_json(text) == LESSON_JSON
+
+
+def test_parse_lesson_json_accepts_prose_around_object():
+    text = "Hier ist deine Lektion:\n" + json.dumps(LESSON_JSON) + "\nViel Spaß"
+    assert parse_lesson_json(text) == LESSON_JSON
+
+
+@pytest.mark.parametrize("text", ["", "   ", "kein json", "[1,2]"])
+def test_parse_lesson_json_rejects_with_german_message(text):
+    with pytest.raises(ValueError, match="JSON"):
+        parse_lesson_json(text)
+
+
+def test_format_validation_errors_names_the_challenge_field():
+    with pytest.raises(ValidationError) as exc:
+        LessonStructure(**{**LESSON_JSON, "challenge": {"type": "quiz"}})
+    lines = format_validation_errors(exc.value)
+    assert any(line.startswith("Aufgabe") for line in lines)
+    assert "Aufgabe, question: fehlt" in lines
+
+
+def test_format_validation_errors_names_the_section_number():
+    data = _combined_lesson().model_dump()
+    del data["sections"][1]["challenge"]["question"]
+    with pytest.raises(ValidationError) as exc:
+        LessonStructure(**data)
+    lines = format_validation_errors(exc.value)
+    assert any(line.startswith("Abschnitt 2") for line in lines)
+    assert "Abschnitt 2, Aufgabe, question: fehlt" in lines
+
+
+# Manueller Import: Endpoint
+# ---------------------------------------------------------------------------
+def _import_body(**extra):
+    return {"json_text": json.dumps(LESSON_JSON), **extra}
+
+
+def test_import_saves_valid_single_lesson_as_draft(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-1"}
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["id"] == "lesson-imp-1"
+    data = appwrite_db.create_document.call_args.kwargs["data"]
+    assert data["status"] == "draft"
+    assert data["topic"] == LESSON_JSON["title"]
+
+
+def test_import_accepts_fenced_json(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-2"}
+    text = "```json\n" + json.dumps(LESSON_JSON) + "\n```"
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+
+
+def test_import_accepts_combined_lesson(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-3"}
+    playable = {**SORT_TASK, "groups": [{"id": "g1", "name": "Alkohol"}, {"id": "g2", "name": "Ether"}]}
+    lesson = LessonStructure(
+        title="Alkohole",
+        category="Organic Chemistry",
+        theory="Einführung.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Lesen", type="theory", content="Alkohole tragen OH."),
+            Section(title="Zuordnen", type="challenge", challenge=Challenge(**playable)),
+        ],
+    )
+    text = json.dumps(lesson.model_dump(exclude_none=True))
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "combined"
+
+
+def test_import_schema_error_returns_422_with_paths(appwrite_db):
+    broken = {k: v for k, v in LESSON_JSON["challenge"].items() if k != "question"}
+    text = json.dumps({**LESSON_JSON, "challenge": broken})
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert "Aufgabe" in response.json()["detail"]
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_unplayable_challenge_returns_422(appwrite_db):
+    text = json.dumps({**LESSON_JSON, "challenge": SORT_TASK})
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.create_document.assert_not_called()
+
+
+@pytest.mark.parametrize("text", ["hallo", "[]", ""])
+def test_import_not_json_returns_422(appwrite_db, text):
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert isinstance(response.json()["detail"], str)
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_too_large_returns_422(appwrite_db):
+    response = client.post(
+        "/lessons/import", json={"json_text": "x" * 200_001}, headers=ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.json()["detail"] == "Das JSON ist zu groß: höchstens 200 000 Zeichen."
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_requires_admin(appwrite_db):
+    response = client.post("/lessons/import", json=_import_body())
+    assert response.status_code in (401, 403)
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_without_appwrite_config_returns_503(appwrite_db, monkeypatch):
+    monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert "nicht konfiguriert" in response.json()["detail"]
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_appwrite_failure_returns_500(appwrite_db):
+    appwrite_db.create_document.side_effect = RuntimeError("boom")
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+
+
+# Manueller Import: Prompt
+# ---------------------------------------------------------------------------
+def test_prompt_endpoint_requires_admin():
+    """POST /lessons/prompt ohne Admin-Header wird abgelehnt."""
+    response = client.post("/lessons/prompt", json={"topic": "Ester"})
+    assert response.status_code in (401, 403)
+
+
+def test_prompt_single_contains_type_instructions(monkeypatch):
+    """Single-Format: Prompt enthält Thema, Typ-Anweisung und JSON-Hinweis."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "lesson_type": "quiz"},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert "Ester" in prompt
+    assert main.TYPE_INSTRUCTIONS["quiz"] in prompt
+    # Der Satz ist im Prompt umbrochen; Leerraum vor dem Vergleich normalisieren.
+    assert "Antworte ausschließlich mit dem JSON-Objekt" in " ".join(prompt.split())
+
+
+def test_prompt_combined_lists_formats(monkeypatch):
+    """Combined-Format: Prompt enthält beide gewählten Typ-Anweisungen."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={
+            "topic": "Ester",
+            "lesson_format": "combined",
+            "formats": ["quiz", "tutorial"],
+        },
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert main.TYPE_INSTRUCTIONS["quiz"] in prompt
+    assert main.TYPE_INSTRUCTIONS["tutorial"] in prompt
+    assert "combined" in prompt
+
+
+def test_prompt_with_source_text(monkeypatch):
+    """Quelltext wird angehängt; der Hinweis auf gescrapte Daten entfällt."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt",
+        json={"topic": "Ester", "source_text": "Quelle XYZ"},
+        headers=ADMIN_HEADERS,
+    )
+    assert response.status_code == 200
+    prompt = response.json()["prompt"]
+    assert "Quelle XYZ" in prompt
+    assert "gescrapten" not in prompt
+
+
+def test_prompt_needs_no_llm_key(monkeypatch):
+    """Ohne LLM-Key funktioniert der Prompt-Endpoint weiterhin."""
+    monkeypatch.setattr(main, "LLM_API_KEY", "")
+    response = client.post(
+        "/lessons/prompt", json={"topic": "Ester"}, headers=ADMIN_HEADERS
+    )
+    assert response.status_code == 200
+
+
+def test_lesson_system_prompt_default_source_hint_unchanged():
+    """Der Standard-Hinweis reproduziert den bisherigen Prompt-Text."""
+    prompt = main._lesson_system_prompt("Ester", "medium", "quiz", "single", None)
+    assert "aus den gescrapten\nRohdaten" in prompt

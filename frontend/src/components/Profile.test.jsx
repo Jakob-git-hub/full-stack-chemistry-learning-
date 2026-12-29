@@ -147,19 +147,6 @@ describe("Profile", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
-  it("schaltet Demo-Modus um", async () => {
-    render(<Profile {...defaultProps} />);
-    fireEvent.click(screen.getAllByText(/Einstellungen/i)[0]);
-    await act(async () => {
-      fireEvent.click(screen.getByText(/Zum Appwrite-Modus wechseln/));
-    });
-    expect(screen.getByText(/Zum Demo-Modus wechseln/)).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.click(screen.getByText(/Zum Demo-Modus wechseln/));
-    });
-    expect(context.updateSettings).toHaveBeenLastCalledWith({ demoMode: true });
-  });
-
   it("löscht den Fortschritt erst nach Rückfrage", async () => {
     render(<Profile {...defaultProps} initialTab="settings" />);
     fireEvent.click(screen.getByRole("button", { name: "Fortschritt löschen" }));

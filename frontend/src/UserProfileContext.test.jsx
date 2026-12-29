@@ -431,4 +431,71 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(data.hearts).toBe(3);
     expect(data.last_lesson_date).toBe(new Date().toISOString().slice(0, 10));
   });
+
+  it("reicht einen Serverfehler beim Lektionsabschluss an den Aufrufer weiter (kein stiller Erfolg)", async () => {
+    databases.listDocuments.mockResolvedValueOnce({
+      documents: [
+        {
+          $id: "profile-1",
+          user_id: "user-1",
+          xp: 0,
+          streak: 0,
+          hearts: 3,
+          level: 1,
+          completed_lessons: [],
+          last_heart_regen: null,
+          last_lesson_date: null,
+          streak_freeze: 0,
+          daily_goal: 50,
+          is_admin: false,
+          settings: {},
+          $createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    mockCompleteLessonOnServer.mockRejectedValueOnce(
+      Object.assign(new Error("Backend-Anfrage fehlgeschlagen (HTTP 500)."), { status: 500 })
+    );
+    databases.updateDocument.mockResolvedValue({});
+
+    let outcome = null;
+    const Capture = () => {
+      const ctx = useUserProfile();
+      return (
+        <button
+          data-testid="complete-capture"
+          onClick={() =>
+            ctx
+              .completeLesson("lesson-1", 30, 100, 3, "Methan", "Alkanes", 42)
+              .then(
+                (value) => {
+                  outcome = { value };
+                },
+                (error) => {
+                  outcome = { error };
+                }
+              )
+          }
+        >
+          Abschließen
+        </button>
+      );
+    };
+
+    render(
+      <Wrapper>
+        <Capture />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+
+    fireEvent.click(screen.getByTestId("complete-capture"));
+    await waitFor(() => {
+      expect(outcome).not.toBeNull();
+    });
+
+    expect(outcome.error).toBeDefined();
+    expect(outcome.error.status).toBe(500);
+    expect(databases.updateDocument).not.toHaveBeenCalled();
+  });
 });

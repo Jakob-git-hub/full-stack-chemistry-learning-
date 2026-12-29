@@ -106,8 +106,10 @@ export function parseSmiles(smiles) {
         continue;
       }
       const order = parseBond();
-      if (/[0-9]/.test(ch)) {
-        const digit = ch;
+      // Nach dem Bindungssymbol neu lesen: "=1" ist ein Ringschluss mit Ziffer 1.
+      const next = peek();
+      if (/[0-9]/.test(next)) {
+        const digit = next;
         index++;
         const pending = ringOpenings.get(digit);
         if (pending === undefined) {

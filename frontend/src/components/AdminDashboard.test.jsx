@@ -1,13 +1,24 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
-import { fetchDrafts, fetchLessonById } from "../services/appwrite";
-import { generateLesson, generateLessonViaSpider } from "../services/lessonGenerator";
+import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { importLesson } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
   fetchLessonById: vi.fn(),
+  DEMO_DRAFTS: [
+    {
+      id: "demo-draft-1",
+      title: "Demo-Methan",
+      category: "Alkane",
+      topic: "Kohlenwasserstoffe",
+      theory: "Demo-Theorie zu Methan.",
+      createdAt: "2026-03-10T12:00:00.000Z",
+      challenge: { question: "Baue Methan.", difficulty: "easy" },
+    },
+  ],
   databases: {
     updateDocument: vi.fn(),
     deleteDocument: vi.fn(),
@@ -19,8 +30,8 @@ vi.mock("../services/appwrite", () => ({
 }));
 
 vi.mock("../services/lessonGenerator", () => ({
-  generateLesson: vi.fn(),
-  generateLessonViaSpider: vi.fn(),
+  fetchImportPrompt: vi.fn(),
+  importLesson: vi.fn(),
   publishLesson: vi.fn(),
   deleteLesson: vi.fn(),
 }));
@@ -48,7 +59,12 @@ const drafts = [
 describe("AdminDashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project");
     fetchDrafts.mockResolvedValue(drafts);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("shows draft metrics and filters lessons by search text", async () => {
@@ -105,6 +121,31 @@ describe("AdminDashboard", () => {
     expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
   });
 
+  it("opens a demo draft from the local list without calling the server (#173)", async () => {
+    fetchDrafts.mockResolvedValue([DEMO_DRAFTS[0]]);
+    render(<AdminDashboard />);
+
+    const heading = await screen.findByText("Demo-Methan");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Demo-Methan")).toBeInTheDocument();
+    expect(fetchLessonById).not.toHaveBeenCalled();
+  });
+
+  it("opens a real draft by calling fetchLessonById", async () => {
+    fetchLessonById.mockResolvedValue(drafts[0]);
+    render(<AdminDashboard />);
+
+    const heading = await screen.findByText("Methan aufbauen");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
+
+    await screen.findByRole("dialog");
+    expect(fetchLessonById).toHaveBeenCalledWith("lesson-1");
+  });
+
   it("does not crash when sorting drafts without a title by title", async () => {
     fetchDrafts.mockResolvedValue([
       ...drafts,
@@ -128,15 +169,15 @@ describe("AdminDashboard", () => {
     expect(screen.getByText("Methan aufbauen")).toBeInTheDocument();
   });
 
-  it("generates a draft from the entered topic and refreshes the draft list", async () => {
-    generateLesson.mockResolvedValue({ title: "SN2-Reaktionen" });
+  it("imports the pasted lesson JSON as a draft and refreshes the draft list", async () => {
+    importLesson.mockResolvedValue({ id: "lesson-3", title: "Neu", status: "draft" });
     fetchDrafts
       .mockResolvedValueOnce(drafts)
       .mockResolvedValueOnce([
         ...drafts,
         {
           id: "lesson-3",
-          title: "SN2-Reaktionen",
+          title: "Neu",
           category: "Reaktionsmechanismen",
           theory: "SN2-Reaktionen im Überblick.",
           createdAt: "2026-03-12T12:00:00.000Z",
@@ -146,46 +187,33 @@ describe("AdminDashboard", () => {
     render(<AdminDashboard />);
 
     await screen.findByText("Methan aufbauen");
-    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
-      target: { value: "  Nukleophile Substitution  " },
+    const json = JSON.stringify({ title: "Neu", category: "Reaktionsmechanismen", theory: "SN2-Reaktionen im Überblick." });
+    fireEvent.change(screen.getByLabelText("JSON einfügen"), {
+      target: { value: json },
     });
-    fireEvent.change(screen.getByLabelText("Schwierigkeitsgrad"), {
-      target: { value: "hard" },
-    });
-    fireEvent.change(screen.getByLabelText("Lektionstyp"), {
-      target: { value: "tutorial" },
-    });
-    generateLessonViaSpider.mockResolvedValue({ title: "SN2-Reaktionen" });
-    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+    fireEvent.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "„SN2-Reaktionen“ wurde als Entwurf erstellt."
+      "„Neu“ wurde als Entwurf gespeichert."
     );
-    expect(
-      await screen.findByRole("heading", { name: "SN2-Reaktionen" })
-    ).toBeInTheDocument();
-    expect(generateLessonViaSpider).toHaveBeenCalledWith({
-      topic: "Nukleophile Substitution",
-      difficulty: "hard",
-      lessonType: "tutorial",
-      lessonFormat: "single",
-      formats: ["molecule_builder"],
-    });
+    expect(await screen.findByRole("heading", { name: "Neu" })).toBeInTheDocument();
+    expect(importLesson).toHaveBeenCalledWith({ jsonText: json, topic: "" });
     expect(fetchDrafts).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a generation error from the backend", async () => {
-    generateLessonViaSpider.mockRejectedValue(new Error("Admin API key required"));
+  it("shows an import error from the backend and keeps the pasted JSON", async () => {
+    importLesson.mockRejectedValue(new Error("Aufgabe, question: fehlt"));
     render(<AdminDashboard />);
 
     await screen.findByText("Methan aufbauen");
-    fireEvent.change(screen.getByPlaceholderText("z. B. Nukleophile Substitution"), {
-      target: { value: "SN2" },
+    fireEvent.change(screen.getByLabelText("JSON einfügen"), {
+      target: { value: '{"title": "Neu"}' },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Lektion generieren" }));
+    fireEvent.click(screen.getByRole("button", { name: "Als Entwurf speichern" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Admin API key required"
+      "Aufgabe, question: fehlt"
     );
+    expect(screen.getByLabelText("JSON einfügen")).toHaveValue('{"title": "Neu"}');
   });
 });

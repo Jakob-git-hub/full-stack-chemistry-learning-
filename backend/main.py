@@ -617,6 +617,28 @@ class GenerateLessonRequest(BaseModel):
     )
 
 
+class PromptRequest(GenerateLessonRequest):
+    source_text: Optional[str] = Field(None, max_length=20000)
+
+
+def build_import_prompt(request: PromptRequest) -> str:
+    """Baut den Prompt für den manuellen Import (ohne LLM-Aufruf)."""
+    topic = request.topic.strip()
+    has_source = bool(request.source_text and request.source_text.strip())
+    source_hint = "dem untenstehenden Quelltext" if has_source else "deinem Fachwissen"
+    prompt = _lesson_system_prompt(
+        topic,
+        request.difficulty or "medium",
+        request.lesson_type,
+        request.lesson_format,
+        request.formats,
+        source_hint,
+    )
+    if has_source:
+        prompt += "\n\nQuelltext:\n" + request.source_text.strip()
+    return prompt
+
+
 class LessonResponse(BaseModel):
     id: str
     title: str
@@ -630,6 +652,17 @@ class LessonResponse(BaseModel):
     order: Optional[int] = None
     difficulty: Optional[str] = None
     topic: Optional[str] = None
+
+
+MAX_IMPORT_JSON_CHARS = 200_000
+
+
+class ImportLessonRequest(BaseModel):
+    """Vom Admin eingefügtes Lektions-JSON (z. B. aus einem LLM-Chat)."""
+
+    # Längenprüfung im Endpoint, damit der Fehler als deutscher String ankommt.
+    json_text: str
+    topic: Optional[str] = Field(None, max_length=300)
 
 
 class LessonUpdateRequest(BaseModel):
@@ -1348,6 +1381,93 @@ async def _run_spider(urls: list[str], topic: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Step 3: LangChain LLM structures a lesson
 # ---------------------------------------------------------------------------
+def _lesson_system_prompt(
+    topic: str,
+    difficulty: str,
+    lesson_type: str,
+    lesson_format: str,
+    formats: Optional[list[str]],
+    source_hint: str = "den gescrapten\nRohdaten",
+) -> str:
+    """Baut den System-Prompt für eine Lektion (von structure_lesson und dem Import-Prompt genutzt)."""
+    ALL_TYPES = list(TASK_TYPES)
+
+    if lesson_format == "combined":
+        # Kombiniertes Format: mehrere Abschnitte, jeder mit einem eigenen
+        # Aufgabenformat. Bei "auto" ohne formats wählt das LLM pro Abschnitt frei.
+        if formats:
+            allowed = [fmt for fmt in formats if fmt in ALL_TYPES]
+        else:
+            allowed = ALL_TYPES
+        format_list = ", ".join(allowed) if allowed else "alle verfügbaren Aufgabentypen"
+
+        if lesson_type == "auto" and not formats:
+            # LLM wählt pro Abschnitt frei aus allen Typen
+            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
+            type_hint = (
+                "Wähle für jeden challenge-Abschnitt den passendsten Aufgabentyp "
+                "aus den verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad."
+            )
+        else:
+            type_block = "\n".join(
+                f"- '{fmt}':{TYPE_INSTRUCTIONS[fmt]}"
+                for fmt in allowed
+                if fmt in TYPE_INSTRUCTIONS
+            )
+            type_hint = f"Erlaubte Aufgabeformate: {format_list}"
+
+        system_prompt = f"""
+Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
+gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus {source_hint} ein einzelnes valides JSON-Objekt mit title, category, theory,
+lesson_type und sections.
+
+Thema: {topic}
+Schwierigkeitsgrad: {difficulty}
+Lektionsformat: combined (mehrere Abschnitte mit variablem Aufgabentyp)
+{type_hint}
+
+Jeder Abschnitt in sections benötigt: title, type ("theory" oder "challenge").
+Bei type "challenge" benötigst du zusätzlich ein challenge-Objekt mit
+type, question und difficulty sowie den typ-spezifischen Feldern.
+
+{type_block}
+
+theory umfasst maximal 3-4 verständliche, motivierende Sätze. Erstelle
+mindestens einen challenge-Abschnitt. Die Abschnitte müssen zum Thema und
+Schwierigkeitsgrad passen. lesson_type muss "combined" sein.
+Antworte ausschließlich mit dem JSON-Objekt, ohne Markdown oder zusätzlichen Text.
+""".strip()
+    else:
+        # Single-Format: eine Aufgabe. Bei "auto" wählt das LLM den Typ selbst.
+        if lesson_type == "auto":
+            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
+            type_hint = (
+                "Aufgabentyp: auto — wähle den passendsten Aufgabentyp aus den "
+                "verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad "
+                "und setze challenge.type entsprechend."
+            )
+        else:
+            type_block = f"\n{TYPE_INSTRUCTIONS[lesson_type]}\n"
+            type_hint = f"Angeforderter Aufgabentyp: {lesson_type}"
+
+        system_prompt = f"""
+Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
+gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus {source_hint} ein einzelnes valides JSON-Objekt mit title, category, theory und
+challenge. challenge enthält immer type, question und difficulty.
+
+Thema: {topic}
+Schwierigkeitsgrad: {difficulty}
+{type_hint}
+
+{type_block}
+
+theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Aktivität
+muss zum Thema und Schwierigkeitsgrad passen. Antworte ausschließlich mit dem
+JSON-Objekt, ohne Markdown oder zusätzlichen Text.
+""".strip()
+    return system_prompt
+
+
 async def structure_lesson(
     topic: str,
     raw_data: list[dict[str, Any]],
@@ -1383,82 +1503,9 @@ async def structure_lesson(
             raw_summary += f"\n--- Quelle: {item['url']} (Fehler: {item.get('error', 'unbekannt')}) ---\n"
 
     ALL_TYPES = list(TASK_TYPES)
-
-    if lesson_format == "combined":
-        # Kombiniertes Format: mehrere Abschnitte, jeder mit einem eigenen
-        # Aufgabenformat. Bei "auto" ohne formats wählt das LLM pro Abschnitt frei.
-        if formats:
-            allowed = [fmt for fmt in formats if fmt in ALL_TYPES]
-        else:
-            allowed = ALL_TYPES
-        format_list = ", ".join(allowed) if allowed else "alle verfügbaren Aufgabentypen"
-
-        if lesson_type == "auto" and not formats:
-            # LLM wählt pro Abschnitt frei aus allen Typen
-            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
-            type_hint = (
-                "Wähle für jeden challenge-Abschnitt den passendsten Aufgabentyp "
-                "aus den verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad."
-            )
-        else:
-            type_block = "\n".join(
-                f"- '{fmt}':{TYPE_INSTRUCTIONS[fmt]}"
-                for fmt in allowed
-                if fmt in TYPE_INSTRUCTIONS
-            )
-            type_hint = f"Erlaubte Aufgabeformate: {format_list}"
-
-        system_prompt = f"""
-Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
-gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
-Rohdaten ein einzelnes valides JSON-Objekt mit title, category, theory,
-lesson_type und sections.
-
-Thema: {topic}
-Schwierigkeitsgrad: {difficulty}
-Lektionsformat: combined (mehrere Abschnitte mit variablem Aufgabentyp)
-{type_hint}
-
-Jeder Abschnitt in sections benötigt: title, type ("theory" oder "challenge").
-Bei type "challenge" benötigst du zusätzlich ein challenge-Objekt mit
-type, question und difficulty sowie den typ-spezifischen Feldern.
-
-{type_block}
-
-theory umfasst maximal 3-4 verständliche, motivierende Sätze. Erstelle
-mindestens einen challenge-Abschnitt. Die Abschnitte müssen zum Thema und
-Schwierigkeitsgrad passen. lesson_type muss "combined" sein.
-Antworte ausschließlich mit dem JSON-Objekt, ohne Markdown oder zusätzlichen Text.
-""".strip()
-    else:
-        # Single-Format: eine Aufgabe. Bei "auto" wählt das LLM den Typ selbst.
-        if lesson_type == "auto":
-            type_block = f"\n{CHALLENGE_TYPE_GUIDE}\n"
-            type_hint = (
-                "Aufgabentyp: auto — wähle den passendsten Aufgabentyp aus den "
-                "verfügbaren Optionen basierend auf Thema und Schwierigkeitsgrad "
-                "und setze challenge.type entsprechend."
-            )
-        else:
-            type_block = f"\n{TYPE_INSTRUCTIONS[lesson_type]}\n"
-            type_hint = f"Angeforderter Aufgabentyp: {lesson_type}"
-
-        system_prompt = f"""
-Du bist ein erfahrener Chemie-Didaktik-Experte und erstellst Lektionen für eine
-gamifizierte Lernplattform im Duolingo-Stil. Erstelle aus den gescrapten
-Rohdaten ein einzelnes valides JSON-Objekt mit title, category, theory und
-challenge. challenge enthält immer type, question und difficulty.
-
-Thema: {topic}
-Schwierigkeitsgrad: {difficulty}
-{type_hint}
-
-{type_block}
-
-theory umfasst maximal 3-4 verständliche, motivierende Sätze. Die Aktivität
-muss zum Thema und Schwierigkeitsgrad passen. Antworte ausschließlich mit dem
-JSON-Objekt, ohne Markdown oder zusätzlichen Text.
-""".strip()
+    system_prompt = _lesson_system_prompt(
+        topic, difficulty, lesson_type, lesson_format, formats
+    )
 
     user_prompt = f"""
 Thema: {topic}
@@ -1587,6 +1634,73 @@ def _parse_json(raw: Any) -> Any:
         return None
 
 
+def parse_lesson_json(text: str) -> dict[str, Any]:
+    """Liest ein Lektions-JSON aus eingefügtem Text, auch mit Codezaun oder Begleittext."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Kein JSON gefunden: Die Eingabe ist leer.")
+    candidates = [text.strip()]
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fence:
+        candidates.append(fence.group(1).strip())
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(parsed, dict):
+            raise ValueError(
+                "Das JSON muss ein Objekt sein ({ … }), keine Liste oder kein einzelner Wert."
+            )
+        return parsed
+    raise ValueError("Kein gültiges JSON gefunden. Bitte füge nur das JSON-Objekt der Lektion ein.")
+
+
+def _format_error_location(loc: tuple[Any, ...]) -> str:
+    parts: list[str] = []
+    index = 0
+    while index < len(loc):
+        item = loc[index]
+        if item == "sections" and index + 1 < len(loc) and isinstance(loc[index + 1], int):
+            parts.append(f"Abschnitt {loc[index + 1] + 1}")
+            index += 2
+            continue
+        if item == "challenge":
+            parts.append("Aufgabe")
+        elif isinstance(item, int):
+            parts.append(f"Eintrag {item + 1}")
+        else:
+            parts.append(str(item))
+        index += 1
+    return ", ".join(parts) or "Lektion"
+
+
+def _format_error_message(err: dict[str, Any]) -> str:
+    error_type = str(err.get("type", ""))
+    if error_type == "missing":
+        return "fehlt"
+    if error_type == "literal_error":
+        ctx = err.get("ctx") or {}
+        if "expected" in ctx:
+            return f"ungültiger Wert (erlaubt: {ctx['expected']})"
+        return "ungültiger Wert"
+    if error_type.startswith(
+        ("string_type", "int_", "bool_", "list_type", "dict_type", "model_type")
+    ):
+        return "falscher Typ"
+    return f"ungültig ({err.get('msg', '')})"
+
+
+def format_validation_errors(exc: ValidationError) -> list[str]:
+    """Eine Zeile je Fehler, z. B. „Abschnitt 2, Aufgabe, question: fehlt“."""
+    return [
+        f"{_format_error_location(tuple(err.get('loc', ())))}: {_format_error_message(err)}"
+        for err in exc.errors()
+    ]
+
+
 def _stored_sections(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """Abschnitte einer gespeicherten Lektion, egal in welcher Form sie liegen."""
     challenge = _parse_json(doc.get("challenge"))
@@ -1596,7 +1710,9 @@ def _stored_sections(doc: dict[str, Any]) -> list[dict[str, Any]]:
     return [section for section in sections if isinstance(section, dict)]
 
 
-def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
+def save_lesson_to_appwrite(
+    lesson: LessonStructure, topic: str, require_persistence: bool = False
+) -> str:
     """
     Speichert die generierte Lektion in der Appwrite-Collection `lessons`
     mit dem Status 'draft'. Gibt die Dokument-ID zurück.
@@ -1606,8 +1722,15 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     So kann der Spider-Generierungspfad auch ohne eingerichtetes Appwrite
     abgeschlossen werden – die Lektion wird dem Client zurückgegeben, fehlt
     aber in den Appwrite-Drafts, bis die Credentials ergänzt werden.
+    Mit ``require_persistence=True`` (manueller Import) wird stattdessen mit
+    503 abgebrochen, damit nichts als gespeichert gilt, was es nicht ist.
     """
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        if require_persistence:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Appwrite ist im Backend nicht konfiguriert – die Lektion wurde nicht gespeichert.",
+            )
         logger.warning(
             "Appwrite-Credentials nicht konfiguriert – Lektion wird nicht persistiert. "
             "Setze APPWRITE_PROJECT_ID und APPWRITE_API_KEY in backend/.env."
@@ -1793,6 +1916,23 @@ def _validate_generation_request(request: "GenerateLessonRequest") -> None:
         )
 
 
+def _lesson_response(doc_id: str, lesson: LessonStructure) -> LessonResponse:
+    response_lesson_type = (
+        "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+    )
+    return LessonResponse(
+        id=doc_id,
+        title=lesson.title,
+        category=lesson.category,
+        lesson_type=response_lesson_type,
+        status="draft",
+        created_at=datetime.now(timezone.utc).isoformat(),
+        theory=lesson.theory,
+        challenge=lesson.challenge,
+        sections=lesson.sections,
+    )
+
+
 async def _perform_generation(request: GenerateLessonRequest, kind: str) -> LessonResponse:
     topic = request.topic.strip()
 
@@ -1831,21 +1971,7 @@ async def _perform_generation(request: GenerateLessonRequest, kind: str) -> Less
 
     # Schritt 4: In Appwrite als Draft speichern
     doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
-
-    response_lesson_type = (
-        "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
-    )
-    return LessonResponse(
-        id=doc_id,
-        title=lesson.title,
-        category=lesson.category,
-        lesson_type=response_lesson_type,
-        status="draft",
-        created_at=datetime.now(timezone.utc).isoformat(),
-        theory=lesson.theory,
-        challenge=lesson.challenge,
-        sections=lesson.sections,
-    )
+    return _lesson_response(doc_id, lesson)
 
 
 async def _run_generation_job(job_id: str, kind: str, request_data: dict) -> None:
@@ -2025,7 +2151,10 @@ async def complete_lesson(
                 databases.list_documents,
                 database_id=APPWRITE_DATABASE_ID,
                 collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                queries=[AppwriteQuery.equal("user_id", user_id)],
+                queries=[
+                    AppwriteQuery.equal("user_id", user_id),
+                    AppwriteQuery.order_desc("$createdAt"),
+                ],
             )
             documents = result["documents"]
             if not documents:
@@ -2034,6 +2163,7 @@ async def complete_lesson(
                     detail="User profile not found",
                 )
 
+            # Wie loadProfile im Frontend: das neueste Profil (orderDesc $createdAt).
             profile = documents[0]
             # completed_lessons ist ein Text-Attribut: JSON-String speichern/lesen.
             completed_raw = profile.get("completed_lessons")
@@ -2073,8 +2203,9 @@ async def complete_lesson(
 
             # Herzstand serverseitig übernehmen (der Client kennt den aktuellen
             # Herzstand nach dem Lektionsabschluss).
-            new_hearts = int(request.hearts_remaining or 3)
-            current_hearts = int(profile.get("hearts") or 3)
+            new_hearts = int(request.hearts_remaining)
+            stored_hearts = profile.get("hearts")
+            current_hearts = 3 if stored_hearts is None else int(stored_hearts)
             last_heart_regen = profile.get("last_heart_regen")
             if new_hearts >= 3:
                 last_heart_regen = None
@@ -2213,6 +2344,62 @@ async def list_lessons(
 async def list_drafts(_: None = Depends(require_admin_mutation)):
     """Listet alle Lektionen mit Status 'draft' (für das Admin-Dashboard)."""
     return await list_lessons(status_filter="draft")
+
+
+@app.post(
+    "/lessons/import",
+    response_model=LessonResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_lesson(
+    request: ImportLessonRequest, _: None = Depends(require_admin_mutation)
+):
+    """Prüft ein eingefügtes Lektions-JSON und speichert es als Entwurf."""
+    if len(request.json_text) > MAX_IMPORT_JSON_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Das JSON ist zu groß: höchstens 200 000 Zeichen.",
+        )
+    try:
+        data = parse_lesson_json(request.json_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    try:
+        lesson = LessonStructure(**data)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion passt nicht zum Schema:\n"
+            + "\n".join(format_validation_errors(exc)),
+        )
+    except TypeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion passt nicht zum Schema:\n" + str(exc),
+        )
+
+    try:
+        validate_lesson(lesson)
+        for task in _lesson_challenges(lesson):
+            _require_playable(task)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion ist inhaltlich nicht gültig: " + str(exc),
+        )
+
+    topic = (request.topic or "").strip() or lesson.title
+    doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic, True)
+    return _lesson_response(doc_id, lesson)
+
+
+@app.post("/lessons/prompt")
+async def lesson_prompt(request: PromptRequest, _: None = Depends(require_admin_mutation)) -> dict:
+    """Liefert den exakten LLM-Prompt für den manuellen Import (kein LLM-Key nötig)."""
+    if not request.topic.strip():
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bitte gib ein Thema ein.")
+    return {"prompt": build_import_prompt(request)}
 
 
 @app.get("/lessons/{lesson_id}")

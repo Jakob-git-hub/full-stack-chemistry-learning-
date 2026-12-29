@@ -42,6 +42,7 @@ if (tracking) {
  * Aufruf in main.jsx nach React-Mount.
  */
 export async function testAppwriteConnection() {
+  if (isDemoMode()) return false;
   try {
     await client.ping();
     console.log("✅ Appwrite connected successfully");
@@ -57,6 +58,9 @@ export const APPWRITE_CONFIG = {
   COLLECTION_ID: import.meta.env.VITE_APPWRITE_LESSONS_COLLECTION_ID || "6ae34795003d2e6b65ff",
   PROFILES_COLLECTION_ID: import.meta.env.VITE_APPWRITE_PROFILES_COLLECTION_ID || "6ae3491c0021a86ab1b0",
 };
+
+/** Anzahl Dokumente pro Appwrite-Seite beim Laden aller Lektionen (#170). */
+const PAGE_SIZE = 100;
 
 /** Stabile Sortierung: Lektionen mit gesetzter `order` (aufsteigend) zuerst, danach Rest nach Erstellungsdatum. */
 function sortLessonsByOrder(lessons) {
@@ -90,18 +94,34 @@ function mapLessonDocument(doc) {
  */
 export async function fetchLessons(statusFilter = null) {
   try {
-    const queries = [];
-    if (statusFilter) {
-      queries.push(Query.equal("status", statusFilter));
-    }
+    const documents = [];
+    let lastId = null;
 
-    const response = await databases.listDocuments(
-      APPWRITE_CONFIG.DATABASE_ID,
-      APPWRITE_CONFIG.COLLECTION_ID,
-      queries
-    );
+    // Seitenweise laden: Appwrite liefert höchstens PAGE_SIZE Dokumente pro Aufruf.
+    // Eine Seite mit weniger als PAGE_SIZE Dokumenten ist die letzte.
+    let page;
+    do {
+      const queries = [Query.limit(PAGE_SIZE)];
+      if (statusFilter) {
+        queries.push(Query.equal("status", statusFilter));
+      }
+      if (lastId) {
+        queries.push(Query.cursorAfter(lastId));
+      }
 
-    return sortLessonsByOrder(response.documents.map(mapLessonDocument));
+      page = await databases.listDocuments(
+        APPWRITE_CONFIG.DATABASE_ID,
+        APPWRITE_CONFIG.COLLECTION_ID,
+        queries
+      );
+
+      documents.push(...page.documents);
+      if (page.documents.length === PAGE_SIZE) {
+        lastId = page.documents[page.documents.length - 1].$id;
+      }
+    } while (page.documents.length === PAGE_SIZE);
+
+    return sortLessonsByOrder(documents.map(mapLessonDocument));
   } catch (error) {
     console.error("Fehler beim Laden der Lektionen:", error);
     throw error;
@@ -201,6 +221,7 @@ export async function fetchDrafts() {
  * Lädt alle veröffentlichten Lektionen (für den öffentlichen Lernpfad).
  */
 export async function fetchPublishedLessons() {
+  if (isDemoMode()) return [];
   return fetchLessons("published");
 }
 
