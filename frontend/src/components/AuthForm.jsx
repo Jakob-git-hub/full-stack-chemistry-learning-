@@ -29,7 +29,7 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin }) {
     event.preventDefault();
     if (joining) {
       if (form.password !== form.confirmPassword) return setError("Passwörter stimmen nicht überein");
-      if (form.password.length < 6) return setError("Passwort muss mindestens 6 Zeichen haben");
+      if (form.password.length < 8) return setError("Passwort muss mindestens 8 Zeichen haben");
       if (!form.name.trim()) return setError("Name ist erforderlich");
     }
     setError("");

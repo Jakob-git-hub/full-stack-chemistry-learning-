@@ -65,15 +65,39 @@ describe("AuthForm", () => {
     expect(mockRegister).not.toHaveBeenCalled();
   });
 
-  it("Register: blockiert bei Passwort kürzer als 6 Zeichen", async () => {
+  it("Register: blockiert bei Passwort kürzer als 8 Zeichen", async () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "kurz" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "kurz" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "sieben7" } });
+    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "sieben7" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
-    expect(screen.getByText(/Passwort muss mindestens 6 Zeichen haben/i)).toBeInTheDocument();
+    expect(screen.getByText(/Passwort muss mindestens 8 Zeichen haben/i)).toBeInTheDocument();
     expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it("Register: erlaubt genau 8 Zeichen", async () => {
+    renderForm({ mode: "register" });
+    fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
+    fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "acht1234" } });
+    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "acht1234" } });
+    fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
+    await waitFor(() => {
+      expect(mockRegister).toHaveBeenCalledWith("a@b.de", "acht1234", "Alice");
+    });
+  });
+
+  it("Login: lässt ein Passwort mit 6 Zeichen zu (bestehende Konten)", async () => {
+    const onSuccess = vi.fn();
+    renderForm({ mode: "login", onSuccess });
+    fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
+    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "kurz66" } });
+    fireEvent.click(screen.getByRole("button", { name: /Anmelden/i }));
+    await waitFor(() => {
+      expect(mockLogin).toHaveBeenCalledWith("a@b.de", "kurz66");
+    });
+    expect(screen.queryByText(/mindestens 8 Zeichen/i)).not.toBeInTheDocument();
   });
 
   it("Register: blockiert bei fehlendem Namen", async () => {
