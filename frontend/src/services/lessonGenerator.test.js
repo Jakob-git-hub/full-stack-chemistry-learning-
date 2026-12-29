@@ -276,6 +276,26 @@ describe("fetchImportPrompt", () => {
     );
   });
 
+  it("sends the learning goals of a curriculum topic and omits them when empty", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ prompt: "Prompt" }),
+    });
+
+    await fetchImportPrompt({
+      topic: "SN2",
+      difficulty: "medium",
+      lessonType: "quiz",
+      learningGoals: ["Mechanismus erklären."],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).learning_goals).toEqual([
+      "Mechanismus erklären.",
+    ]);
+
+    await fetchImportPrompt({ topic: "SN2", difficulty: "medium", lessonType: "quiz", learningGoals: [] });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).not.toHaveProperty("learning_goals");
+  });
+
   it("sends the selected formats for a combined lesson", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,

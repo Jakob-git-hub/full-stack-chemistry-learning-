@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fetchImportPrompt, importLesson } from "../../services/lessonGenerator";
+import { levelDifficulty } from "../../utils/curriculum";
 import { Field, FormError, Segments } from "../kit/Fields";
 import { ACTIVITIES } from "./GenerateForm";
 
@@ -8,8 +9,11 @@ const friendlyError = (err, fallback) =>
     ? "Backend nicht erreichbar. Prüfe, ob der Heroku-Dienst läuft, und versuche es noch mal."
     : err?.message || fallback;
 
-/** Prompt kopieren, im LLM ausführen, JSON einfügen, als Entwurf speichern. */
-export default function ImportForm({ onCreated }) {
+/**
+ * Prompt kopieren, im LLM ausführen, JSON einfügen, als Entwurf speichern.
+ * `preset` ist ein Thema aus dem Olympiade-Lehrplan; es füllt das Formular vor.
+ */
+export default function ImportForm({ preset = null, onCreated }) {
   const demo = !import.meta.env.VITE_APPWRITE_PROJECT_ID;
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState("medium");
@@ -26,6 +30,31 @@ export default function ImportForm({ onCreated }) {
   const [saveBusy, setSaveBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState("");
+  const [active, setActive] = useState(null);
+
+  // Neues Preset setzt das Formular zurück (Muster „State bei Prop-Wechsel“, ohne Effekt).
+  const [seenPreset, setSeenPreset] = useState(null);
+  if (preset !== seenPreset) {
+    setSeenPreset(preset);
+    if (preset) {
+      setActive(preset);
+      setTopic(preset.title);
+      setDifficulty(levelDifficulty(preset.level));
+      if (preset.types.length === 1) {
+        setLessonFormat("single");
+        setLessonType(preset.types[0]);
+      } else {
+        setLessonFormat("combined");
+        setFormats(preset.types);
+      }
+      setPrompt("");
+      setCopyNote("");
+      setClipboardFailed(false);
+      setPromptError("");
+      setError("");
+      setCreated("");
+    }
+  }
 
   const copyPrompt = async () => {
     setPromptError("");
@@ -42,6 +71,7 @@ export default function ImportForm({ onCreated }) {
         lessonFormat,
         formats,
         sourceText,
+        learningGoals: active?.goals,
       });
       setPrompt(text);
       try {
@@ -67,7 +97,7 @@ export default function ImportForm({ onCreated }) {
     if (!json.trim()) return setError("Bitte füge zuerst das JSON ein.");
     setSaveBusy(true);
     try {
-      const lesson = await importLesson({ jsonText: json, topic });
+      const lesson = await importLesson({ jsonText: json, topic: active ? active.id : topic });
       setJson("");
       setCreated(`„${lesson.title}“ wurde als Entwurf gespeichert.`);
       await onCreated();
@@ -89,7 +119,29 @@ export default function ImportForm({ onCreated }) {
       )}
 
       <div className="mt-6 grid gap-5">
-        <Field label="Thema" type="text" required value={topic} placeholder="z. B. Nukleophile Substitution" onChange={(event) => setTopic(event.target.value)} />
+        <div>
+          <Field
+            label="Thema"
+            type="text"
+            required
+            value={topic}
+            placeholder="z. B. Nukleophile Substitution"
+            onChange={(event) => {
+              setTopic(event.target.value);
+              setActive(null);
+            }}
+          />
+          {active && (
+            <div className="mt-4">
+              <p className="label">Lernziele</p>
+              <ul className="list-disc pl-5 text-mute">
+                {active.goals.map((goal) => (
+                  <li key={goal}>{goal}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
         <Field label="Schwierigkeitsgrad" as="select" value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
           <option value="easy">Einfach</option>
           <option value="medium">Mittel</option>

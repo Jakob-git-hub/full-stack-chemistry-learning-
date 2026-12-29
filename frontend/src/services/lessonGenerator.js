@@ -213,6 +213,7 @@ export async function fetchImportPrompt({
   lessonFormat = "single",
   formats,
   sourceText,
+  learningGoals,
 }) {
   const result = await requestAdminEndpoint("/lessons/prompt", {
     method: "POST",
@@ -224,6 +225,7 @@ export async function fetchImportPrompt({
       lesson_format: lessonFormat,
       formats: lessonFormat === "combined" ? formats || [] : undefined,
       source_text: sourceText?.trim() || undefined,
+      learning_goals: learningGoals?.length ? learningGoals : undefined,
     }),
   });
   if (!result || typeof result.prompt !== "string") {
