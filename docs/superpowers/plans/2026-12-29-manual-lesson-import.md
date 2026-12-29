@@ -20,7 +20,8 @@
 - Alte Generierungs-Endpoints und `GenerateForm.jsx` bleiben bestehen (nur nicht mehr eingebunden; `ACTIVITIES`/`activityLabel` werden weiter exportiert).
 - Tests laufen über den `verify`-Skill, nicht direkt im iCloud-Repo.
 - Ein Fix pro Issue, ein Commit pro Task; die Commit-Nachricht nennt das Issue (z. B. `fix: keep zero hearts (#168)`).
-- Commit-Nachrichten enden mit `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
+- Commit-Nachrichten enden mit der Co-Authored-By-Zeile des Modells, das die Session ausführt (aktuell `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
+- PR #165 bleibt offen und wird nicht gemergt oder rebased; nach dem Merge dieser Fixes dem Nutzer das Schließen vorschlagen.
 
 ## Review Focus
 
