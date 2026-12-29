@@ -60,6 +60,12 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot 
         <button type="submit" disabled={busy} className="btn btn-lg btn-core mt-1 w-full">
           {joining ? (busy ? "Erstelle Account …" : "Account erstellen") : busy ? "Melde an …" : "Anmelden"}
         </button>
+        {joining && (
+          <p className="text-caption text-mute">
+            Was wir speichern und warum, steht in der{" "}
+            <a href="/datenschutz" target="_blank" rel="noopener" className="link">Datenschutzerklärung</a>.
+          </p>
+        )}
       </form>
 
       {!joining && onForgot && (

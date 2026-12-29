@@ -78,6 +78,9 @@ The standalone spider can also push items to `POST /scraped-data`.
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built
   molecules against `target_smiles`.
+- `/impressum` and `/datenschutz` (`components/legal/`) render without auth.
+  The operator's name and address come from `VITE_LEGAL_*`, never from the repo.
+  When stored data, services or browser storage change, update `Privacy.jsx`.
 - Admin UI: `AdminLogin`, `AdminDashboard`, `LearningTreeEditor`; open with
   Ctrl+Shift+A.
 
