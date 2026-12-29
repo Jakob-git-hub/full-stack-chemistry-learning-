@@ -203,6 +203,49 @@ export async function generateLesson({
   return validateGeneratedLesson(result, lessonType, lessonFormat);
 }
 
+/** Holt den exakten Prompt, den der Admin in ein beliebiges LLM kopiert. */
+export async function fetchImportPrompt({
+  topic,
+  difficulty,
+  lessonType,
+  lessonFormat = "single",
+  formats,
+  sourceText,
+}) {
+  const result = await requestAdminEndpoint("/lessons/prompt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      topic,
+      difficulty,
+      lesson_type: lessonType,
+      lesson_format: lessonFormat,
+      formats: lessonFormat === "combined" ? formats || [] : undefined,
+      source_text: sourceText?.trim() || undefined,
+    }),
+  });
+  if (!result || typeof result.prompt !== "string") {
+    throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  return result.prompt;
+}
+
+/** Speichert das vom Admin eingefügte LLM-JSON als Entwurf. */
+export async function importLesson({ jsonText, topic }) {
+  const result = await requestAdminEndpoint("/lessons/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      json_text: jsonText,
+      topic: topic?.trim() || undefined,
+    }),
+  });
+  if (!result || typeof result.title !== "string") {
+    throw new Error("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  }
+  return result;
+}
+
 /**
  * Markiert eine Lektion als abgeschlossen.
  *

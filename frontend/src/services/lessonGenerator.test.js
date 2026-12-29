@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   completeLesson,
+  fetchImportPrompt,
   generateLesson,
+  importLesson,
   verifyAdminAccess,
 } from "./lessonGenerator";
 
@@ -233,6 +235,124 @@ describe("generateLesson", () => {
           time_spent_seconds: 42,
         }),
       })
+    );
+  });
+});
+
+describe("fetchImportPrompt", () => {
+  it("posts the prompt request with the Appwrite session JWT and returns the prompt", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ prompt: "Erzeuge JSON für SN2" }),
+    });
+
+    await expect(
+      fetchImportPrompt({
+        topic: "SN2",
+        difficulty: "hard",
+        lessonType: "quiz",
+        lessonFormat: "single",
+        sourceText: "  Quelle  ",
+      })
+    ).resolves.toBe("Erzeuge JSON für SN2");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/lessons\/prompt$/),
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Appwrite-JWT": "signed-session-jwt",
+        },
+        body: JSON.stringify({
+          topic: "SN2",
+          difficulty: "hard",
+          lesson_type: "quiz",
+          lesson_format: "single",
+          formats: undefined,
+          source_text: "Quelle",
+        }),
+      })
+    );
+  });
+
+  it("sends the selected formats for a combined lesson", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ prompt: "p" }),
+    });
+
+    await fetchImportPrompt({
+      topic: "SN2",
+      difficulty: "easy",
+      lessonType: "molecule_builder",
+      lessonFormat: "combined",
+      formats: ["quiz", "tutorial"],
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.lesson_format).toBe("combined");
+    expect(body.formats).toEqual(["quiz", "tutorial"]);
+    expect(body.source_text).toBeUndefined();
+  });
+
+  it("throws when the backend returns no prompt string", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({}),
+    });
+
+    await expect(
+      fetchImportPrompt({ topic: "SN2", difficulty: "easy", lessonType: "quiz" })
+    ).rejects.toThrow("Das Backend hat eine ungültige Antwort zurückgegeben.");
+  });
+});
+
+describe("importLesson", () => {
+  it("posts the pasted JSON with the Appwrite session JWT and returns the draft", async () => {
+    const draft = { id: "lesson-9", title: "Neu", status: "draft" };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => draft,
+    });
+
+    await expect(
+      importLesson({ jsonText: '{"title":"Neu"}', topic: " SN2 " })
+    ).resolves.toEqual(draft);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/lessons\/import$/),
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Appwrite-JWT": "signed-session-jwt",
+        },
+        body: JSON.stringify({ json_text: '{"title":"Neu"}', topic: "SN2" }),
+      })
+    );
+  });
+
+  it("throws when the backend returns no title", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: "lesson-9" }),
+    });
+
+    await expect(importLesson({ jsonText: "{}" })).rejects.toThrow(
+      "Das Backend hat eine ungültige Antwort zurückgegeben."
+    );
+  });
+
+  it("rejects with exactly the backend detail on a 422", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: "Aufgabe, question: fehlt" }),
+    });
+
+    await expect(importLesson({ jsonText: "{}" })).rejects.toThrow(
+      new Error("Aufgabe, question: fehlt")
     );
   });
 });
