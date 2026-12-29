@@ -10,7 +10,11 @@ vi.mock("appwrite", () => ({
     getDocument: vi.fn(),
   })),
   ID: { unique: vi.fn(() => "id-123") },
-  Query: { equal: vi.fn(() => "query-equal-status") },
+  Query: {
+    equal: vi.fn(() => "query-equal-status"),
+    limit: vi.fn((n) => `query-limit-${n}`),
+    cursorAfter: vi.fn((id) => `query-cursor-${id}`),
+  },
 }));
 
 import {
@@ -58,7 +62,7 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
     expect(mockListDocuments).toHaveBeenCalledWith(
       APPWRITE_CONFIG.DATABASE_ID,
       APPWRITE_CONFIG.COLLECTION_ID,
-      []
+      ["query-limit-100"]
     );
     expect(result).toEqual([expect.objectContaining({ id: "lesson-1", title: "SN2-Reaktion" })]);
   });
@@ -80,7 +84,7 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
     expect(mockListDocuments).toHaveBeenCalledWith(
       APPWRITE_CONFIG.DATABASE_ID,
       APPWRITE_CONFIG.COLLECTION_ID,
-      ["query-equal-status"]
+      ["query-limit-100", "query-equal-status"]
     );
     expect(result[0].status).toBe("published");
   });
@@ -92,7 +96,7 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
     expect(mockListDocuments).toHaveBeenCalledWith(
       APPWRITE_CONFIG.DATABASE_ID,
       APPWRITE_CONFIG.COLLECTION_ID,
-      ["query-equal-status"]
+      ["query-limit-100", "query-equal-status"]
     );
     expect(result[0].status).toBe("draft");
   });
@@ -145,6 +149,76 @@ describe("appwrite service (Demo-Modus / gemocktes Backend)", () => {
   it("fetchLessons wirft Fehler weiter, wenn die Liste nicht lädt", async () => {
     mockListDocuments.mockRejectedValue(new Error("Appwrite offline"));
     await expect(fetchLessons()).rejects.toThrow("Appwrite offline");
+  });
+
+  describe("Paging (#170)", () => {
+    const docs = (n, offset = 0) =>
+      Array.from({ length: n }, (_, i) => ({
+        $id: `l${offset + i}`,
+        title: `L${offset + i}`,
+        status: "published",
+      }));
+
+    it("lädt eine zweite Seite, wenn die erste voll ist (100 + 30 = 130)", async () => {
+      mockListDocuments
+        .mockResolvedValueOnce({ documents: docs(100) })
+        .mockResolvedValueOnce({ documents: docs(30, 100) });
+
+      const result = await fetchLessons();
+
+      expect(result).toHaveLength(130);
+      expect(mockListDocuments).toHaveBeenCalledTimes(2);
+      const secondQueries = mockListDocuments.mock.calls[1][2];
+      expect(secondQueries).toContain("query-cursor-l99");
+    });
+
+    it("ruft genau zweimal auf, wenn es genau 100 Dokumente gibt (100 + 0)", async () => {
+      mockListDocuments
+        .mockResolvedValueOnce({ documents: docs(100) })
+        .mockResolvedValueOnce({ documents: [] });
+
+      const result = await fetchLessons();
+
+      expect(result).toHaveLength(100);
+      expect(mockListDocuments).toHaveBeenCalledTimes(2);
+      expect(mockListDocuments.mock.calls[1][2]).toContain("query-cursor-l99");
+    });
+
+    it("liefert eine leere Liste bei 0 Dokumenten, nach einem Aufruf", async () => {
+      mockListDocuments.mockResolvedValueOnce({ documents: [] });
+
+      const result = await fetchLessons();
+
+      expect(result).toEqual([]);
+      expect(mockListDocuments).toHaveBeenCalledTimes(1);
+    });
+
+    it("behält den Status-Filter in jedem Seitenaufruf bei", async () => {
+      mockListDocuments
+        .mockResolvedValueOnce({ documents: docs(100) })
+        .mockResolvedValueOnce({ documents: docs(5, 100) });
+
+      await fetchLessons("published");
+
+      expect(mockListDocuments).toHaveBeenCalledTimes(2);
+      for (const call of mockListDocuments.mock.calls) {
+        expect(call[2]).toContain("query-equal-status");
+        expect(call[2]).toContain("query-limit-100");
+      }
+      expect(mockQueryEqual).toHaveBeenCalledWith("status", "published");
+    });
+
+    it("sortiert erst nach dem Zusammenführen aller Seiten", async () => {
+      const first = docs(100).map((d, i) => ({ ...d, order: 1000 - i }));
+      const second = [{ $id: "late", title: "Spät", status: "published", order: 0 }];
+      mockListDocuments
+        .mockResolvedValueOnce({ documents: first })
+        .mockResolvedValueOnce({ documents: second });
+
+      const result = await fetchLessons();
+
+      expect(result[0].id).toBe("late");
+    });
   });
 
   it("fetchLessonById wirft Fehler weiter, wenn das Dokument fehlt", async () => {
