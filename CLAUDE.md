@@ -46,15 +46,19 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
 
 ## Data flow
 
-1. An admin requests a lesson. `POST /generate-agent-lesson` (Zyte) or
-   `/generate-spider-lesson` (Scrapy subprocess) returns `202 {job_id}`.
-2. A background job runs: LLM picks URLs -> fetch -> LLM builds the lesson ->
-   saved to Appwrite as `status: "draft"`.
-3. The frontend polls `GET /generate-jobs/{job_id}`
-   (`services/lessonGenerator.js`).
-4. The admin edits and publishes. Learners read published lessons **directly
+1. An admin creates a lesson in the dashboard panel (`admin/ImportForm.jsx`):
+   `POST /lessons/prompt` returns the exact LLM prompt (no LLM key needed), the
+   admin runs it in any LLM and pastes the JSON into `POST /lessons/import`,
+   which validates it and saves it to Appwrite as `status: "draft"` (503 if
+   Appwrite is not configured).
+2. The old automatic generation (`/generate-agent-lesson`, `/generate-spider-lesson`,
+   background jobs in `/tmp`) still exists but needs an LLM key and is no longer
+   in the UI.
+3. The admin edits and publishes. Learners read published lessons **directly
    from Appwrite** (`services/appwrite.js`).
-5. `POST /lessons/complete` updates XP, streak and hearts server-side.
+4. `POST /lessons/complete` updates XP, streak and hearts server-side. Server
+   errors are shown with a retry; only network failures fall back to
+   `localStorage`.
 
 The standalone spider can also push items to `POST /scraped-data`.
 
