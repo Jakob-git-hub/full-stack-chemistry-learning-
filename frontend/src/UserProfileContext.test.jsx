@@ -456,6 +456,20 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("121"));
   });
 
+  it("schließt die Lektion erst ab, wenn der Herzverlust gespeichert ist", async () => {
+    let answer;
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    mockCompleteLessonOnServer.mockClear().mockResolvedValue({ xp: 150, level: 2 });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("1"));
+    fireEvent.click(screen.getByTestId("add-xp"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockCompleteLessonOnServer).not.toHaveBeenCalled();
+    answer({ ...DOC, hearts: 1 });
+    await waitFor(() => expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1));
+  });
+
   it("behält den Herzverlust, wenn das Backend nicht antwortet", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     profileApi.loseHeart.mockRejectedValue(new TypeError("Failed to fetch"));

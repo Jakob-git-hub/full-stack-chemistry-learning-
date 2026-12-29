@@ -236,6 +236,7 @@ export function UserProfileProvider({ children, user }) {
   // Herz verlieren
   // -------------------------------------------------------------------------
   const lossCount = useRef(0);
+  const pendingLosses = useRef(Promise.resolve());
   const loseHeart = useCallback(async () => {
     if (!profile) return;
     const currentHearts = profile.hearts ?? 3;
@@ -254,13 +255,14 @@ export function UserProfileProvider({ children, user }) {
     // Scheitert es, meldet spätestens der Lektionsabschluss den niedrigeren Stand.
     setProfile((prev) => ({ ...prev, hearts: newHearts, lastHeartRegen }));
     const loss = ++lossCount.current;
-    profileApi.loseHeart(userId).then(
+    const saved = profileApi.loseHeart(userId).then(
       (doc) => {
         // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
         if (loss === lossCount.current) applyDocument(doc);
       },
       (err) => console.warn("Herzverlust konnte nicht gespeichert werden:", err?.message)
     );
+    pendingLosses.current = Promise.all([pendingLosses.current, saved]);
     return newHearts;
   }, [profile, userId, saveLocal, applyDocument]);
 
@@ -324,6 +326,8 @@ export function UserProfileProvider({ children, user }) {
       if (!profile) return;
 
       if (isAppwriteConfigured()) {
+        // Sonst zählt das Backend denselben Fehler zweimal: heartsRemaining enthält ihn schon.
+        await pendingLosses.current;
         const result = await completeLessonOnServer({
           lessonId,
           xpReward,
