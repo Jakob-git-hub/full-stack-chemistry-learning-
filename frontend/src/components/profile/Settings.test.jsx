@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { deleteAccount } from "../../services/profileApi";
 import Settings from "./Settings";
+
+vi.mock("../../services/profileApi", () => ({ deleteAccount: vi.fn() }));
 
 const baseProps = {
   profile: { userId: "Testnutzer", settings: { sound: true, demoMode: true } },
@@ -41,5 +44,40 @@ describe("Settings – Appwrite-Verbindung (#174)", () => {
     render(<Settings {...baseProps} />);
 
     expect(screen.getByText(/Demo-Modus ist inaktiv/)).toBeInTheDocument();
+  });
+});
+
+describe("Settings – Account löschen", () => {
+  const user = { $id: "u1", name: "Ada", email: "a@b.de" };
+  const confirm = (password) => {
+    fireEvent.click(screen.getByRole("button", { name: "Account löschen" }));
+    fireEvent.change(screen.getByLabelText("Passwort zur Bestätigung"), { target: { value: password } });
+    fireEvent.submit(screen.getByRole("dialog").querySelector("form"));
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("löscht erst nach dem Passwort und meldet danach ab", async () => {
+    deleteAccount.mockResolvedValue();
+    const onAccountDeleted = vi.fn();
+    render(<Settings {...baseProps} user={user} onAccountDeleted={onAccountDeleted} />);
+    confirm("geheim123");
+    expect(await screen.findByText("Dein Account ist gelöscht")).toBeInTheDocument();
+    expect(deleteAccount).toHaveBeenCalledWith("u1", "geheim123");
+    expect(onAccountDeleted).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Zur Startseite" }));
+    expect(onAccountDeleted).toHaveBeenCalled();
+  });
+
+  it("sagt, wenn das Passwort nicht stimmt", async () => {
+    deleteAccount.mockRejectedValue(Object.assign(new Error("x"), { status: 403 }));
+    render(<Settings {...baseProps} user={user} />);
+    confirm("falsch");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Das Passwort stimmt nicht.");
+  });
+
+  it("gibt es ohne Account nicht", () => {
+    render(<Settings {...baseProps} />);
+    expect(screen.queryByRole("button", { name: "Account löschen" })).not.toBeInTheDocument();
   });
 });

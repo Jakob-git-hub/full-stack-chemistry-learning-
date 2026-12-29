@@ -40,3 +40,14 @@ export const loseHeart = (userId) => request(userId, "POST", "/profile/hearts/lo
 export const refillHearts = (userId) => request(userId, "POST", "/profile/hearts/refill");
 export const resetProgress = (userId) => request(userId, "POST", "/profile/reset");
 export const saveSettings = (userId, settings) => request(userId, "PATCH", "/profile/settings", settings);
+
+/** Löscht Account und Profil auf dem Server, danach alles, was die App in diesem Browser gespeichert hat. */
+export async function deleteAccount(userId, password) {
+  await request(userId, "POST", "/account/delete", { password });
+  session = null;
+  try {
+    localStorage.clear();
+  } catch {
+    // Ohne Speicher liegt hier auch nichts
+  }
+}

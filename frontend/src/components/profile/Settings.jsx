@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { isDemoMode } from "../../services/appwrite";
+import { deleteAccount } from "../../services/profileApi";
 import { count, plural } from "../../utils/labels";
 import { useTheme } from "../../utils/theme";
 import Dialog from "../kit/Dialog";
+import { Field, FormError } from "../kit/Fields";
 import Hole from "../kit/Hole";
 import Icon from "../kit/Icon";
 import Switch from "../kit/Switch";
@@ -98,12 +100,85 @@ function ResetDialog({ open, onClose, profile, resetProgress, onDone }) {
   );
 }
 
-export default function Settings({ profile, user, updateSettings, resetProgress, onLogin, onLogout }) {
+/** Endgültig: Das Passwort bestätigt es. Danach führt jeder Weg aus dem Dialog zur Startseite. */
+function DeleteAccountDialog({ open, onClose, user, onDeleted }) {
+  const [state, setState] = useState("ready"); // ready | busy | done
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const close = () => {
+    if (state === "busy") return;
+    if (state === "done") return onDeleted();
+    setPassword("");
+    setError("");
+    onClose();
+  };
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setState("busy");
+    try {
+      await deleteAccount(user.$id, password);
+      setState("done");
+    } catch (err) {
+      setError(
+        err?.status === 403
+          ? "Das Passwort stimmt nicht."
+          : err?.status === 429
+            ? "Zu viele Versuche. Warte kurz und probiere es noch mal."
+            : "Das hat nicht geklappt. Prüfe deine Verbindung und versuche es noch einmal."
+      );
+      setState("ready");
+    }
+  };
+  return (
+    <Dialog open={open} onClose={close} labelledBy="delete-account-title">
+      {state === "done" ? (
+        <div role="status">
+          <h2 id="delete-account-title" className="title">Dein Account ist gelöscht</h2>
+          <p className="mt-2">Dein Fortschritt und deine Daten sind weg. Danke, dass du dabei warst.</p>
+          <div className="mt-8 flex justify-end">
+            <button type="button" className="btn btn-core" onClick={close}>Zur Startseite</button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit}>
+          <h2 id="delete-account-title" className="title">Account löschen?</h2>
+          <p className="mt-2">
+            Dein Account {user.email}, dein Fortschritt und deine Einstellungen werden sofort gelöscht. Das lässt sich nicht rückgängig machen.
+          </p>
+          <Field
+            className="mt-6"
+            label="Passwort zur Bestätigung"
+            type="password"
+            autoComplete="current-password"
+            data-autofocus
+            required
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError("");
+            }}
+          />
+          {error && <div className="mt-4"><FormError>{error}</FormError></div>}
+          <div className="mt-8 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-quiet px-5" disabled={state === "busy"} onClick={close}>Abbrechen</button>
+            <button type="submit" className="btn btn-danger" disabled={state === "busy"}>
+              {state === "busy" ? "Lösche …" : "Account löschen"}
+            </button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+export default function Settings({ profile, user, updateSettings, resetProgress, onLogin, onLogout, onAccountDeleted }) {
   // Schalter reagieren sofort; gespeichert wird im Hintergrund, bei Fehlern springt der Schalter zurück.
   const [changed, setChanged] = useState({});
   const [failed, setFailed] = useState(false);
   const settings = { sound: true, demoMode: true, ...profile.settings, ...changed };
   const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState(null); // exported | reset
 
   useEffect(() => {
@@ -143,13 +218,19 @@ export default function Settings({ profile, user, updateSettings, resetProgress,
 
         <Group title="Account">
           {user ? (
-            <div className="flex max-w-sm flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <div className="min-w-0">
-                <p className="truncate font-[650]">{user.name}</p>
-                <p className="truncate text-caption text-mute">{user.email}</p>
+            <>
+              <div className="flex max-w-sm flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <div className="min-w-0">
+                  <p className="truncate font-[650]">{user.name}</p>
+                  <p className="truncate text-caption text-mute">{user.email}</p>
+                </div>
+                <button type="button" className="btn btn-foam" onClick={onLogout}>Abmelden</button>
               </div>
-              <button type="button" className="btn btn-foam" onClick={onLogout}>Abmelden</button>
-            </div>
+              <button type="button" className="btn-quiet -ml-3 mt-10 text-bad" onClick={() => setLeaving(true)}>
+                <Icon name="trash" />
+                Account löschen
+              </button>
+            </>
           ) : (
             <>
               <p className="max-w-prose">Dein Fortschritt liegt nur in diesem Browser.</p>
@@ -191,6 +272,7 @@ export default function Settings({ profile, user, updateSettings, resetProgress,
         </Group>
       </div>
 
+      {user && <DeleteAccountDialog open={leaving} onClose={() => setLeaving(false)} user={user} onDeleted={onAccountDeleted} />}
       <ResetDialog
         open={asking}
         onClose={() => setAsking(false)}

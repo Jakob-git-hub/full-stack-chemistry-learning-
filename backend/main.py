@@ -43,6 +43,7 @@ from appwrite.query import Query as AppwriteQuery
 from appwrite.role import Role
 from appwrite.services.account import Account
 from appwrite.services.databases import Databases
+from appwrite.services.users import Users
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -1140,6 +1141,10 @@ def get_databases() -> Databases:
     return Databases(get_appwrite_client())
 
 
+def get_users() -> Users:
+    return Users(get_appwrite_client())
+
+
 
 def _sdk_to_dict(obj):
     """Recursively convert Appwrite SDK models to plain dicts (keys use $-aliases).
@@ -1783,6 +1788,7 @@ async def root():
             "POST /generate-spider-lesson",
             "GET /admin/access",
             "POST /lessons/complete",
+            "POST /account/delete",
             "POST /scraped-data",
             "GET /lessons",
             "GET /lessons/drafts",
@@ -2331,6 +2337,94 @@ async def update_profile_settings(
         return {"settings": json.dumps({**settings, **changes})} if changes else {}
 
     return await _change_profile(user, change)
+
+
+# ---------------------------------------------------------------------------
+# Account löschen
+# ---------------------------------------------------------------------------
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
+async def _check_password(email: str, password: str) -> None:
+    """Prüft das Passwort mit einer kurzen Anmeldung; einen anderen Weg bietet Appwrite nicht."""
+    login_client = Client()
+    login_client.set_endpoint(APPWRITE_ENDPOINT)
+    login_client.set_project(APPWRITE_PROJECT_ID)
+    try:
+        await run_appwrite(
+            Account(login_client).create_email_password_session,
+            email=email,
+            password=password,
+            duration=60,
+        )
+    except AppwriteException as exc:
+        if exc.code == 429:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Zu viele Versuche. Warte kurz und probiere es noch mal.",
+            ) from None
+        if exc.type in ("user_invalid_credentials", "general_argument_invalid"):
+            # Nicht 401: Das hieße für die App, dass die Anmeldung abgelaufen ist.
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Das Passwort stimmt nicht.",
+            ) from None
+        raise
+
+
+@app.post("/account/delete")
+async def delete_account(
+    request: DeleteAccountRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Löscht den eigenen Account samt allen Profilen. Das Passwort bestätigt es."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+    user_id = user.get("$id")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session"
+        )
+    databases = get_databases()
+    users = get_users()
+    async with _get_completion_lock(user_id):
+        try:
+            await _check_password(user.get("email") or "", request.password)
+            # Ändert nichts (wer angemeldet ist, ist aktiv), scheitert aber, wenn dem
+            # API-Key users.write fehlt, und zwar bevor der Fortschritt weg ist.
+            await run_appwrite(users.update_status, user_id=user_id, status=True)
+            # Erst die Profile: Bleibt danach der Account stehen, kann man es wiederholen.
+            while True:
+                page = await run_appwrite(
+                    databases.list_documents,
+                    database_id=APPWRITE_DATABASE_ID,
+                    collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                    queries=[
+                        AppwriteQuery.equal("user_id", user_id),
+                        AppwriteQuery.limit(100),
+                    ],
+                )
+                if not page["documents"]:
+                    break
+                for document in page["documents"]:
+                    await run_appwrite(
+                        databases.delete_document,
+                        database_id=APPWRITE_DATABASE_ID,
+                        collection_id=APPWRITE_PROFILES_COLLECTION_ID,
+                        document_id=document["$id"],
+                    )
+            await run_appwrite(users.delete, user_id=user_id)
+            return {"deleted": True}
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _api_error(
+                status.HTTP_502_BAD_GATEWAY, "Account konnte nicht gelöscht werden", exc
+            )
 
 
 @app.post("/lessons/complete")
