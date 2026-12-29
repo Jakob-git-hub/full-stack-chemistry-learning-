@@ -439,6 +439,24 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(result.leveledUp).toBe(false);
   });
 
+  // Task 5 Befund (H3): Bei 503 („Appwrite is not configured“) meldet die UI
+  // trotzdem Erfolg; der Abschluss landet nur im lokalen Fallback.
+  it.fails(
+    "meldet einen Fehler statt stillem Erfolg, wenn das Backend mit 503 antwortet",
+    async () => {
+      vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+        override: true,
+      });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({ detail: "Appwrite is not configured" }),
+      });
+
+      await expect(completeLesson(lessonArgs)).rejects.toThrow();
+    }
+  );
+
   it("berechnet xp, level und leveledUp aus dem lokalen Stand", async () => {
     vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });
     localStorage.setItem(
