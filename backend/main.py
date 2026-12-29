@@ -654,10 +654,14 @@ class LessonResponse(BaseModel):
     topic: Optional[str] = None
 
 
+MAX_IMPORT_JSON_CHARS = 200_000
+
+
 class ImportLessonRequest(BaseModel):
     """Vom Admin eingefügtes Lektions-JSON (z. B. aus einem LLM-Chat)."""
 
-    json_text: str = Field(..., max_length=200_000)
+    # Längenprüfung im Endpoint, damit der Fehler als deutscher String ankommt.
+    json_text: str
     topic: Optional[str] = Field(None, max_length=300)
 
 
@@ -2347,6 +2351,11 @@ async def import_lesson(
     request: ImportLessonRequest, _: None = Depends(require_admin_mutation)
 ):
     """Prüft ein eingefügtes Lektions-JSON und speichert es als Entwurf."""
+    if len(request.json_text) > MAX_IMPORT_JSON_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Das JSON ist zu groß: höchstens 200 000 Zeichen.",
+        )
     try:
         data = parse_lesson_json(request.json_text)
     except ValueError as exc:

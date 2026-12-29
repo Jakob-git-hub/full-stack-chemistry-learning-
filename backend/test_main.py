@@ -3018,6 +3018,7 @@ def test_import_unplayable_challenge_returns_422(appwrite_db):
 def test_import_not_json_returns_422(appwrite_db, text):
     response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert isinstance(response.json()["detail"], str)
     appwrite_db.create_document.assert_not_called()
 
 
@@ -3026,6 +3027,7 @@ def test_import_too_large_returns_422(appwrite_db):
         "/lessons/import", json={"json_text": "x" * 200_001}, headers=ADMIN_HEADERS
     )
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.json()["detail"] == "Das JSON ist zu groß: höchstens 200 000 Zeichen."
     appwrite_db.create_document.assert_not_called()
 
 
