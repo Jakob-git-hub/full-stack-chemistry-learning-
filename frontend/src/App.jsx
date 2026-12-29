@@ -7,6 +7,7 @@ import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
+import legalPath from "./utils/legalPath";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
 import { applyTheme, readTheme } from "./utils/theme";
@@ -14,6 +15,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import Header from "./components/Header";
 import LearningPath from "./components/LearningPath";
 import Landing from "./components/landing/Landing";
+import Footer from "./components/legal/Footer";
 import LoadingScreen from "./components/LoadingScreen";
 import { Paint } from "./components/kit/Paint";
 
@@ -23,6 +25,7 @@ const Profile = lazyView(() => import("./components/Profile"));
 const AuthForm = lazyView(() => import("./components/AuthForm"));
 const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
+const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
 
 const VIEWS = {
   "lesson-in-progress": LessonInProgress,
@@ -366,18 +369,27 @@ function InnerAppContent() {
           {view === "auth" && <AuthForm mode={authMode} onSuccess={handleAuthSuccess} onAdmin={() => setShowAdmin(true)} />}
         </Suspense>
       </main>
+      {view !== "lesson-in-progress" && <Footer />}
     </>
   );
 }
 
 export default function App() {
+  // Impressum und Datenschutz haben eigene Adressen und brauchen weder Anmeldung noch Profil.
+  const legal = legalPath(window.location.pathname);
   return (
     <MotionConfig reducedMotion="user">
       <Paint />
       <ErrorBoundary>
-        <AuthProvider>
-          <InnerApp />
-        </AuthProvider>
+        {legal ? (
+          <Suspense fallback={<LoadingScreen message="Lade Seite …" />}>
+            <LegalPage page={legal} />
+          </Suspense>
+        ) : (
+          <AuthProvider>
+            <InnerApp />
+          </AuthProvider>
+        )}
       </ErrorBoundary>
     </MotionConfig>
   );
