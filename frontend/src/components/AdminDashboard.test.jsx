@@ -2,12 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import AdminDashboard from "./AdminDashboard";
-import { fetchDrafts, fetchLessonById } from "../services/appwrite";
+import { DEMO_DRAFTS, fetchDrafts, fetchLessonById } from "../services/appwrite";
 import { importLesson } from "../services/lessonGenerator";
 
 vi.mock("../services/appwrite", () => ({
   fetchDrafts: vi.fn(),
   fetchLessonById: vi.fn(),
+  DEMO_DRAFTS: [
+    {
+      id: "demo-draft-1",
+      title: "Demo-Methan",
+      category: "Alkane",
+      topic: "Kohlenwasserstoffe",
+      theory: "Demo-Theorie zu Methan.",
+      createdAt: "2026-03-10T12:00:00.000Z",
+      challenge: { question: "Baue Methan.", difficulty: "easy" },
+    },
+  ],
   databases: {
     updateDocument: vi.fn(),
     deleteDocument: vi.fn(),
@@ -108,6 +119,31 @@ describe("AdminDashboard", () => {
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByText("C")).toBeInTheDocument();
     expect(within(dialog).getByText("carbon (10, 20)")).toBeInTheDocument();
+  });
+
+  it("opens a demo draft from the local list without calling the server (#173)", async () => {
+    fetchDrafts.mockResolvedValue([DEMO_DRAFTS[0]]);
+    render(<AdminDashboard />);
+
+    const heading = await screen.findByText("Demo-Methan");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Demo-Methan")).toBeInTheDocument();
+    expect(fetchLessonById).not.toHaveBeenCalled();
+  });
+
+  it("opens a real draft by calling fetchLessonById", async () => {
+    fetchLessonById.mockResolvedValue(drafts[0]);
+    render(<AdminDashboard />);
+
+    const heading = await screen.findByText("Methan aufbauen");
+    const card = heading.closest("article");
+    fireEvent.click(within(card).getByRole("button", { name: "Vorschau" }));
+
+    await screen.findByRole("dialog");
+    expect(fetchLessonById).toHaveBeenCalledWith("lesson-1");
   });
 
   it("does not crash when sorting drafts without a title by title", async () => {

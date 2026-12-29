@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isDemoMode } from "../../services/appwrite";
 import { MAX_HEARTS } from "../../utils/hearts";
 import { count, plural } from "../../utils/labels";
 import { useTheme } from "../../utils/theme";
@@ -187,12 +188,9 @@ export default function Settings({ profile, user, updateSettings, updateProfile,
             </summary>
             <div className="pt-3">
               <p className="max-w-prose">
-                Demo-Modus ist {settings.demoMode ? "aktiv" : "inaktiv"}. Im Demo-Modus wird der Fortschritt im Browser gespeichert. Ein Wechsel
-                braucht eine konfigurierte Appwrite-Instanz.
+                Demo-Modus ist {isDemoMode() ? "aktiv" : "inaktiv"}. Im Demo-Modus wird der Fortschritt nur in diesem Browser gespeichert. Ob die App
+                im Demo- oder Appwrite-Modus läuft, legt die Installation fest (VITE_APPWRITE_PROJECT_ID); hier lässt es sich nicht umschalten.
               </p>
-              <button type="button" className="btn btn-foam mt-4" onClick={() => change("demoMode", !settings.demoMode)}>
-                {settings.demoMode ? "Zum Appwrite-Modus wechseln" : "Zum Demo-Modus wechseln"}
-              </button>
             </div>
           </details>
         </Group>
