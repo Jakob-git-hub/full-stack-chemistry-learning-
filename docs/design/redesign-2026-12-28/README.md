@@ -214,4 +214,3 @@ Not run: a real phone, a screen reader, Safari and Firefox, the live Appwrite an
 - Retrosynthesis lessons generated before `steps` was part of the format have no solution. They still show a notice.
 - There is no "Passwort vergessen". The reset link would lead to a view that doesn't exist.
 - A lesson finished as a guest doesn't move into a new account.
-- `StatCard`, `XPBar` (with test), `Preloader`, `BaseView` and `UserMenu` are no longer used.
