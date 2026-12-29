@@ -439,23 +439,72 @@ describe("completeLesson (Demo-Modus / localStorage-Fallback)", () => {
     expect(result.leveledUp).toBe(false);
   });
 
-  // Task 5 Befund (H3): Bei 503 („Appwrite is not configured“) meldet die UI
-  // trotzdem Erfolg; der Abschluss landet nur im lokalen Fallback.
-  it.fails(
-    "meldet einen Fehler statt stillem Erfolg, wenn das Backend mit 503 antwortet",
-    async () => {
-      vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
-        override: true,
-      });
-      vi.spyOn(globalThis, "fetch").mockResolvedValue({
-        ok: false,
-        status: 503,
-        json: async () => ({ detail: "Appwrite is not configured" }),
-      });
+  // Task 5 Befund (H3) / Task 6: Server-Fehler werden gemeldet, nicht still lokal gespeichert.
+  it("meldet einen Fehler statt stillem Erfolg, wenn das Backend mit 503 antwortet", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: async () => ({ detail: "Appwrite is not configured" }),
+    });
 
-      await expect(completeLesson(lessonArgs)).rejects.toThrow();
-    }
-  );
+    await expect(completeLesson(lessonArgs)).rejects.toThrow(
+      "Appwrite is not configured"
+    );
+    expect(localStorage.getItem("chemvibe_completed_lessons")).toBeNull();
+  });
+
+  it("wirft bei 401 und schreibt nichts in localStorage", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ detail: "Invalid session" }),
+    });
+
+    await expect(completeLesson(lessonArgs)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(localStorage.getItem("chemvibe_completed_lessons")).toBeNull();
+  });
+
+  it("wirft bei 500 statt lokal zu speichern", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => {
+        throw new SyntaxError("kein JSON");
+      },
+    });
+
+    await expect(completeLesson(lessonArgs)).rejects.toMatchObject({
+      status: 500,
+    });
+    expect(localStorage.getItem("chemvibe_completed_lessons")).toBeNull();
+  });
+
+  it("fällt bei „Failed to fetch“ (Backend nicht erreichbar) auf localStorage zurück", async () => {
+    vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "test-project", {
+      override: true,
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new TypeError("Failed to fetch")
+    );
+
+    const result = await completeLesson(lessonArgs);
+
+    expect(result).toMatchObject({ offline: true, xp: 30 });
+    expect(
+      JSON.parse(localStorage.getItem("chemvibe_completed_lessons"))
+    ).toHaveLength(1);
+  });
 
   it("berechnet xp, level und leveledUp aus dem lokalen Stand", async () => {
     vi.stubEnv("VITE_APPWRITE_PROJECT_ID", "", { override: true });

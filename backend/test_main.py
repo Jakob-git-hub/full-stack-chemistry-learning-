@@ -2436,14 +2436,6 @@ def test_complete_lesson_missing_profile_hearts_default_to_three(appwrite_db):
 # ---------------------------------------------------------------------------
 # Task 5 — Diagnose „Abschluss wird nicht gespeichert“ (H1: falsches Profil)
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Task 5 Befund: complete_lesson nimmt documents[0] ohne Sortierung, "
-        "das Frontend (loadProfile) liest das neueste Profil (orderDesc $createdAt); "
-        "bei mehreren Profilen aktualisiert das Backend ein anderes Dokument als die UI anzeigt"
-    ),
-)
 def test_complete_lesson_selects_same_profile_as_ui(appwrite_db):
     """Das Backend muss dasselbe Profil aktualisieren, das die UI lädt (neuestes zuerst)."""
     appwrite_db.list_documents.return_value = {

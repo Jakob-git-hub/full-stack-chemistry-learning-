@@ -2151,7 +2151,10 @@ async def complete_lesson(
                 databases.list_documents,
                 database_id=APPWRITE_DATABASE_ID,
                 collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                queries=[AppwriteQuery.equal("user_id", user_id)],
+                queries=[
+                    AppwriteQuery.equal("user_id", user_id),
+                    AppwriteQuery.order_desc("$createdAt"),
+                ],
             )
             documents = result["documents"]
             if not documents:
@@ -2160,6 +2163,7 @@ async def complete_lesson(
                     detail="User profile not found",
                 )
 
+            # Wie loadProfile im Frontend: das neueste Profil (orderDesc $createdAt).
             profile = documents[0]
             # completed_lessons ist ein Text-Attribut: JSON-String speichern/lesen.
             completed_raw = profile.get("completed_lessons")

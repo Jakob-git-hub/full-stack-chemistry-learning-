@@ -93,11 +93,13 @@ async function requestAdminEndpoint(path, options = {}, jwt = null) {
   }
 
   if (!response.ok) {
-    throw new Error(
+    const error = new Error(
       typeof result?.detail === "string"
         ? result.detail
         : `Backend-Anfrage fehlgeschlagen (HTTP ${response.status}).`
     );
+    error.status = response.status;
+    throw error;
   }
 
   return result;
@@ -249,10 +251,13 @@ export async function importLesson({ jsonText, topic }) {
 /**
  * Markiert eine Lektion als abgeschlossen.
  *
- * Im Demo-Modus (Appwrite nicht konfiguriert) oder wenn das Backend nicht
- * erreichbar ist, wird der Abschluss in localStorage persistiert und ein
- * backend-ähnliches Ergebnis ({ xp, level, streak, leveledUp, lessonEntry,
- * offline: true }) zurückgegeben, sodass die UI nicht abstürzt. Der Abschluss
+ * Im Demo-Modus (Appwrite nicht konfiguriert) wird der Abschluss in
+ * localStorage persistiert und ein backend-ähnliches Ergebnis ({ xp, level,
+ * streak, leveledUp, lessonEntry, offline: true }) zurückgegeben. Der
+ * Offline-Fallback greift nur, wenn das Backend nicht erreichbar ist (z. B.
+ * „Failed to fetch“). Antwortet der Server mit einem Fehler (HTTP-Status) oder
+ * weist Appwrite die Sitzung ab, wird der Fehler geworfen, damit die UI einen
+ * erneuten Versuch anbieten kann, statt still Erfolg zu melden. Der Abschluss
  * wird sowohl unter `chemvibe_completed_lessons` (Abwärtskompatibilität) als
  * auch – in derselben Shape, die UserProfileContext liest und schreibt – im
  * Demo-Profil unter `chemvibe_demo_profile` gespiegelt, damit XP, Level,
@@ -390,6 +395,18 @@ export async function completeLesson({
       }),
     });
   } catch (err) {
+    // Der Server hat geantwortet (HTTP-Fehler) oder Appwrite hat die Sitzung
+    // abgelehnt: nicht still lokal speichern, sondern den Fehler weitergeben.
+    if (
+      typeof err?.status === "number" ||
+      (typeof err?.code === "number" && err.code >= 400)
+    ) {
+      console.error(
+        "Lektionsabschluss konnte nicht gespeichert werden:",
+        err.message
+      );
+      throw err;
+    }
     // Backend nicht erreichbar → lokaler Fallback, damit die UI nicht abstürzt
     console.warn(
       "Backend nicht erreichbar, speichere Lektionsabschluss lokal:",
