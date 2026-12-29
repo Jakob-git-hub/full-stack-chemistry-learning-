@@ -83,3 +83,14 @@ statt eines stillen lokalen Erfolgs. Der Demo-Modus ohne Appwrite bleibt unverä
 ## Dem Umsetzer überlassen
 
 Name und Platzierung des Panels, genaue Fehlertexte, Prompt-Formulierung im Detail.
+
+## Teil 3: Offene Issues #168 bis #174
+
+Auf Wunsch des Nutzers gehören diese sieben Issues zum Umfang: #168 (Null Herzen
+werden zu 3), #169 (Spider verliert Thema und Kategorie), #170 (nur 25 Lektionen
+geladen), #171 (SMILES-Ringschluss mit Bindungssymbol), #172 (Passwort mindestens
+8 Zeichen), #173 (Entwurfsvorschau im Demo-Modus), #174 (Demo-Modus ruft Appwrite
+auf, Umschalter ohne Wirkung). Jedes Issue bekommt einen eigenen Fix mit Test.
+PR #165 hat Fixes dafür, ist aber groß und im Konflikt mit `main`; er wird nicht
+gemergt. Zu #174: Der Umschalter in den Einstellungen wird entfernt, weil der
+Modus von `VITE_APPWRITE_PROJECT_ID` abhängt (Entscheidung des Planers).

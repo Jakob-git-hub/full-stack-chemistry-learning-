@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Der Admin kopiert einen exakten Prompt, lässt ihn von einem beliebigen LLM beantworten, fügt das JSON ein und bekommt einen validierten Entwurf in Appwrite; außerdem wird das Speichern abgeschlossener Lektionen diagnostiziert und repariert.
+**Goal:** Der Admin kopiert einen exakten Prompt, lässt ihn von einem beliebigen LLM beantworten, fügt das JSON ein und bekommt einen validierten Entwurf in Appwrite; außerdem wird das Speichern abgeschlossener Lektionen diagnostiziert und repariert, und die offenen Issues #168 bis #174 werden behoben.
 
-**Architecture:** Zwei neue Admin-Endpoints in `backend/main.py` (`POST /lessons/prompt`, `POST /lessons/import`) nutzen die vorhandene Validierung (`LessonStructure`, `validate_lesson`, `_require_playable`) und `save_lesson_to_appwrite`. Ein neues Panel `ImportForm.jsx` im Admin-Dashboard ersetzt `GenerateForm` im Seitenbereich. Teil 2 (Abschluss durch Nutzer) beginnt mit einer Diagnose und endet mit einem Freigabe-Punkt.
+**Architecture:** Zwei neue Admin-Endpoints in `backend/main.py` (`POST /lessons/prompt`, `POST /lessons/import`) nutzen die vorhandene Validierung (`LessonStructure`, `validate_lesson`, `_require_playable`) und `save_lesson_to_appwrite`. Ein neues Panel `ImportForm.jsx` im Admin-Dashboard ersetzt `GenerateForm` im Seitenbereich. Teil 2 (Abschluss durch Nutzer) beginnt mit einer Diagnose und endet mit einem Freigabe-Punkt. Teil 3 behebt die offenen Issues #168 bis #174 als kleine, voneinander unabhängige Tasks mit je einem Test; die Fixes werden selbst geschrieben, PR #165 (Konflikte, rund 6 600 geänderte Zeilen) wird nicht gemergt.
 
 **Tech Stack:** FastAPI + Pydantic + pytest (`backend/test_main.py`), React 18 + Vitest, Appwrite.
 
@@ -19,6 +19,7 @@
 - Keine Secrets im Code. Kein LLM-Key nötig für die neuen Endpoints.
 - Alte Generierungs-Endpoints und `GenerateForm.jsx` bleiben bestehen (nur nicht mehr eingebunden; `ACTIVITIES`/`activityLabel` werden weiter exportiert).
 - Tests laufen über den `verify`-Skill, nicht direkt im iCloud-Repo.
+- Ein Fix pro Issue, ein Commit pro Task; die Commit-Nachricht nennt das Issue (z. B. `fix: keep zero hearts (#168)`).
 - Commit-Nachrichten enden mit `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -158,3 +159,101 @@
 - [ ] **Step 3:** Frontend- und Backend-Tests über den `verify`-Skill → PASS.
 - [ ] **Step 4:** Manuell gegen Heroku prüfen: Lektion abschließen, Profil in Appwrite zeigt neuen Eintrag.
 - [ ] **Step 5: Commit** `fix: persist completed lessons or tell the user when saving fails`
+
+---
+
+## Teil 3: Offene Issues #168 bis #174
+
+Reihenfolge: Task 7 vor Task 6. Tasks 7 bis 11 sind voneinander unabhängig. Task 12 nach Task 4 (beide ändern `AdminDashboard.jsx`). Alle Issues sind laut Issue-Text nur beim Lesen des Codes gefunden und nicht in der laufenden App reproduziert; jeder Task beginnt deshalb mit einem rot laufenden Test, der den Fehler belegt. Gelingt das nicht, den Task stoppen und melden, statt zu raten.
+
+### Task 7: Null Herzen bleiben null (#168)
+
+**Files:**
+- Modify: `backend/main.py` (`complete_lesson`, Zeilen ca. 2076 bis 2077)
+- Test: `backend/test_main.py` (neben `test_complete_lesson_persists_profile_fields`)
+
+**Interfaces:**
+- Consumes: `CompleteLessonRequest.hearts_remaining` (`int`, 0 bis 3, Standard 3 im Modell).
+
+- [ ] **Step 1: Failing tests:** `test_complete_lesson_keeps_zero_hearts` (Request `hearts_remaining=0`, Profil `hearts=1` → `update_document`-`data["hearts"] == 0`); `test_complete_lesson_zero_profile_hearts_stay_zero` (Profil `hearts=0`, Request `hearts_remaining=0` → `data["hearts"] == 0` und `last_heart_regen` unverändert, nicht `None`); `test_complete_lesson_missing_profile_hearts_default_to_three` (Profil ohne `hearts` → 3).
+- [ ] **Step 2: Run** `pytest backend/test_main.py -k "zero_hearts or zero_profile_hearts or missing_profile_hearts" -v` → die ersten zwei FAIL.
+- [ ] **Step 3: Implement:** `new_hearts = request.hearts_remaining` (das Modell setzt den Standard); `current_hearts` nur bei `None` auf 3 setzen (`profile.get("hearts")` ohne `or`). Kein anderes Verhalten ändern.
+- [ ] **Step 4: Run** `pytest backend/test_main.py -k complete -v` → PASS.
+- [ ] **Step 5: Commit** `fix: keep zero hearts when completing a lesson (#168)`
+
+### Task 8: Alle Lektionen laden, nicht nur 25 (#170)
+
+**Files:**
+- Modify: `frontend/src/services/appwrite.js` (`fetchLessons`, ab Zeile 91)
+- Test: `frontend/src/services/appwrite.test.js`
+
+**Interfaces:**
+- Produces: `fetchLessons(statusFilter = null)` liefert **alle** passenden Dokumente; Seitenweise mit `Query.limit(100)` und `Query.cursorAfter(letzteId)`, Abbruch, sobald eine Seite weniger als 100 Dokumente hat.
+
+- [ ] **Step 1: Failing tests:** `listDocuments` gemockt, erste Antwort 100 Dokumente, zweite 30 → Ergebnis hat 130 Einträge, der zweite Aufruf enthält eine `cursorAfter`-Query mit der ID des 100. Dokuments; genau 100 Dokumente insgesamt → ein dritter, leerer Aufruf, Ergebnis 100; 0 Dokumente → leere Liste; Status-Filter bleibt in jedem Aufruf enthalten.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement** die Schleife in `fetchLessons`; Sortierung (`sortLessonsByOrder`) erst nach dem Zusammenführen.
+- [ ] **Step 4: Run** `appwrite.test.js` → PASS.
+- [ ] **Step 5: Commit** `fix: load all lessons by paging through Appwrite results (#170)`
+
+### Task 9: SMILES-Ringschluss mit Bindungssymbol (#171)
+
+**Files:**
+- Modify: `frontend/src/utils/smilesUtils.js` (`parseChain`, Zeilen ca. 96 bis 112)
+- Test: bestehende Testdatei zu `smilesUtils` (per `grep -l smilesUtils frontend/src -r` finden)
+
+**Interfaces:**
+- Consumes/Produces: `parseSmiles(smiles)` unverändert in der Signatur; Ringbindungen übernehmen die Ordnung des Bindungssymbols vor der Ziffer.
+
+- [ ] **Step 1: Failing tests:** `parseSmiles("C=1CCCCC=1")` wirft nicht und enthält eine Bindung zwischen Atom 0 und Atom 5 mit `order: 2`; `C1CCCCC1` und `C=CC` ergeben dasselbe wie vorher; `C1=CC=CC=C1` parst weiter; `C=` wirft weiterhin einen Fehler (kein Absturz, kein stilles Verschlucken).
+- [ ] **Step 2: Run** → der erste Test FAIL.
+- [ ] **Step 3: Implement:** Das Zeichen für die Ziffernprüfung erst **nach** `parseBond()` lesen (`peek()`), nicht vorher.
+- [ ] **Step 4: Run** Tests für `smilesUtils` und `MoleculeBuilder` → PASS.
+- [ ] **Step 5: Commit** `fix: honour bond symbol before ring closure digit in SMILES (#171)`
+
+### Task 10: Passwort mindestens 8 Zeichen (#172)
+
+**Files:**
+- Modify: `frontend/src/components/AuthForm.jsx` (Zeile ca. 32)
+- Test: `frontend/src/components/AuthForm.test.jsx`
+
+- [ ] **Step 1: Failing tests:** 7 Zeichen → Meldung `Passwort muss mindestens 8 Zeichen haben`, kein Registrierungsaufruf; genau 8 Zeichen → Aufruf erfolgt. Bestehende Tests mit 6 oder 7 Zeichen langen Passwörtern auf 8 anheben.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement** die Prüfung `< 8` und den Text. Gilt nur für Registrierung, nicht für Anmeldung (vorhandene Konten mit kürzeren Passwörtern dürfen sich weiter anmelden: Test dafür ergänzen).
+- [ ] **Step 4: Run** `AuthForm.test.jsx` → PASS.
+- [ ] **Step 5: Commit** `fix: require 8-character passwords on registration (#172)`
+
+### Task 11: Spider behält Thema und Kategorie (#169)
+
+**Files:**
+- Modify: `chem_spider/spiders/chemistry.py`
+- Create: `chem_spider/test_spider_start.py`
+
+**Interfaces:**
+- Produces: `async def start(self)` (Scrapy 2.13 oder neuer), das pro `start_urls`-Eintrag `scrapy.Request(url, callback=self.parse, errback=self.handle_error, meta={"topic": ..., "category": ...}, dont_filter=True)` liefert. Die Request-Erzeugung liegt in einem Helfer `_start_requests()`; `start_requests()` bleibt als dünner Wrapper für ältere Scrapy-Versionen, **falls** `spider-requirements.txt` solche zulässt (Pin dort prüfen).
+
+- [ ] **Step 1: Failing test** (`pytest`, `asyncio`): Spider mit `urls="https://a.example,https://b.example", topic="SN2", category="Mechanismen"` instanziieren, `[r async for r in spider.start()]` sammeln → zwei Requests mit `meta == {"topic": "SN2", "category": "Mechanismen"}`, `errback` gesetzt, `dont_filter is True`; leere `urls` → keine Requests.
+- [ ] **Step 2: Run** `pytest chem_spider/test_spider_start.py -v` → FAIL.
+- [ ] **Step 3: Implement** wie oben; `scrapy check` muss weiter grün sein (braucht Netzwerk).
+- [ ] **Step 4: Run** Test und `scrapy check` → PASS.
+- [ ] **Step 5: Commit** `fix: keep topic and category with Scrapy 2.13+ start() (#169)`
+
+Hinweis: Die CI-Spider-Stufe führt nur `scrapy check` aus. Ob dort zusätzlich `pytest chem_spider` laufen soll, entscheidet der Nutzer; ohne Entscheidung wird `ci-cd.yml` nicht geändert.
+
+### Task 12: Demo-Modus ohne Appwrite-Aufrufe (#173, #174)
+
+**Files:**
+- Modify: `frontend/src/components/AdminDashboard.jsx` (`open`, ca. Zeile 101), `frontend/src/main.jsx`, `frontend/src/App.jsx` (Zeile ca. 149), `frontend/src/components/profile/Settings.jsx` (Zeilen ca. 109 und 190 bis 194)
+- Test: `AdminDashboard.test.jsx`, `Settings.test.jsx` (falls vorhanden, sonst neu), `App`-Test bzw. `appwrite.test.js` für die Überspringlogik
+
+**Interfaces:**
+- Consumes: `isDemoMode()` und `DEMO_DRAFTS` aus `services/appwrite.js`.
+
+- [ ] **Step 1: Failing tests:**
+  - #173: Demo-Entwurf öffnen (`id` beginnt mit `demo-draft-`) → `fetchLessonById` wird **nicht** aufgerufen, die Vorschau zeigt den Entwurf; ein echter Entwurf ruft weiter `fetchLessonById`.
+  - #174: Ohne `VITE_APPWRITE_PROJECT_ID` ruft der Start weder `testAppwriteConnection` noch `fetchPublishedLessons` auf; mit gesetzter ID beide (der Ping bleibt nach dem Mounten in `main.jsx`, wie in CLAUDE.md verlangt).
+  - Einstellungen: Es gibt keinen Knopf „Zum Appwrite-Modus wechseln“ / „Zum Demo-Modus wechseln“ mehr; der Status „Demo-Modus ist aktiv/inaktiv“ bleibt sichtbar.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement.** Vorschau: Entwurf zuerst in `DEMO_DRAFTS` nachschlagen, sonst `fetchLessonById` (deckt auch den Ausweich-Fall ab, in dem `loadDrafts` wegen eines Serverfehlers `DEMO_DRAFTS` setzt). Start: `isDemoMode()` vor Ping und Veröffentlichungs-Abruf prüfen. **Meine Entscheidung zu #174:** Den Umschalter entfernen statt ihn zu verdrahten, weil der Modus von der Umgebungsvariable abhängt und sich zur Laufzeit nicht umstellen lässt; der Text erklärt das in einem Satz. `settings.demoMode` bleibt als gespeicherter Wert unangetastet (Appwrite lehnt nichts ab, vorhandene Profile bleiben lesbar).
+- [ ] **Step 4: Run** Frontend-Lint und -Tests über den `verify`-Skill → PASS.
+- [ ] **Step 5: Commit** `fix: skip Appwrite calls in demo mode and drop the dead switch (#173, #174)`
