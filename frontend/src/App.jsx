@@ -10,6 +10,7 @@ import { lessonName } from "./utils/labels";
 import legalPath from "./utils/legalPath";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
+import { recoveryLink } from "./utils/recoveryLink";
 import { applyTheme, readTheme } from "./utils/theme";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Header from "./components/Header";
@@ -23,6 +24,7 @@ const LessonInProgress = lazyView(() => import("./components/LessonInProgress"))
 const LessonResult = lazyView(() => import("./components/LessonResult"));
 const Profile = lazyView(() => import("./components/Profile"));
 const AuthForm = lazyView(() => import("./components/AuthForm"));
+const PasswordReset = lazyView(() => import("./components/PasswordReset"));
 const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
 const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
@@ -32,6 +34,7 @@ const VIEWS = {
   "lesson-result": LessonResult,
   profile: Profile,
   auth: AuthForm,
+  "password-reset": PasswordReset,
 };
 
 /** Reine Lernzeit in Sekunden, ohne Pausen. */
@@ -51,14 +54,15 @@ function InnerApp() {
 }
 
 function InnerAppContent() {
-  const { user, logout } = useAuth();
+  const { user, logout, checkSession } = useAuth();
   const { profile, loading: profileLoading, completeLesson, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
   const [lessonsLoading, setLessonsLoading] = useState(true);
   const [lessonsFailed, setLessonsFailed] = useState(false);
-  const [view, setView] = useState("skilltree"); // skilltree | lesson-in-progress | lesson-result | profile | auth
+  const [view, setView] = useState(recoveryLink ? "password-reset" : "skilltree"); // dazu lesson-in-progress | lesson-result | profile | auth
+  const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
   const [lessonAttempt, setLessonAttempt] = useState(0);
   const [lessonResult, setLessonResult] = useState(null);
@@ -105,7 +109,7 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", auth: "Anmelden" }[view];
+    const place = { profile: "Profil", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
 
@@ -130,11 +134,11 @@ function InnerAppContent() {
 
   const adminAutoOpened = useRef(false);
   useEffect(() => {
-    if (profileLoading || !profile || !isAdmin || showAdmin || adminAutoOpened.current) return;
+    if (profileLoading || !profile || !isAdmin || showAdmin || adminAutoOpened.current || view === "password-reset") return;
     adminAutoOpened.current = true;
     const id = requestAnimationFrame(() => setShowAdmin(true));
     return () => cancelAnimationFrame(id);
-  }, [profile, profileLoading, isAdmin, showAdmin]);
+  }, [profile, profileLoading, isAdmin, showAdmin, view]);
 
   // -------------------------------------------------------------------------
   // Lektionen: der Basispfad steht sofort, veröffentlichte kommen dazu
@@ -261,6 +265,15 @@ function InnerAppContent() {
     return saveResult({ xpReward, score, heartsRemaining, repeated, timeSpent: secondsOn(clock.current) });
   };
 
+  const goToLogin = () => go("auth", () => setAuthMode("login"));
+  const goToPasswordReset = (email = "") => go("password-reset", () => setRecovery({ link: null, email }));
+
+  // Der Account ist weg: Die Sitzungsprüfung meldet ab, danach beginnt alles wie beim ersten Besuch.
+  const handleAccountDeleted = async () => {
+    await checkSession();
+    go("skilltree", () => setStarted(false));
+  };
+
   const handleAuthSuccess = (action) => {
     if (action === "switch") setAuthMode((mode) => (mode === "login" ? "register" : "login"));
     else go("skilltree");
@@ -299,7 +312,7 @@ function InnerAppContent() {
           isAdmin={isAdmin}
           show={landing}
           onNavigate={navigate}
-          onLogin={() => go("auth", () => setAuthMode("login"))}
+          onLogin={goToLogin}
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
@@ -362,11 +375,21 @@ function InnerAppContent() {
               allLessons={lessons}
               onRetryLesson={selectLesson}
               onBack={goToSkillTree}
-              onLogin={() => go("auth", () => setAuthMode("login"))}
+              onLogin={goToLogin}
               onLogout={logout}
+              onAccountDeleted={handleAccountDeleted}
             />
           )}
-          {view === "auth" && <AuthForm mode={authMode} onSuccess={handleAuthSuccess} onAdmin={() => setShowAdmin(true)} />}
+          {view === "auth" && <AuthForm mode={authMode} onSuccess={handleAuthSuccess} onAdmin={() => setShowAdmin(true)} onForgot={goToPasswordReset} />}
+          {view === "password-reset" && (
+            <PasswordReset
+              key={recovery.link ? "link" : "request"}
+              link={recovery.link}
+              email={recovery.email}
+              onLogin={goToLogin}
+              onRequest={() => goToPasswordReset()}
+            />
+          )}
         </Suspense>
       </main>
       {view !== "lesson-in-progress" && <Footer />}

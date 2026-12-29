@@ -62,6 +62,10 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    `POST /profile` (create), `/profile/hearts/lose`, `/profile/hearts/refill`,
    `/profile/reset`, `PATCH /profile/settings` (`services/profileApi.js`). Built-in
    lesson ids are mirrored in `BASE_LESSON_IDS`.
+6. `POST /account/delete` checks the password, then deletes all profile rows and
+   the Appwrite account (the API key needs `users.write`). Password reset runs
+   directly against Appwrite; `utils/recoveryLink.js` reads the emailed link and
+   removes the secret from the URL before analytics start.
 
 The standalone spider can also push items to `POST /scraped-data`.
 

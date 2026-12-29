@@ -162,4 +162,12 @@ describe("AuthForm", () => {
       expect(screen.getByRole("button", { name: /Anmelden/i })).not.toBeDisabled();
     });
   });
+
+  it("nimmt die E-Mail mit zu „Passwort vergessen?“", () => {
+    const onForgot = vi.fn();
+    render(<AuthForm mode="login" onForgot={onForgot} />);
+    fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
+    fireEvent.click(screen.getByRole("button", { name: "Passwort vergessen?" }));
+    expect(onForgot).toHaveBeenCalledWith("a@b.de");
+  });
 });
