@@ -35,6 +35,7 @@ export default function Curriculum({ lessons, onCreate }) {
           <ul>
             {CURRICULUM.filter((topic) => topic.area === area.key).map((topic) => {
               const status = topicStatus(topic.id, lessons);
+              const action = status === "published" ? "Weitere Lektion" : "Erstellen";
               return (
                 <li key={topic.id} className="flex min-h-[44px] items-center justify-between gap-3 border-t border-ink/10 py-2">
                   <span>
@@ -45,9 +46,9 @@ export default function Curriculum({ lessons, onCreate }) {
                     type="button"
                     className="btn btn-foam"
                     onClick={() => onCreate(topic)}
-                    aria-label={`Lektion zu „${topic.title}“ erstellen`}
+                    aria-label={`${action}: ${topic.title}`}
                   >
-                    {status === "published" ? "Weitere Lektion" : "Erstellen"}
+                    {action}
                   </button>
                 </li>
               );

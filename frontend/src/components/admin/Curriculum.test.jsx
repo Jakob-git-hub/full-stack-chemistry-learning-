@@ -54,6 +54,7 @@ describe("Curriculum", () => {
     const row = screen.getByText(topic.title, { selector: "li *" }).closest("li");
     expect(within(row).getByText(`Niveau ${topic.level} · veröffentlicht`)).toBeInTheDocument();
     expect(within(row).getByText("Weitere Lektion")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: `Weitere Lektion: ${topic.title}` })).toBeInTheDocument();
   });
 
   it("ruft onCreate mit einem Thema aus der Bereichsliste auf", () => {
@@ -61,7 +62,7 @@ describe("Curriculum", () => {
     render(<Curriculum lessons={[]} onCreate={onCreate} />);
 
     const topic = CURRICULUM[2];
-    fireEvent.click(screen.getByRole("button", { name: `Lektion zu „${topic.title}“ erstellen` }));
+    fireEvent.click(screen.getByRole("button", { name: `Erstellen: ${topic.title}` }));
 
     expect(onCreate).toHaveBeenCalledWith(topic);
   });
