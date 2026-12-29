@@ -632,6 +632,13 @@ class LessonResponse(BaseModel):
     topic: Optional[str] = None
 
 
+class ImportLessonRequest(BaseModel):
+    """Vom Admin eingefügtes Lektions-JSON (z. B. aus einem LLM-Chat)."""
+
+    json_text: str = Field(..., max_length=200_000)
+    topic: Optional[str] = Field(None, max_length=300)
+
+
 class LessonUpdateRequest(BaseModel):
     """Admin-Editierbare Felder einer Lektion. Nicht gesetzte Felder bleiben unveraendert."""
 
@@ -1663,7 +1670,9 @@ def _stored_sections(doc: dict[str, Any]) -> list[dict[str, Any]]:
     return [section for section in sections if isinstance(section, dict)]
 
 
-def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
+def save_lesson_to_appwrite(
+    lesson: LessonStructure, topic: str, require_persistence: bool = False
+) -> str:
     """
     Speichert die generierte Lektion in der Appwrite-Collection `lessons`
     mit dem Status 'draft'. Gibt die Dokument-ID zurück.
@@ -1673,8 +1682,15 @@ def save_lesson_to_appwrite(lesson: LessonStructure, topic: str) -> str:
     So kann der Spider-Generierungspfad auch ohne eingerichtetes Appwrite
     abgeschlossen werden – die Lektion wird dem Client zurückgegeben, fehlt
     aber in den Appwrite-Drafts, bis die Credentials ergänzt werden.
+    Mit ``require_persistence=True`` (manueller Import) wird stattdessen mit
+    503 abgebrochen, damit nichts als gespeichert gilt, was es nicht ist.
     """
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        if require_persistence:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Appwrite ist im Backend nicht konfiguriert – die Lektion wurde nicht gespeichert.",
+            )
         logger.warning(
             "Appwrite-Credentials nicht konfiguriert – Lektion wird nicht persistiert. "
             "Setze APPWRITE_PROJECT_ID und APPWRITE_API_KEY in backend/.env."
@@ -1860,6 +1876,23 @@ def _validate_generation_request(request: "GenerateLessonRequest") -> None:
         )
 
 
+def _lesson_response(doc_id: str, lesson: LessonStructure) -> LessonResponse:
+    response_lesson_type = (
+        "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
+    )
+    return LessonResponse(
+        id=doc_id,
+        title=lesson.title,
+        category=lesson.category,
+        lesson_type=response_lesson_type,
+        status="draft",
+        created_at=datetime.now(timezone.utc).isoformat(),
+        theory=lesson.theory,
+        challenge=lesson.challenge,
+        sections=lesson.sections,
+    )
+
+
 async def _perform_generation(request: GenerateLessonRequest, kind: str) -> LessonResponse:
     topic = request.topic.strip()
 
@@ -1898,21 +1931,7 @@ async def _perform_generation(request: GenerateLessonRequest, kind: str) -> Less
 
     # Schritt 4: In Appwrite als Draft speichern
     doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic)
-
-    response_lesson_type = (
-        "combined" if lesson.lesson_type == "combined" else lesson.challenge.type
-    )
-    return LessonResponse(
-        id=doc_id,
-        title=lesson.title,
-        category=lesson.category,
-        lesson_type=response_lesson_type,
-        status="draft",
-        created_at=datetime.now(timezone.utc).isoformat(),
-        theory=lesson.theory,
-        challenge=lesson.challenge,
-        sections=lesson.sections,
-    )
+    return _lesson_response(doc_id, lesson)
 
 
 async def _run_generation_job(job_id: str, kind: str, request_data: dict) -> None:
@@ -2280,6 +2299,49 @@ async def list_lessons(
 async def list_drafts(_: None = Depends(require_admin_mutation)):
     """Listet alle Lektionen mit Status 'draft' (für das Admin-Dashboard)."""
     return await list_lessons(status_filter="draft")
+
+
+@app.post(
+    "/lessons/import",
+    response_model=LessonResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_lesson(
+    request: ImportLessonRequest, _: None = Depends(require_admin_mutation)
+):
+    """Prüft ein eingefügtes Lektions-JSON und speichert es als Entwurf."""
+    try:
+        data = parse_lesson_json(request.json_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+    try:
+        lesson = LessonStructure(**data)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion passt nicht zum Schema:\n"
+            + "\n".join(format_validation_errors(exc)),
+        )
+    except TypeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion passt nicht zum Schema:\n" + str(exc),
+        )
+
+    try:
+        validate_lesson(lesson)
+        for task in _lesson_challenges(lesson):
+            _require_playable(task)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Die Lektion ist inhaltlich nicht gültig: " + str(exc),
+        )
+
+    topic = (request.topic or "").strip() or lesson.title
+    doc_id = await asyncio.to_thread(save_lesson_to_appwrite, lesson, topic, True)
+    return _lesson_response(doc_id, lesson)
 
 
 @app.get("/lessons/{lesson_id}")

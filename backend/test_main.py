@@ -2878,3 +2878,96 @@ def test_format_validation_errors_names_the_section_number():
     lines = format_validation_errors(exc.value)
     assert any(line.startswith("Abschnitt 2") for line in lines)
     assert "Abschnitt 2, Aufgabe, question: fehlt" in lines
+
+
+# Manueller Import: Endpoint
+# ---------------------------------------------------------------------------
+def _import_body(**extra):
+    return {"json_text": json.dumps(LESSON_JSON), **extra}
+
+
+def test_import_saves_valid_single_lesson_as_draft(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-1"}
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["id"] == "lesson-imp-1"
+    data = appwrite_db.create_document.call_args.kwargs["data"]
+    assert data["status"] == "draft"
+    assert data["topic"] == LESSON_JSON["title"]
+
+
+def test_import_accepts_fenced_json(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-2"}
+    text = "```json\n" + json.dumps(LESSON_JSON) + "\n```"
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+
+
+def test_import_accepts_combined_lesson(appwrite_db):
+    appwrite_db.create_document.return_value = {"$id": "lesson-imp-3"}
+    playable = {**SORT_TASK, "groups": [{"id": "g1", "name": "Alkohol"}, {"id": "g2", "name": "Ether"}]}
+    lesson = LessonStructure(
+        title="Alkohole",
+        category="Organic Chemistry",
+        theory="Einführung.",
+        lesson_type="combined",
+        sections=[
+            Section(title="Lesen", type="theory", content="Alkohole tragen OH."),
+            Section(title="Zuordnen", type="challenge", challenge=Challenge(**playable)),
+        ],
+    )
+    text = json.dumps(lesson.model_dump(exclude_none=True))
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["lesson_type"] == "combined"
+
+
+def test_import_schema_error_returns_422_with_paths(appwrite_db):
+    broken = {k: v for k, v in LESSON_JSON["challenge"].items() if k != "question"}
+    text = json.dumps({**LESSON_JSON, "challenge": broken})
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert "Aufgabe" in response.json()["detail"]
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_unplayable_challenge_returns_422(appwrite_db):
+    text = json.dumps({**LESSON_JSON, "challenge": SORT_TASK})
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.create_document.assert_not_called()
+
+
+@pytest.mark.parametrize("text", ["hallo", "[]", ""])
+def test_import_not_json_returns_422(appwrite_db, text):
+    response = client.post("/lessons/import", json={"json_text": text}, headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_too_large_returns_422(appwrite_db):
+    response = client.post(
+        "/lessons/import", json={"json_text": "x" * 200_001}, headers=ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_requires_admin(appwrite_db):
+    response = client.post("/lessons/import", json=_import_body())
+    assert response.status_code in (401, 403)
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_without_appwrite_config_returns_503(appwrite_db, monkeypatch):
+    monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    assert "nicht konfiguriert" in response.json()["detail"]
+    appwrite_db.create_document.assert_not_called()
+
+
+def test_import_appwrite_failure_returns_500(appwrite_db):
+    appwrite_db.create_document.side_effect = RuntimeError("boom")
+    response = client.post("/lessons/import", json=_import_body(), headers=ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
