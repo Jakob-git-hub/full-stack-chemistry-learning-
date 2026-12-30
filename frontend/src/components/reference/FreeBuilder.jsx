@@ -13,7 +13,7 @@ function Model({ built, found, sound, onBack }) {
   return (
     <div className="free-model">
       <MoleculeStage model={model} built={built} name={name ?? formula} named={false} stay sound={sound} landed={landed} onLand={() => setLanded(true)} />
-      <div>
+      <div className="free-facts">
         <h3 className="title hyphens-auto">{name ?? formula}</h3>
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2.5">
           {name && (
@@ -30,7 +30,8 @@ function Model({ built, found, sound, onBack }) {
         <p className="mt-4 max-w-prose text-caption text-mute">
           Vereinfachtes Modell mit idealen Winkeln. Spiegelbilder (R und S) unterscheidet es nicht.
         </p>
-        <button type="button" data-autofocus className="btn btn-lg btn-core mt-6 w-full sm:w-auto" onClick={onBack}>
+        {/* Orange wandert vom Fach in den Knopf, sobald das Modell liegt. */}
+        <button type="button" data-autofocus className={`btn btn-lg mt-6 w-full sm:w-auto ${landed ? "btn-core" : "btn-foam"}`} onClick={onBack}>
           <Icon name="arrow-left" />
           Weiterbauen
         </button>

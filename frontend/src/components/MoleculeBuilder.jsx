@@ -440,7 +440,7 @@ export default function MoleculeBuilder({
   else if (solved) coach = "";
   else if (atoms.length === 0) coach = "Tippe unten auf ein Atom.";
   else if (offers.length) coach = offers.length > 1 ? "Tippe auf die orangen Linien." : "Tippe auf die orange Linie.";
-  else if (free) coach = closed || fragmentOf(atoms[0].id, bonds).size === atoms.length ? "Fehlende Wasserstoffe kommen in 3D von selbst dazu." : "Noch sind nicht alle Atome verbunden.";
+  else if (free) coach = closed || fragmentOf(atoms[0].id, bonds).size === atoms.length ? "Fehlender Wasserstoff kommt in 3D dazu." : "Noch sind nicht alle Atome verbunden.";
   else if (closed) coach = "Fertig? Dann lass es prüfen.";
   else if (needsOrder > 1 && joined.length > 0 && joined.every((bond) => bond.order === 1) && !missing.some(({ type }) => type !== "hydrogen"))
     coach = pickedBond

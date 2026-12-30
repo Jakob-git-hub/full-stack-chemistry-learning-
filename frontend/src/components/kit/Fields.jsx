@@ -26,12 +26,12 @@ export function FormError({ children }) {
   );
 }
 
-/** Eine von wenigen Möglichkeiten, alle sichtbar. */
-export function Segments({ label, options, value, onChange }) {
+/** Eine von wenigen Möglichkeiten, alle sichtbar. bare lässt den Namen nur vorlesen. */
+export function Segments({ label, bare = false, options, value, onChange }) {
   const id = useId();
   return (
     <div>
-      <p id={id} className="label">{label}</p>
+      <p id={id} className={bare ? "sr-only" : "label"}>{label}</p>
       <div role="group" aria-labelledby={id} className="recess flex rounded-[16px] p-1">
         {options.map(([key, text]) => (
           <button key={key} type="button" className="tab grow !px-3" aria-pressed={value === key} onClick={() => onChange(key)}>

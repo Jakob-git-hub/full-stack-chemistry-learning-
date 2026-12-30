@@ -21,13 +21,13 @@ export default function Reference({ open, sound = false, onClose }) {
   const [draft, setDraft] = useState(null);
   return (
     <Dialog open={open} onClose={onClose} labelledBy="reference-title" full className="max-w-[72rem] px-4 pb-8 pt-4 sm:p-8">
-      <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="reference-head">
         <h2 id="reference-title" className="title">Nachschlagen</h2>
+        <Tabs tabs={TABS} value={tab} onChange={setTab} label="Nachschlagen" panelId="reference-panel" />
         <button type="button" className="btn-quiet -mr-2.5" aria-label="Schließen" onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
-      <Tabs tabs={TABS} value={tab} onChange={setTab} label="Nachschlagen" panelId="reference-panel" />
       <div role="tabpanel" id="reference-panel" aria-labelledby={`reference-panel-${tab}`} className="mt-5">
         {tab === "elements" && <PeriodicTable selected={element} onSelect={setElement} />}
         {tab === "builder" && <FreeBuilder draft={draft} sound={sound} onDraft={(next) => setDraft(next.atoms.length ? next : null)} />}
