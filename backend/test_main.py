@@ -3352,6 +3352,7 @@ def _stored(appwrite_db):
         ("post", "/profile/hearts/refill"),
         ("post", "/profile/reset"),
         ("patch", "/profile/settings"),
+        ("post", "/daily"),
         ("post", "/account/delete"),
     ],
 )
@@ -3458,6 +3459,100 @@ def test_reset_progress(appwrite_db):
     response = client.post("/profile/reset", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
     assert _stored(appwrite_db) == main.FRESH_PROGRESS
+
+
+def _day(offset=0):
+    return (datetime.now(timezone.utc).date() + timedelta(days=offset)).isoformat()
+
+
+QUIZ = {
+    "type": "quiz",
+    "question": "?",
+    "options": [{"id": "a", "text": "A"}, {"id": "b", "text": "B"}],
+    "correct_option_id": "b",
+}
+
+
+def _daily_setup(appwrite_db, challenge=None, **profile):
+    fields = {"completed_lessons": json.dumps([{"lessonId": "l1"}]), **profile}
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts(**fields)]}
+    sections = [{"type": "theory", "content": "x"}, {"type": "challenge", "challenge": QUIZ}]
+    appwrite_db.get_document.return_value = {
+        "$id": "l1",
+        "status": "published",
+        "challenge": json.dumps(challenge or {"type": "combined", "sections": sections}),
+    }
+
+
+def _answer(option="b", section=1, lesson="l1"):
+    return client.post(
+        "/daily",
+        json={"lesson_id": lesson, "section": section, "option_id": option},
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+
+
+@pytest.mark.parametrize(("option", "xp", "level"), [("b", 105, 2), ("a", 95, 1)])
+def test_daily_counts_for_streak_and_pays_when_right(appwrite_db, option, xp, level):
+    old = json.dumps({"date": _day(-1), "seen": {"l0:2": _day(-1)}})
+    _daily_setup(appwrite_db, xp=95, streak=4, last_lesson_date=_day(-1), daily=old, hearts=1)
+    response = _answer(option)
+    assert response.status_code == status.HTTP_200_OK
+    stored = _stored(appwrite_db)
+    assert (stored["xp"], stored["level"], stored["streak"]) == (xp, level, 5)
+    assert stored["last_lesson_date"] == _day()
+    assert "hearts" not in stored
+    assert json.loads(stored["daily"]) == {
+        "date": _day(),
+        "lessonId": "l1",
+        "section": 1,
+        "optionId": option,
+        "correct": option == "b",
+        "xp": 10 if option == "b" else 0,
+        "seen": {"l0:2": _day(-1), "l1:1": _day()},
+    }
+
+
+def test_daily_counts_once_a_day(appwrite_db):
+    _daily_setup(appwrite_db, xp=20, daily=json.dumps({"date": _day(), "correct": False}))
+    response = _answer()
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["xp"] == 20
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_daily_accepts_single_task_lesson_and_broken_state(appwrite_db):
+    _daily_setup(appwrite_db, challenge=QUIZ, daily="kaputt")
+    assert _answer(section=None).status_code == status.HTTP_200_OK
+    assert json.loads(_stored(appwrite_db)["daily"])["seen"] == {"l1:-": _day()}
+
+
+def test_daily_needs_a_finished_lesson(appwrite_db):
+    _daily_setup(appwrite_db, completed_lessons="[]")
+    assert _answer().status_code == status.HTTP_400_BAD_REQUEST
+    appwrite_db.update_document.assert_not_called()
+
+
+@pytest.mark.parametrize("section", [0, 9, None])
+def test_daily_needs_a_question(appwrite_db, section):
+    _daily_setup(appwrite_db)
+    assert _answer(section=section).status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_daily_unknown_lesson(appwrite_db):
+    _daily_setup(appwrite_db)
+    appwrite_db.get_document.side_effect = AppwriteException("weg", 404)
+    assert _answer().status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.parametrize(("last", "streak"), [(-1, 5), (0, 4), (-3, 1)])
+def test_repeated_lesson_counts_for_streak(appwrite_db, last, streak):
+    """Eine Wiederholung zählt für den Tag, gibt aber keine XP."""
+    _daily_setup(appwrite_db, xp=30, streak=4, last_lesson_date=_day(last))
+    response = client.post(
+        "/lessons/complete", json={"lesson_id": "l1"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert (response.json()["streak"], response.json()["xp"]) == (streak, 30)
 
 
 def test_profile_settings_change_nothing_else(appwrite_db):

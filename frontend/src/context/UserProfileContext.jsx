@@ -4,6 +4,7 @@ import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { createDefaultProfile, mapProfileDocument } from "../services/profileData";
 import * as profileApi from "../services/profileApi";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
+import { answeredToday } from "../utils/daily";
 import { categoryKey } from "../utils/labels";
 
 // ---------------------------------------------------------------------------
@@ -70,7 +71,7 @@ const ACHIEVEMENT_DEFINITIONS = [
 ];
 
 const FRESH_PROGRESS = {
-  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null,
+  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null, daily: null,
 };
 
 function getNextStreak(streak, lastLessonDate, today) {
@@ -406,6 +407,14 @@ export function UserProfileProvider({ children, user }) {
   );
 
   // -------------------------------------------------------------------------
+  // Tagesaufgabe beantworten. Nur mit Account: Die Demo hat keine Ankreuzfragen.
+  // -------------------------------------------------------------------------
+  const answerDaily = useCallback(
+    async (answer) => applyDocument(await profileApi.answerDaily(userId, answer)),
+    [userId, applyDocument]
+  );
+
+  // -------------------------------------------------------------------------
   // Prüfen ob Lektion abgeschlossen (rückwärtskompatibel zu String-Array)
   // -------------------------------------------------------------------------
   const isLessonCompleted = useCallback((lessonId) => {
@@ -492,7 +501,7 @@ export function UserProfileProvider({ children, user }) {
     const today = new Date().toISOString().slice(0, 10);
     const todayXp = (profile.completedLessons || [])
       .filter((e) => typeof e !== "string" && e.completedAt && e.completedAt.slice(0, 10) === today)
-      .reduce((sum, e) => sum + (e.xpEarned || 0), 0);
+      .reduce((sum, e) => sum + (e.xpEarned || 0), answeredToday(profile.daily)?.xp || 0);
     const pct = target > 0 ? Math.round(Math.min((todayXp / target) * 100, 100)) : 0;
     return { current: todayXp, target, pct };
   }, [profile]);
@@ -516,6 +525,7 @@ export function UserProfileProvider({ children, user }) {
     loseHeart,
     regenerateHearts,
     completeLesson,
+    answerDaily,
     resetProgress,
     isLessonCompleted,
     getLessonResult,

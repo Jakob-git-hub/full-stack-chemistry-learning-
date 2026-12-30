@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { BASE_LESSONS } from "./data/baseLessons";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
+import { dailyTask } from "./utils/daily";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
@@ -59,7 +60,7 @@ function InnerApp() {
 
 function InnerAppContent() {
   const { user, logout, checkSession } = useAuth();
-  const { profile, guestCompleted, loading: profileLoading, completeLesson, getAchievements, regenerateHearts } = useUserProfile();
+  const { profile, guestCompleted, loading: profileLoading, completeLesson, answerDaily, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
@@ -213,6 +214,12 @@ function InnerAppContent() {
   }, [lessons, activeLesson, completedIds]);
 
   const draft = useMemo(() => (view === "skilltree" ? readDraft() : null), [view]);
+
+  // Bei jedem Besuch des Pfads neu: Um Mitternacht (UTC) beginnt ein neuer Tag.
+  const daily = useMemo(
+    () => (view === "skilltree" && user && profile ? dailyTask({ lessons, completed: profile.completedLessons, daily: profile.daily }) : null),
+    [view, user, profile, lessons]
+  );
 
   // -------------------------------------------------------------------------
   // Wege durch die App
@@ -440,6 +447,8 @@ function InnerAppContent() {
               failed={lessonsFailed}
               draft={draft}
               arrivedId={arrivedId}
+              daily={daily}
+              onDaily={answerDaily}
               onStart={selectLesson}
               onRetry={loadLessons}
               onRegister={needsAccount ? goToRegister : undefined}

@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import quote
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Optional
 
 from dotenv import load_dotenv
@@ -2171,6 +2171,7 @@ FRESH_PROGRESS = {
     "completed_lessons": "[]",
     "last_heart_regen": None,
     "last_lesson_date": None,
+    "daily": None,
 }
 DEFAULT_SETTINGS = {
     "sound": True,
@@ -2233,6 +2234,24 @@ async def _load_profile(databases: Databases, user_id: str) -> dict[str, Any]:
         if profile is None:
             raise
         return profile
+
+
+def _completed_lessons(profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """Geschaffte Lektionen; das Textfeld ist JSON, alte Einträge sind nur eine ID."""
+    stored = _parse_json(profile.get("completed_lessons"))
+    return [
+        entry if isinstance(entry, dict) else {"lessonId": entry}
+        for entry in (stored if isinstance(stored, list) else [])
+    ]
+
+
+def _next_streak(profile: dict[str, Any], today: date) -> int:
+    """Der Streak, nachdem heute gelernt wurde. Jeder Tag zählt einmal."""
+    streak = int(profile.get("streak") or 0)
+    last = str(profile.get("last_lesson_date") or "")[:10]
+    if last == today.isoformat():
+        return max(1, streak)
+    return streak + 1 if last == (today - timedelta(days=1)).isoformat() else 1
 
 
 def _current_hearts(
@@ -2357,6 +2376,112 @@ async def update_profile_settings(
 
 
 # ---------------------------------------------------------------------------
+# Tagesaufgabe: eine Ankreuzfrage aus einer geschafften Lektion
+# ---------------------------------------------------------------------------
+DAILY_XP = 10
+
+
+class DailyAnswerRequest(BaseModel):
+    lesson_id: str = Field(min_length=1, max_length=64)
+    # Platz unter den Abschnitten; None, wenn die Lektion nur eine Aufgabe hat
+    section: Optional[int] = Field(None, ge=0)
+    option_id: str = Field(min_length=1, max_length=64)
+
+
+def _daily_solution(lesson: dict[str, Any], section: Optional[int]) -> Optional[str]:
+    """Die richtige Antwort der Frage, oder None, wenn dort keine Ankreuzfrage steht."""
+    if section is None:
+        task = _parse_json(lesson.get("challenge"))
+    else:
+        sections = _stored_sections(lesson)
+        task = (
+            _parse_json(sections[section].get("challenge"))
+            if section < len(sections)
+            else None
+        )
+    if not isinstance(task, dict) or task.get("type") not in ("quiz", "multiple_choice"):
+        return None
+    return task.get("correct_option_id") or task.get("correct")
+
+
+@app.post("/daily")
+async def answer_daily(
+    request: DailyAnswerRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Prüft die Antwort auf die Tagesaufgabe. Nur die erste am Tag zählt."""
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Appwrite is not configured",
+        )
+    try:
+        lesson = await run_appwrite(
+            get_databases().get_document,
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=APPWRITE_COLLECTION_ID,
+            document_id=request.lesson_id,
+        )
+    except Exception as exc:  # noqa: BLE001
+        if getattr(exc, "code", None) in (400, 404):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Lektion nicht gefunden"
+            ) from exc
+        raise _api_error(
+            status.HTTP_502_BAD_GATEWAY, "Lektion konnte nicht geladen werden", exc
+        )
+    solution = _daily_solution(lesson, request.section)
+    if solution is None or lesson.get("status") != "published":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Hier gibt es keine Frage für die Tagesaufgabe",
+        )
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        today = datetime.now(timezone.utc).date()
+        stored = _parse_json(profile.get("daily"))
+        daily = stored if isinstance(stored, dict) else {}
+        if daily.get("date") == today.isoformat():
+            return {}
+        if all(
+            entry.get("lessonId") != request.lesson_id
+            for entry in _completed_lessons(profile)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Diese Lektion hast du noch nicht geschafft",
+            )
+        correct = request.option_id == solution
+        reward = DAILY_XP if correct else 0
+        xp = int(profile.get("xp") or 0) + reward
+        place = "-" if request.section is None else request.section
+        seen = daily.get("seen")
+        return {
+            "xp": xp,
+            "level": xp // 100 + 1,
+            "streak": _next_streak(profile, today),
+            "last_lesson_date": today.isoformat(),
+            "daily": json.dumps(
+                {
+                    "date": today.isoformat(),
+                    "lessonId": request.lesson_id,
+                    "section": request.section,
+                    "optionId": request.option_id,
+                    "correct": correct,
+                    "xp": reward,
+                    # Wann welche Frage dran war, damit sie sich abwechseln
+                    "seen": {
+                        **(seen if isinstance(seen, dict) else {}),
+                        f"{request.lesson_id}:{place}": today.isoformat(),
+                    },
+                }
+            ),
+        }
+
+    return await _change_profile(user, change)
+
+
+# ---------------------------------------------------------------------------
 # Account löschen
 # ---------------------------------------------------------------------------
 class DeleteAccountRequest(BaseModel):
@@ -2464,21 +2589,7 @@ async def complete_lesson(
     async with _get_completion_lock(user_id):
         try:
             profile = await _load_profile(databases, user_id)
-            # completed_lessons ist ein Text-Attribut: JSON-String speichern/lesen.
-            completed_raw = profile.get("completed_lessons")
-            if isinstance(completed_raw, str):
-                try:
-                    completed = json.loads(completed_raw) if completed_raw.strip() else []
-                except json.JSONDecodeError:
-                    completed = []
-            else:
-                completed = completed_raw or []
-            if not isinstance(completed, list):
-                completed = []
-            normalized_completed = [
-                entry if isinstance(entry, dict) else {"lessonId": entry}
-                for entry in completed
-            ]
+            normalized_completed = _completed_lessons(profile)
 
             now = datetime.now(timezone.utc)
             today = now.date().isoformat()
@@ -2533,16 +2644,7 @@ async def complete_lesson(
 
             xp = int(profile.get("xp") or 0) + reward
             level = xp // 100 + 1
-            last_lesson_date = profile.get("last_lesson_date")
-            if already_completed or last_lesson_date == today:
-                streak = int(profile.get("streak") or 0)
-            else:
-                yesterday = (now.date() - timedelta(days=1)).isoformat()
-                streak = (
-                    int(profile.get("streak") or 0) + 1
-                    if last_lesson_date == yesterday
-                    else 1
-                )
+            streak = _next_streak(profile, now.date())
 
             await run_appwrite(
                 databases.update_document,
