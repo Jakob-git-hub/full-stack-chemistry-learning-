@@ -1,0 +1,57 @@
+{
+  "numbers": [
+    ["0,25", 0.25], ["0.25", 0.25], [",25", 0.25], ["2,5e-1", 0.25], ["2,5·10^-1", 0.25], ["2,5 x 10-1", 0.25], ["2,5 · 10⁻¹", 0.25],
+    ["10^-3", 0.001], ["−3,2", -3.2], ["-1.234,5", -1234.5], ["1,234.5", 1234.5], ["1.234.567", 1234567], ["12 500", 12500],
+    ["105", 105], ["1012", 1012], ["6,022e23", 6.022e23], ["6,022E23", 6.022e23], ["1.234", 1.234], ["0", 0], ["-10^2", -100], ["5,", 5],
+    ["", null], ["abc", null], ["3 mol", null], ["1,2,3", null], ["1.23.456", null], ["--3", null], ["3/4", null], ["e5", null], ["12,34.567,8", null]
+  ],
+  "unreadableEquations": ["", "N2 + 3 H2", "N2 + -> NH3", "-> NH3", "n2 + h2 -> nh3", "A -> B -> C", "0 H2 -> H2", "1/0 H2 -> H2"],
+  "smiles": {
+    "readable": ["C", "CC(C)O", "C1CCCCC1", "C=1C=CC=CC1", "CC(=O)OC", "C#N", "ClC(Br)I", "C(C)(C)C"],
+    "unreadable": ["", "C(", "C)", "C=", "c1ccccc1", "C[Mg]Br", "CXe", "C(=)C", "CC C"]
+  },
+  "parts": [
+    {"part": {"type": "number"}, "solution": {"value": 50, "tolerance": 0.02, "carried": 80}, "answers": [
+      [{"text": "51"}, "right"], [{"text": "49"}, "right"], [{"text": "51,1"}, "wrong"], [{"text": "80"}, "right"], [{"text": "-50"}, "wrong"],
+      [null, "empty"], [{"text": " "}, "empty"], [{"text": "viel"}, "unreadable"]]},
+    {"part": {"type": "number"}, "solution": {"value": 0, "tolerance": 0.02}, "answers": [[{"text": "0,01"}, "right"], [{"text": "0,1"}, "wrong"]]},
+    {"part": {"type": "choice", "multiple": true}, "solution": {"correct": ["a", "b"]}, "answers": [
+      [{"selected": ["b", "a"]}, "right"], [{"selected": ["a"]}, "half"], [{"selected": ["a", "b", "c"]}, "half"], [{"selected": ["a", "c"]}, "wrong"],
+      [{"selected": []}, "empty"], [{}, "empty"]]},
+    {"part": {"type": "choice", "multiple": false}, "solution": {"correct": ["a"]}, "answers": [
+      [{"selected": ["a"]}, "right"], [{"selected": ["b"]}, "wrong"], [{"selected": ["a", "b"]}, "wrong"]]},
+    {"part": {"type": "short"}, "solution": {"accepted": ["[Cu(NH3)4]^2+"]}, "answers": [
+      [{"text": "[Cu(NH₃)₄]²⁺"}, "right"], [{"text": "[Cu(NH3)4]2+"}, "right"], [{"text": "[Cu(NH3)4]+"}, "wrong"]]},
+    {"part": {"type": "short"}, "solution": {"accepted": ["CuSO4·5H2O", "Kupfer", "Cu"]}, "answers": [
+      [{"text": "CuSO4 * 5 H2O"}, "right"], [{"text": "kupfer"}, "right"], [{"text": "Cu"}, "right"], [{"text": "CU"}, "wrong"]]},
+    {"part": {"type": "short"}, "solution": {"accepted": ["CO"]}, "answers": [[{"text": "Co"}, "wrong"], [{"text": "CO"}, "right"]]},
+    {"part": {"type": "short"}, "solution": {"accepted": ["2-Brombutan", "Säure"]}, "answers": [
+      [{"text": "2 brombutan"}, "right"], [{"text": "1-Brombutan"}, "wrong"], [{"text": "SÄURE"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "N2 + 3 H2 -> 2 NH3"}, "answers": [
+      [{"text": "6H2+2N2→4NH3"}, "right"], [{"text": "N₂ (g) + 3 H₂ (g) ⇌ 2 NH₃ (g)"}, "right"], [{"text": "N2 + H2 -> NH3"}, "half"],
+      [{"text": "2 NH3 -> N2 + 3 H2"}, "wrong"], [{"text": "N2 + 3 H2"}, "unreadable"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "Fe^3+ + 3 OH^- -> Fe(OH)3"}, "answers": [
+      [{"text": "Fe3+(aq) + 3OH-(aq) -> Fe(OH)3(s)↓"}, "right"], [{"text": "Fe2+ + 2 OH- -> Fe(OH)2"}, "wrong"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "Na^+ + Cl^- -> NaCl"}, "answers": [[{"text": "Na++Cl- = NaCl"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "2 H2 + O2 -> 2 H2O"}, "answers": [
+      [{"text": "H2 + 1/2 O2 -> H2O"}, "right"], [{"text": "H2 + ½ O2 -> H2O"}, "right"], [{"text": "H2 + 0,5 O2 -> H2O"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "Cu^2+ + 2 e^- -> Cu"}, "answers": [[{"text": "Cu2+ + 2 e- -> Cu"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "CuSO4·5H2O -> CuSO4 + 5 H2O"}, "answers": [[{"text": "CuSO4*5H2O -> CuSO4 + 5 H2O"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "CH4 + 2 O2 -> CO2 + 2 H2O"}, "answers": [[{"text": "CH4 + O2 + O2 -> CO2 + H2O + H2O"}, "right"]]},
+    {"part": {"type": "equation"}, "solution": {"equation": "CH3COOH + NaOH -> CH3COONa + H2O", "alternatives": ["C2H4O2 + NaOH -> C2H3NaO2 + H2O"]}, "answers": [
+      [{"text": "C2H4O2 + NaOH -> C2H3NaO2 + H2O"}, "right"], [{"text": "C2H4O2 + 2 NaOH -> C2H3NaO2 + H2O"}, "half"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CC(C)O"}, "answers": [
+      [{"smiles": "CC(O)C"}, "right"], [{"smiles": "CCCO"}, "wrong"], [{"smiles": "CC(=O)C"}, "wrong"], [{"smiles": "CC(C)OC"}, "wrong"], [{"atoms": [], "bonds": []}, "empty"],
+      [{"atoms": [{"id": 1, "type": "carbon"}, {"id": 2, "type": "carbon"}, {"id": 3, "type": "carbon"}, {"id": 4, "type": "oxygen"}, {"id": 5, "type": "hydrogen"}],
+        "bonds": [{"atom1": 1, "atom2": 2}, {"atom1": 2, "atom2": 3, "order": 1}, {"atom1": 2, "atom2": 4, "order": 1}, {"atom1": 4, "atom2": 5, "order": 1}]}, "right"],
+      [{"atoms": [{"id": 1, "type": "carbon"}, {"id": 2, "type": "carbon"}, {"id": 3, "type": "carbon"}, {"id": 4, "type": "oxygen"}], "bonds": []}, "wrong"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CC1=C(C)C=CC=C1"}, "answers": [[{"smiles": "CC1=CC=CC=C1C"}, "wrong"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CC1=C(C)C=CC=C1", "alternatives": ["CC1=CC=CC=C1C"]}, "answers": [[{"smiles": "CC1=CC=CC=C1C"}, "right"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "C1CCCCC1"}, "answers": [[{"smiles": "C1CCCCC1"}, "right"], [{"smiles": "CC1CCCC1"}, "wrong"], [{"smiles": "C1CC1C1CC1"}, "wrong"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CS(=O)(=O)O"}, "answers": [[{"smiles": "OS(=O)(=O)C"}, "right"], [{"smiles": "CS(=O)OO"}, "wrong"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CC(C)(C)(C)C"}, "answers": [[{"smiles": "CC(C)(C)(C)C"}, "wrong"]]},
+    {"part": {"type": "structure"}, "solution": {"target_smiles": "CCCl"}, "answers": [
+      [{"smiles": "ClCC"}, "right"], [{"smiles": "CCBr"}, "wrong"],
+      [{"atoms": [{"id": "a", "type": "carbon"}, {"id": "b", "type": "carbon"}, {"id": "c", "type": "halogen"}], "bonds": [{"atom1": "a", "atom2": "b", "order": 1}, {"atom1": "b", "atom2": "c", "order": 1}]}, "right"]]}
+  ]
+}

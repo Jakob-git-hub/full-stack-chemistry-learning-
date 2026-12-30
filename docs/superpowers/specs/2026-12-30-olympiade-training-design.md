@@ -99,10 +99,10 @@ die neue Liste erscheint. Alle Aufgaben sind selbst geschrieben, nichts wird aus
   - `attempts`: `user_id` (Index), `kind` (`practice`/`exam`), `problem_ids`, `answers`, `result` (JSON),
     `started_at`, `submitted_at`, `points`, `max_points`.
 - **Lösungen verlassen das Backend erst mit der Abgabe.** Deshalb liest die App Aufgaben nicht direkt aus Appwrite.
-- **Bewertet wird im Frontend**, mit den Lösungen aus der Abgabe: Der Strukturvergleich existiert dort schon
-  (`utils/checkMolecule.js`), und der Demo-Modus braucht ihn ohne Server. Das Backend prüft nur, dass Punkte
-  im erlaubten Rahmen liegen. Wer schummelt, betrügt nur sich selbst; es gibt keine Rangliste.
-  Kommt je eine, muss die Bewertung auf den Server.
+- **Bewertet wird auf dem Server** (von jakob geändert am 2026-12-30, vorher nur im Frontend): Die Abgabe liefert
+  Punkte und Lösungen, und nur diese Punkte zählen für XP. Dieselben Regeln gibt es im Frontend für die Vorschau in
+  der Redaktion und den Demo-Modus; gemeinsame Beispiele halten beide gleich. Selbst vergebene Punkte
+  („Meine Antwort stimmt“, Punkteliste) zählen in der Auswertung, aber nicht für XP.
 - **Endpunkte:** Aufgabenliste, Aufgabe ohne Lösung, Versuch beginnen, Antworten speichern, abgeben (sperrt die
   Antworten, liefert Lösungen), Ergebnis speichern; für Admins Liste, Import, Veröffentlichen.
   Für die Klausurzeit zählt die Serveruhr.

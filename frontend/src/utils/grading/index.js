@@ -1,6 +1,7 @@
 // ---------------------------------------------------------------------------
-// Bewertet Olympiade-Aufgaben. Die Lösungen kommen erst mit der Abgabe vom
-// Server; bewertet wird hier, damit auch die Demo ohne Server auskommt.
+// Bewertet Olympiade-Aufgaben in der Vorschau der Redaktion und in der Demo.
+// Für Lernende mit Account zählt allein der Server: backend/grading.py hat
+// dieselben Regeln, backend/grading_cases.json prüft beide.
 // Datenform: docs/superpowers/plans/2026-12-30-olympiade-grundlage.md
 // ---------------------------------------------------------------------------
 import { checkMolecule } from "../checkMolecule";

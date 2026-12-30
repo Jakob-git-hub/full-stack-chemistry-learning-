@@ -167,6 +167,14 @@ def test_import_publish_delete(db):
     assert client.delete(f"/olympiad/admin/problems/{draft['id']}", headers=ADMIN_HEADERS).status_code == 404
 
 
+def test_draft_must_solve_itself(db, problem):
+    broken = _changed("solution", "a", "equation", value="N2 + 3 H2")
+    problem.update(olympiad.read_problem(broken), status="draft")
+    response = client.post("/olympiad/admin/problems/g1/publish", headers=ADMIN_HEADERS)
+    assert response.status_code == 422
+    assert "Teilaufgabe a: Die eigene Lösung erreicht nur 0 von 2 Punkten" in response.json()["detail"]
+
+
 def test_broken_draft_is_not_published(db, problem):
     problem.update(status="draft", solution="{}")
     response = client.post("/olympiad/admin/problems/g1/publish", headers=ADMIN_HEADERS)
@@ -227,9 +235,18 @@ def _save(attempt_id, answers):
     return client.patch(f"/olympiad/attempts/{attempt_id}", json={"answers": answers}, headers=LEARNER)
 
 
-def _result(attempt_id, **parts):
-    result = {"g1": {id_: {"points": points, "kind": kind} for id_, (points, kind) in parts.items()}}
-    return client.put(f"/olympiad/attempts/{attempt_id}/result", json={"result": result}, headers=LEARNER)
+RIGHT = {"a": {"text": "N2 + 3 H2 -> 2 NH3"}, "b": {"text": "0,25"}, "c": {"selected": ["1"]}}
+
+
+def _result(attempt_id, problem_id="g1", **parts):
+    body = {"self_points": {problem_id: parts}}
+    return client.put(f"/olympiad/attempts/{attempt_id}/result", json=body, headers=LEARNER)
+
+
+def _hand_in(**answers):
+    attempt_id = _start().json()["id"]
+    _save(attempt_id, {"g1": answers})
+    return _submit(attempt_id).json()
 
 
 @pytest.mark.parametrize(
@@ -241,7 +258,7 @@ def _result(attempt_id, **parts):
         ("post", "/olympiad/attempts", {"problem_id": "g1"}),
         ("patch", "/olympiad/attempts/x", {"answers": {}}),
         ("post", "/olympiad/attempts/x/submit", None),
-        ("put", "/olympiad/attempts/x/result", {"result": {}}),
+        ("put", "/olympiad/attempts/x/result", {"self_points": {}}),
     ],
 )
 def test_learners_need_a_session(db, method, path, body):
@@ -267,7 +284,7 @@ def test_solutions_come_only_with_the_submission(db, problem):
     assert first.json()["solutions"]["g1"]["b"]["value"] == 0.25
     assert first.json()["answers"] == {"g1": {"b": {"text": "0,25"}}}
     assert first.json()["maxPoints"] == 9.5
-    assert _submit(attempt_id).json() == first.json()
+    assert _submit(attempt_id).json() == {**first.json(), "profile": None}
 
 
 def test_open_attempt_is_continued(db, problem):
@@ -289,7 +306,7 @@ def test_saving_one_part_keeps_the_others(db, problem):
 @pytest.mark.parametrize("broken", [PROFILES, olympiad.ATTEMPTS])
 def test_xp_is_paid_exactly_once_after_an_error(db, problem, broken):
     attempt_id = _start().json()["id"]
-    _submit(attempt_id)
+    _save(attempt_id, {"g1": RIGHT})
     update = db.update_document
 
     def failing(database_id, collection_id, document_id, data):
@@ -299,16 +316,18 @@ def test_xp_is_paid_exactly_once_after_an_error(db, problem, broken):
         return update(database_id, collection_id, document_id, data)
 
     db.update_document = failing
-    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).status_code == 502
+    assert _submit(attempt_id).status_code == 502
     assert db.rows[PROFILES]["p"]["xp"] == 95
-    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 50
-    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+    # Der Versuch ist noch offen, die Antworten sind noch da.
+    assert _start().json()["answers"] == {"g1": RIGHT}
+    assert _submit(attempt_id).json()["xpEarned"] == 50
+    assert _submit(attempt_id).status_code == 200
     assert db.rows[PROFILES]["p"]["xp"] == 145
 
 
 def test_answers_are_final_after_submitting(db, problem):
     attempt_id = _start().json()["id"]
-    assert _result(attempt_id, a=(2, "auto")).status_code == 409
+    assert _result(attempt_id, a=2).status_code == 409
     _submit(attempt_id)
     assert _save(attempt_id, {"g1": {}}).status_code == 409
 
@@ -335,40 +354,44 @@ def test_submitting_counts_for_the_streak(db, problem):
     assert (profile["streak"], profile["last_lesson_date"], profile["xp"]) == (1, today, 95)
 
 
-def test_half_the_automatic_points_pay_once(db, problem):
-    # Automatisch gibt es 6,5 Punkte; selbst bewertete zählen für die XP nicht.
-    attempt_id = _start().json()["id"]
-    _submit(attempt_id)
-    low = _result(attempt_id, a=(2, "auto"), b=(3, "self"), c=(1, "auto"), d=(3, "self")).json()
-    assert (low["points"], low["xpEarned"], low["profile"]) == (9, 0, None)
-    high = _result(attempt_id, a=(2, "auto"), c=(1.5, "auto")).json()
-    assert (high["points"], high["xpEarned"]) == (3.5, 50)
-    assert (high["profile"]["xp"], high["profile"]["level"]) == (145, 2)
-    assert _result(attempt_id, b=(3, "auto"), a=(2, "auto")).json()["xpEarned"] == 0
+def test_the_server_scores_the_answers(db, problem):
+    done = _hand_in(a={"text": "N2 + H2 -> NH3"}, b={"text": "0,3"}, d={"text": "Notiz"})
+    states = {id_: (part["points"], part["kind"], part["state"]) for id_, part in done["result"]["g1"].items()}
+    assert states == {
+        "a": (1, "auto", "half"),
+        "b": (3, "auto", "right"),
+        "c": (0, "auto", "empty"),
+        "d": (0, "self", "empty"),
+    }
+    assert (done["points"], done["maxPoints"]) == (4, 9.5)
 
-    second = _start().json()["id"]
-    _submit(second)
-    assert _result(second, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+
+def test_half_the_automatic_points_pay_once(db, problem):
+    # Automatisch gibt es 6,5 Punkte.
+    assert _hand_in(b={"text": "0,25"})["xpEarned"] == 0
+    second = _hand_in(a=RIGHT["a"], c=RIGHT["c"])
+    assert (second["points"], second["xpEarned"]) == (3.5, 50)
+    assert (second["profile"]["xp"], second["profile"]["level"]) == (145, 2)
+    assert _hand_in(**RIGHT)["xpEarned"] == 0
     assert db.rows[PROFILES]["p"]["xp"] == 145
 
 
-@pytest.mark.parametrize(
-    "parts",
-    [{"a": (2.5, "auto")}, {"z": (1, "auto")}, {"a": (-1, "auto")}, {"d": (3, "auto")}],
-)
-def test_result_must_fit_the_problem(db, problem, parts):
-    attempt_id = _start().json()["id"]
-    _submit(attempt_id)
-    assert _result(attempt_id, **parts).status_code == 422
+def test_own_points_count_but_never_pay_xp(db, problem):
+    done = _hand_in(a=RIGHT["a"])
+    saved = _result(done["id"], b=3, c=1.5, d=3).json()
+    assert saved["points"] == 9.5
+    assert saved["result"]["g1"]["a"]["kind"] == "auto"
+    assert saved["result"]["g1"]["b"] == {"points": 3, "kind": "self", "state": "empty"}
+    # Zurückgenommen: Es gilt wieder die automatische Bewertung.
+    assert _result(done["id"], d=1).json()["points"] == 3
     assert db.rows[PROFILES]["p"]["xp"] == 95
 
 
-def test_result_for_another_problem_is_rejected(db, problem):
-    attempt_id = _start().json()["id"]
-    _submit(attempt_id)
-    body = {"result": {"andere": {"a": {"points": 1, "kind": "auto"}}}}
-    response = client.put(f"/olympiad/attempts/{attempt_id}/result", json=body, headers=LEARNER)
-    assert response.status_code == 422
+@pytest.mark.parametrize("parts", [{"a": 2.5}, {"z": 1}, {"a": -1}, {"problem_id": "andere", "a": 1}])
+def test_own_points_must_fit_the_problem(db, problem, parts):
+    done = _hand_in()
+    assert _result(done["id"], **parts).status_code == 422
+    assert db.rows[olympiad.ATTEMPTS][done["id"]]["points"] == 0
 
 
 def test_more_than_a_page_of_attempts(db, problem):
@@ -377,7 +400,7 @@ def test_more_than_a_page_of_attempts(db, problem):
     db.rows[olympiad.ATTEMPTS]["v249"]["rewarded"] = '["g1"]'
     db.rows[olympiad.ATTEMPTS]["fremd"] = {"$id": "fremd", "user_id": "jemand"}
     assert len(client.get("/olympiad/attempts", headers=LEARNER).json()) == 250
-    assert _result("v0", a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+    assert _hand_in(**RIGHT)["xpEarned"] == 0
     assert client.post("/profile/reset", headers=LEARNER).status_code == 200
     assert list(db.rows[olympiad.ATTEMPTS]) == ["fremd"]
     assert db.rows[PROFILES]["p"]["xp"] == 0
