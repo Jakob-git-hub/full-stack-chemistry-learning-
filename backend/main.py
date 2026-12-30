@@ -2316,6 +2316,26 @@ async def _change_profile(
             )
 
 
+async def _delete_rows(databases: Databases, collection_id: str, user_id: str) -> None:
+    """Löscht alle Zeilen des Nutzers, auch wenn es mehr als eine Seite ist."""
+    while True:
+        page = await run_appwrite(
+            databases.list_documents,
+            database_id=APPWRITE_DATABASE_ID,
+            collection_id=collection_id,
+            queries=[AppwriteQuery.equal("user_id", user_id), AppwriteQuery.limit(100)],
+        )
+        if not page["documents"]:
+            return
+        for document in page["documents"]:
+            await run_appwrite(
+                databases.delete_document,
+                database_id=APPWRITE_DATABASE_ID,
+                collection_id=collection_id,
+                document_id=document["$id"],
+            )
+
+
 @app.post("/profile")
 async def ensure_profile(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
     """Gibt das eigene Profil zurück und legt es beim ersten Mal an."""
@@ -2352,8 +2372,18 @@ async def refill_hearts(user: dict[str, Any] = Depends(get_authenticated_appwrit
 
 @app.post("/profile/reset")
 async def reset_progress(user: dict[str, Any] = Depends(get_authenticated_appwrite_user)):
-    """Löscht den eigenen Fortschritt; Einstellungen bleiben."""
-    return await _change_profile(user, lambda profile: dict(FRESH_PROGRESS))
+    """Löscht den eigenen Fortschritt samt Olympiade-Versuchen; Einstellungen bleiben."""
+    user_id = user.get("$id")
+    if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY or not user_id:
+        return await _change_profile(user, lambda profile: {})  # meldet, was fehlt
+    async with olympiad.attempts_lock(user_id):
+        try:
+            await _delete_rows(get_databases(), olympiad.ATTEMPTS, user_id)
+        except Exception as exc:  # noqa: BLE001
+            raise _api_error(
+                status.HTTP_502_BAD_GATEWAY, "Fortschritt konnte nicht gelöscht werden", exc
+            )
+        return await _change_profile(user, lambda profile: dict(FRESH_PROGRESS))
 
 
 @app.patch("/profile/settings")
@@ -2379,6 +2409,8 @@ async def update_profile_settings(
 # Tagesaufgabe: eine Ankreuzfrage aus einer geschafften Lektion
 # ---------------------------------------------------------------------------
 DAILY_XP = 10
+# Das Textfeld hat eine feste Größe; ältere Fragen dürfen wieder als neu gelten.
+MAX_DAILY_SEEN = 200
 
 
 class DailyAnswerRequest(BaseModel):
@@ -2456,6 +2488,11 @@ async def answer_daily(
         xp = int(profile.get("xp") or 0) + reward
         place = "-" if request.section is None else request.section
         seen = daily.get("seen")
+        seen = {
+            **(seen if isinstance(seen, dict) else {}),
+            f"{request.lesson_id}:{place}": today.isoformat(),
+        }
+        newest = sorted(seen.items(), key=lambda item: str(item[1]))[-MAX_DAILY_SEEN:]
         return {
             "xp": xp,
             "level": xp // 100 + 1,
@@ -2470,10 +2507,7 @@ async def answer_daily(
                     "correct": correct,
                     "xp": reward,
                     # Wann welche Frage dran war, damit sie sich abwechseln
-                    "seen": {
-                        **(seen if isinstance(seen, dict) else {}),
-                        f"{request.lesson_id}:{place}": today.isoformat(),
-                    },
+                    "seen": dict(newest),
                 }
             ),
         }
@@ -2520,7 +2554,7 @@ async def delete_account(
     request: DeleteAccountRequest,
     user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
 ):
-    """Löscht den eigenen Account samt allen Profilen. Das Passwort bestätigt es."""
+    """Löscht den eigenen Account samt Profilen und Olympiade-Versuchen. Das Passwort bestätigt es."""
     if not APPWRITE_PROJECT_ID or not APPWRITE_API_KEY:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -2533,32 +2567,15 @@ async def delete_account(
         )
     databases = get_databases()
     users = get_users()
-    async with _get_completion_lock(user_id):
+    async with olympiad.attempts_lock(user_id), _get_completion_lock(user_id):
         try:
             await _check_password(user.get("email") or "", request.password)
             # Ändert nichts (wer angemeldet ist, ist aktiv), scheitert aber, wenn dem
             # API-Key users.write fehlt, und zwar bevor der Fortschritt weg ist.
             await run_appwrite(users.update_status, user_id=user_id, status=True)
-            # Erst die Profile: Bleibt danach der Account stehen, kann man es wiederholen.
-            while True:
-                page = await run_appwrite(
-                    databases.list_documents,
-                    database_id=APPWRITE_DATABASE_ID,
-                    collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                    queries=[
-                        AppwriteQuery.equal("user_id", user_id),
-                        AppwriteQuery.limit(100),
-                    ],
-                )
-                if not page["documents"]:
-                    break
-                for document in page["documents"]:
-                    await run_appwrite(
-                        databases.delete_document,
-                        database_id=APPWRITE_DATABASE_ID,
-                        collection_id=APPWRITE_PROFILES_COLLECTION_ID,
-                        document_id=document["$id"],
-                    )
+            # Erst die Daten: Bleibt danach der Account stehen, kann man es wiederholen.
+            await _delete_rows(databases, olympiad.ATTEMPTS, user_id)
+            await _delete_rows(databases, APPWRITE_PROFILES_COLLECTION_ID, user_id)
             await run_appwrite(users.delete, user_id=user_id)
             return {"deleted": True}
         except HTTPException:
@@ -3158,3 +3175,9 @@ async def ingest_scraped_data(
             "Fehler bei der Verarbeitung der gescrapten Daten",
             exc,
         )
+
+
+# Erst hier, weil olympiad.py die Helfer von oben braucht.
+import olympiad  # noqa: E402
+
+app.include_router(olympiad.router)

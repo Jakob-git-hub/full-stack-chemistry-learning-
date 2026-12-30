@@ -1,0 +1,368 @@
+"""Tests für das Olympiade-Training (`olympiad.py`), mit einer kleinen Appwrite-Attrappe."""
+
+import copy
+import json
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+import pytest
+from appwrite.exception import AppwriteException
+
+# Setzt die Umgebungsvariablen und lädt main.
+from test_main import ADMIN_HEADERS, APPWRITE_ADMIN_HEADERS as LEARNER, client, main
+
+import olympiad
+
+PROFILES = main.APPWRITE_PROFILES_COLLECTION_ID
+ME = "test-admin-user"
+
+PROBLEM = {
+    "title": "Ammoniaksynthese",
+    "area": "physikalisch",
+    "minutes": 20,
+    "points": 9.5,
+    "content": {
+        "intro": "Stickstoff und Wasserstoff reagieren.",
+        "parts": [
+            {"id": "a", "type": "equation", "points": 2, "topic": "p-1", "prompt": "Gleichung?"},
+            {"id": "b", "type": "number", "points": 3, "topic": "p-1", "prompt": "Wie viel?", "unit": "mol", "carry": "Weiter mit: 0,25 mol"},
+            {
+                "id": "c", "type": "choice", "points": 1.5, "topic": "p-2", "prompt": "Was stimmt?", "multiple": True,
+                "options": [{"id": "1", "text": "x"}, {"id": "2", "text": "y"}],
+            },
+            {"id": "d", "type": "self", "points": 3, "topic": "p-2", "prompt": "Begründe."},
+        ],
+    },
+    "solution": {
+        "a": {"equation": "N2 + 3 H2 -> 2 NH3", "explanation": "Atome zählen."},
+        "b": {"value": 0.25, "carried": 0.3, "explanation": "n = m / M"},
+        "c": {"correct": ["1"], "explanation": "Nur x."},
+        "d": {"checklist": [{"text": "x", "points": 1}, {"text": "y", "points": 2}], "explanation": "Le Chatelier"},
+    },
+}
+
+
+class FakeDatabases:
+    """Hält Zeilen im Speicher und versteht die Abfragen, die olympiad.py stellt."""
+
+    def __init__(self):
+        self.rows = {olympiad.PROBLEMS: {}, olympiad.ATTEMPTS: {}, PROFILES: {}}
+        self.fail = None
+
+    def _table(self, collection_id):
+        if self.fail == collection_id:
+            raise RuntimeError("secret detail")
+        return self.rows[collection_id]
+
+    def list_documents(self, database_id, collection_id, queries):
+        rows = list(self._table(collection_id).values())
+        limit = 25
+        for query in map(json.loads, queries):
+            method, values = query["method"], query.get("values")
+            if method == "equal":
+                rows = [row for row in rows if row.get(query["attribute"]) in values]
+            elif method == "cursorAfter":
+                rows = rows[[row["$id"] for row in rows].index(values[0]) + 1:]
+            elif method == "limit":
+                limit = values[0]
+        return {"documents": copy.deepcopy(rows[:limit])}
+
+    def get_document(self, database_id, collection_id, document_id):
+        if document_id not in self._table(collection_id):
+            raise AppwriteException("not found", 404, "document_not_found")
+        return dict(self.rows[collection_id][document_id])
+
+    def create_document(self, database_id, collection_id, document_id, data, permissions=None):
+        assert not permissions or collection_id == PROFILES
+        table = self._table(collection_id)
+        row = {"$id": f"{collection_id}-{len(table)}", **data}
+        table[row["$id"]] = row
+        return dict(row)
+
+    def update_document(self, database_id, collection_id, document_id, data):
+        self._table(collection_id)[document_id].update(data)
+        return dict(self.rows[collection_id][document_id])
+
+    def delete_document(self, database_id, collection_id, document_id):
+        self.get_document(database_id, collection_id, document_id)
+        del self.rows[collection_id][document_id]
+
+
+@pytest.fixture(autouse=True)
+def session():
+    main._rate_limit_state.clear()
+    with patch("main.Account.get", return_value={"$id": ME}):
+        yield
+
+
+@pytest.fixture
+def db():
+    fake = FakeDatabases()
+    fake.rows[PROFILES]["p"] = {"$id": "p", "user_id": ME, "xp": 95, "streak": 0, "last_lesson_date": None}
+    with patch("main.get_databases", return_value=fake):
+        yield fake
+
+
+@pytest.fixture
+def problem(db):
+    """Eine veröffentlichte Aufgabe."""
+    row = {"$id": "g1", **olympiad.read_problem(PROBLEM), "status": "published"}
+    db.rows[olympiad.PROBLEMS]["g1"] = row
+    return row
+
+
+def _import(data):
+    return client.post("/olympiad/admin/problems", json={"json_text": json.dumps(data)}, headers=ADMIN_HEADERS)
+
+
+def _changed(*path, value=None, drop=False):
+    data = copy.deepcopy(PROBLEM)
+    place = data
+    for step in path[:-1]:
+        place = place[step]
+    if drop:
+        del place[path[-1]]
+    else:
+        place[path[-1]] = value
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Redaktion
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/olympiad/admin/problems"),
+        ("post", "/olympiad/admin/problems"),
+        ("post", "/olympiad/admin/problems/x/publish"),
+        ("delete", "/olympiad/admin/problems/x"),
+    ],
+)
+def test_admin_endpoints_need_admin(db, monkeypatch, method, path):
+    body = {"json": {"json_text": "{}"}} if path.endswith("problems") and method == "post" else {}
+    assert client.request(method, path, **body).status_code == 401
+    monkeypatch.setattr(main, "APPWRITE_ADMIN_USER_IDS", set())
+    assert client.request(method, path, headers=LEARNER, **body).status_code == 403
+
+
+def test_import_publish_delete(db):
+    created = _import(PROBLEM)
+    assert created.status_code == 201
+    draft = created.json()
+    assert draft["status"] == "draft"
+    assert draft["points"] == 9.5
+    assert draft["topics"] == ["p-1", "p-2"]
+    assert draft["solution"]["b"]["tolerance"] == 0.02
+    assert client.get("/olympiad/problems", headers=LEARNER).json() == []
+    assert client.get(f"/olympiad/problems/{draft['id']}", headers=LEARNER).status_code == 404
+    assert client.post("/olympiad/attempts", json={"problem_id": draft["id"]}, headers=LEARNER).status_code == 404
+
+    assert client.post(f"/olympiad/admin/problems/{draft['id']}/publish", headers=ADMIN_HEADERS).status_code == 200
+    assert [entry["title"] for entry in client.get("/olympiad/problems", headers=LEARNER).json()] == ["Ammoniaksynthese"]
+    listed = client.get("/olympiad/admin/problems", headers=ADMIN_HEADERS).json()
+    assert listed[0]["status"] == "published" and listed[0]["solution"]["c"]["correct"] == ["1"]
+
+    assert client.delete(f"/olympiad/admin/problems/{draft['id']}", headers=ADMIN_HEADERS).status_code == 200
+    assert client.delete(f"/olympiad/admin/problems/{draft['id']}", headers=ADMIN_HEADERS).status_code == 404
+
+
+def test_broken_draft_is_not_published(db, problem):
+    problem.update(status="draft", solution="{}")
+    response = client.post("/olympiad/admin/problems/g1/publish", headers=ADMIN_HEADERS)
+    assert response.status_code == 422
+    assert problem["status"] == "draft"
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (_changed("solution", "b", drop=True), "Teilaufgabe b, Lösung: fehlt"),
+        (_changed("solution", "b", "value", drop=True), "Teilaufgabe b, Lösung, value: fehlt"),
+        (_changed("solution", "a", "explanation", drop=True), "Teilaufgabe a, Lösung, explanation: fehlt"),
+        (_changed("solution", "z", value={}), "Lösung z: Diese Teilaufgabe gibt es nicht"),
+        (_changed("points", value=20), "points: Die Teilaufgaben ergeben 9.5, nicht 20"),
+        (_changed("content", "parts", 1, "type", value="essay"), "Teilaufgabe b: unbekannter Typ"),
+        (_changed("content", "parts", 1, "type", drop=True), "Teilaufgabe b: type fehlt"),
+        (_changed("content", "parts", 1, "id", value="a"), "Teilaufgabe a gibt es doppelt"),
+        (_changed("content", "parts", 1, "topic", drop=True), "Teilaufgabe b, topic: fehlt"),
+        (_changed("content", "parts", 1, value="b"), "Teilaufgabe 2"),
+        # Eine Lösung im sichtbaren Teil wäre verraten.
+        (_changed("content", "parts", 1, "value", value=0.25), "Teilaufgabe b, value: dieses Feld gibt es nicht"),
+        (_changed("content", "parts", 2, "options", 1, "id", value="1"), "Zwei Antworten haben dieselbe id"),
+        (_changed("content", "parts", 2, "options", 1, "text", drop=True), "Teilaufgabe c, options, Eintrag 2, text: fehlt"),
+        (_changed("content", "parts", 2, "multiple", value=False) | {"solution": PROBLEM["solution"] | {"c": {"correct": ["1", "2"], "explanation": "x"}}}, "genau eine richtige Antwort"),
+        (_changed("solution", "c", "correct", value=["9"]), "Teilaufgabe c, Lösung: Antwort 9 gibt es nicht"),
+        (_changed("solution", "d", "checklist", 0, "points", value=2), "Die Liste ergibt 4 statt 3 Punkte"),
+        (_changed("solution", "d", "checklist", 0, "text", drop=True), "Teilaufgabe d, Lösung, checklist, Eintrag 1, text: fehlt"),
+        (_changed("area", value="bio"), "area: ungültiger Wert"),
+        (_changed("content", value=None), "content: falscher Typ"),
+    ],
+)
+def test_import_names_the_error(db, data, message):
+    response = _import(data)
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
+    assert db.rows[olympiad.PROBLEMS] == {}
+
+
+def test_import_needs_json(db):
+    response = client.post("/olympiad/admin/problems", json={"json_text": "hallo"}, headers=ADMIN_HEADERS)
+    assert response.status_code == 422
+    assert "der Aufgabe" in response.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Üben
+# ---------------------------------------------------------------------------
+def _start():
+    return client.post("/olympiad/attempts", json={"problem_id": "g1"}, headers=LEARNER)
+
+
+def _submit(attempt_id):
+    return client.post(f"/olympiad/attempts/{attempt_id}/submit", headers=LEARNER)
+
+
+def _save(attempt_id, answers):
+    return client.patch(f"/olympiad/attempts/{attempt_id}", json={"answers": answers}, headers=LEARNER)
+
+
+def _result(attempt_id, **parts):
+    result = {"g1": {id_: {"points": points, "kind": kind} for id_, (points, kind) in parts.items()}}
+    return client.put(f"/olympiad/attempts/{attempt_id}/result", json={"result": result}, headers=LEARNER)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("get", "/olympiad/problems", None),
+        ("get", "/olympiad/problems/g1", None),
+        ("get", "/olympiad/attempts", None),
+        ("post", "/olympiad/attempts", {"problem_id": "g1"}),
+        ("patch", "/olympiad/attempts/x", {"answers": {}}),
+        ("post", "/olympiad/attempts/x/submit", None),
+        ("put", "/olympiad/attempts/x/result", {"result": {}}),
+    ],
+)
+def test_learners_need_a_session(db, method, path, body):
+    assert client.request(method, path, json=body).status_code == 401
+
+
+def test_solutions_come_only_with_the_submission(db, problem):
+    before = [
+        client.get("/olympiad/problems", headers=LEARNER),
+        client.get("/olympiad/problems/g1", headers=LEARNER),
+        _start(),
+        client.get("/olympiad/attempts", headers=LEARNER),
+    ]
+    attempt_id = before[2].json()["id"]
+    before.append(_save(attempt_id, {"g1": {"b": {"text": "0,25"}}}))
+    for response in before:
+        assert response.status_code == 200
+        assert not any(word in response.text for word in ("solution", "Le Chatelier", "2 NH3", "carried"))
+    assert len(before[1].json()["content"]["parts"]) == 4
+
+    first = _submit(attempt_id)
+    assert first.status_code == 200
+    assert first.json()["solutions"]["g1"]["b"]["value"] == 0.25
+    assert first.json()["answers"] == {"g1": {"b": {"text": "0,25"}}}
+    assert first.json()["maxPoints"] == 9.5
+    assert _submit(attempt_id).json() == first.json()
+
+
+def test_open_attempt_is_continued(db, problem):
+    first = _start().json()["id"]
+    _save(first, {"g1": {"a": {"text": "x"}}})
+    again = _start().json()
+    assert again["id"] == first and again["answers"] == {"g1": {"a": {"text": "x"}}}
+    _submit(first)
+    assert _start().json()["id"] != first
+
+
+def test_answers_are_final_after_submitting(db, problem):
+    attempt_id = _start().json()["id"]
+    assert _result(attempt_id, a=(2, "auto")).status_code == 409
+    _submit(attempt_id)
+    assert _save(attempt_id, {"g1": {}}).status_code == 409
+
+
+def test_answers_must_fit_the_attempt(db, problem):
+    attempt_id = _start().json()["id"]
+    assert _save(attempt_id, {"andere": {}}).status_code == 422
+    assert _save(attempt_id, {"g1": {"a": {"text": "x" * olympiad.MAX_ANSWERS_CHARS}}}).status_code == 422
+
+
+def test_foreign_attempts_look_missing(db, problem):
+    attempt_id = _start().json()["id"]
+    with patch("main.Account.get", return_value={"$id": "jemand"}):
+        assert client.get("/olympiad/attempts", headers=LEARNER).json() == []
+        assert _save(attempt_id, {}).status_code == 404
+        assert _submit(attempt_id).status_code == 404
+        assert _result(attempt_id).status_code == 404
+
+
+def test_submitting_counts_for_the_streak(db, problem):
+    _submit(_start().json()["id"])
+    today = datetime.now(timezone.utc).date().isoformat()
+    profile = db.rows[PROFILES]["p"]
+    assert (profile["streak"], profile["last_lesson_date"], profile["xp"]) == (1, today, 95)
+
+
+def test_half_the_automatic_points_pay_once(db, problem):
+    # Automatisch gibt es 6,5 Punkte; selbst bewertete zählen für die XP nicht.
+    attempt_id = _start().json()["id"]
+    _submit(attempt_id)
+    low = _result(attempt_id, a=(2, "auto"), b=(3, "self"), c=(1, "auto"), d=(3, "self")).json()
+    assert (low["points"], low["xpEarned"], low["profile"]) == (9, 0, None)
+    high = _result(attempt_id, a=(2, "auto"), c=(1.5, "auto")).json()
+    assert (high["points"], high["xpEarned"]) == (3.5, 50)
+    assert (high["profile"]["xp"], high["profile"]["level"]) == (145, 2)
+    assert _result(attempt_id, b=(3, "auto"), a=(2, "auto")).json()["xpEarned"] == 0
+
+    second = _start().json()["id"]
+    _submit(second)
+    assert _result(second, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+    assert db.rows[PROFILES]["p"]["xp"] == 145
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [{"a": (2.5, "auto")}, {"z": (1, "auto")}, {"a": (-1, "auto")}, {"d": (3, "auto")}],
+)
+def test_result_must_fit_the_problem(db, problem, parts):
+    attempt_id = _start().json()["id"]
+    _submit(attempt_id)
+    assert _result(attempt_id, **parts).status_code == 422
+    assert db.rows[PROFILES]["p"]["xp"] == 95
+
+
+def test_result_for_another_problem_is_rejected(db, problem):
+    attempt_id = _start().json()["id"]
+    _submit(attempt_id)
+    body = {"result": {"andere": {"a": {"points": 1, "kind": "auto"}}}}
+    response = client.put(f"/olympiad/attempts/{attempt_id}/result", json=body, headers=LEARNER)
+    assert response.status_code == 422
+
+
+def test_more_than_a_page_of_attempts(db, problem):
+    for i in range(250):
+        db.rows[olympiad.ATTEMPTS][f"v{i}"] = {"$id": f"v{i}", "user_id": ME, "kind": "practice", "problem_ids": '["g1"]', "submitted_at": "x"}
+    db.rows[olympiad.ATTEMPTS]["v249"]["rewarded"] = '["g1"]'
+    db.rows[olympiad.ATTEMPTS]["fremd"] = {"$id": "fremd", "user_id": "jemand"}
+    assert len(client.get("/olympiad/attempts", headers=LEARNER).json()) == 250
+    assert _result("v0", a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+    assert client.post("/profile/reset", headers=LEARNER).status_code == 200
+    assert list(db.rows[olympiad.ATTEMPTS]) == ["fremd"]
+    assert db.rows[PROFILES]["p"]["xp"] == 0
+
+
+def test_errors_stay_private(db, problem):
+    db.fail = olympiad.PROBLEMS
+    response = client.get("/olympiad/problems", headers=LEARNER)
+    assert response.status_code == 502
+    assert "secret" not in response.text
+
+
+def test_without_appwrite(db, monkeypatch):
+    monkeypatch.setattr(main, "APPWRITE_API_KEY", "")
+    assert client.get("/olympiad/problems", headers=LEARNER).status_code == 503

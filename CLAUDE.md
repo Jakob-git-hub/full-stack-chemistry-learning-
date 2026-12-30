@@ -32,7 +32,7 @@ Backend (in `backend/`, Python 3.11 as in CI):
 ```bash
 pip install -r requirements.txt pytest pytest-asyncio
 uvicorn main:app --reload
-ruff check main.py
+ruff check main.py olympiad.py
 pytest -v
 ```
 

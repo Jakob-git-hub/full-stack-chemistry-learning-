@@ -3453,11 +3453,15 @@ def test_refill_hearts_waits_until_due(appwrite_db):
 
 
 def test_reset_progress(appwrite_db):
-    appwrite_db.list_documents.return_value = {
-        "documents": [_profile_with_hearts(xp=500, streak=4, level=6, hearts=0)]
-    }
+    appwrite_db.list_documents.side_effect = [
+        {"documents": [{"$id": "v1"}]},
+        {"documents": []},
+        {"documents": [_profile_with_hearts(xp=500, streak=4, level=6, hearts=0)]},
+    ]
     response = client.post("/profile/reset", headers=APPWRITE_ADMIN_HEADERS)
     assert response.status_code == status.HTTP_200_OK
+    deleted = appwrite_db.delete_document.call_args.kwargs
+    assert (deleted["collection_id"], deleted["document_id"]) == ("attempts", "v1")
     assert _stored(appwrite_db) == main.FRESH_PROGRESS
 
 
@@ -3525,6 +3529,16 @@ def test_daily_accepts_single_task_lesson_and_broken_state(appwrite_db):
     _daily_setup(appwrite_db, challenge=QUIZ, daily="kaputt")
     assert _answer(section=None).status_code == status.HTTP_200_OK
     assert json.loads(_stored(appwrite_db)["daily"])["seen"] == {"l1:-": _day()}
+
+
+def test_daily_forgets_the_oldest_questions(appwrite_db):
+    old = {f"l{i}:0": _day(-300 + i) for i in range(250)}
+    _daily_setup(appwrite_db, daily=json.dumps({"date": _day(-1), "seen": old}))
+    _answer()
+    seen = json.loads(_stored(appwrite_db)["daily"])["seen"]
+    assert len(seen) == main.MAX_DAILY_SEEN
+    assert seen["l1:1"] == _day()
+    assert "l50:0" not in seen and "l51:0" in seen
 
 
 def test_daily_needs_a_finished_lesson(appwrite_db):
@@ -3647,8 +3661,11 @@ def _delete_account(password="geheim123"):
     )
 
 
-def test_delete_account_removes_all_profiles_then_account(account_deletion):
+def test_delete_account_removes_all_data_then_account(account_deletion):
     account_deletion.db.list_documents.side_effect = [
+        {"documents": [{"$id": f"v{i}"} for i in range(100)]},
+        {"documents": [{"$id": "v100"}]},
+        {"documents": []},
         {"documents": [{"$id": "p1"}, {"$id": "p2"}]},
         {"documents": []},
     ]
@@ -3658,10 +3675,12 @@ def test_delete_account_removes_all_profiles_then_account(account_deletion):
     queries = account_deletion.db.list_documents.call_args.kwargs["queries"]
     assert AppwriteQuery.equal("user_id", "test-admin-user") in queries
     deleted = [
-        entry.kwargs["document_id"]
+        (entry.kwargs["collection_id"], entry.kwargs["document_id"])
         for entry in account_deletion.db.delete_document.call_args_list
     ]
-    assert deleted == ["p1", "p2"]
+    assert deleted[:101] == [("attempts", f"v{i}") for i in range(101)]
+    profiles = main.APPWRITE_PROFILES_COLLECTION_ID
+    assert deleted[101:] == [(profiles, "p1"), (profiles, "p2")]
     assert account_deletion.mock_calls[-1] == call.users.delete(user_id="test-admin-user")
 
 
