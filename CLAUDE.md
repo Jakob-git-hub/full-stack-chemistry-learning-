@@ -59,7 +59,7 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
 4. `POST /lessons/complete` updates XP, streak and hearts server-side. Errors,
    including network failures, are shown with a retry.
 5. The profile is read directly from Appwrite but written only by the backend:
-   `POST /profile` (create), `/profile/hearts/lose`, `/profile/hearts/refill`,
+   `POST /profile` (create; every write also creates a missing profile), `/profile/hearts/lose`, `/profile/hearts/refill`,
    `/profile/reset`, `PATCH /profile/settings` (`services/profileApi.js`). Built-in
    lesson ids are mirrored in `BASE_LESSON_IDS`.
 6. `POST /account/delete` checks the password, then deletes all profile rows and

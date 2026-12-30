@@ -1655,6 +1655,32 @@ async def test_client_ip_falls_back_to_client_host():
     assert main._client_ip(request) == "1.2.3.4"
 
 
+@pytest.mark.parametrize(
+    ("forwarded", "expected"),
+    [("203.0.113.5", "203.0.113.5"), ("1.1.1.1, 203.0.113.5", "203.0.113.5"), ("", "10.0.0.1")],
+)
+def test_client_ip_uses_router_entry_on_heroku(monkeypatch, forwarded, expected):
+    """Auf Heroku zählt der Eintrag, den der Router selbst anhängt."""
+    monkeypatch.setattr(main, "ON_HEROKU", True)
+    request = MagicMock()
+    request.headers.getlist.return_value = [forwarded] if forwarded else []
+    request.client.host = "10.0.0.1"
+    assert main._client_ip(request) == expected
+
+
+def test_rate_limit_skips_preflights_and_keeps_cors_headers(monkeypatch):
+    """Preflights zählen nicht mit, und der Browser kann ein 429 lesen."""
+    monkeypatch.setattr(main, "RATE_LIMIT_REQUESTS", 1)
+    origin = {"Origin": "https://app.example"}
+    preflight = {**origin, "Access-Control-Request-Method": "POST"}
+    for _ in range(3):
+        assert client.options("/profile", headers=preflight).status_code == status.HTTP_200_OK
+    assert client.get("/", headers=origin).status_code == status.HTTP_200_OK
+    blocked = client.get("/", headers=origin)
+    assert blocked.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert "access-control-allow-origin" in blocked.headers
+
+
 # ---------------------------------------------------------------------------
 # 7. LLM timeout, constant-time compare, auth-dep edge cases
 # ---------------------------------------------------------------------------
@@ -3356,6 +3382,37 @@ def test_ensure_profile_returns_existing(appwrite_db):
     assert response.json()["xp"] == 70
     appwrite_db.create_document.assert_not_called()
     appwrite_db.update_document.assert_not_called()
+
+
+def test_complete_lesson_creates_missing_profile(appwrite_db):
+    """Scheitert das Anlegen bei der Registrierung, zählt die erste Lektion trotzdem."""
+    appwrite_db.list_documents.return_value = {"documents": []}
+    appwrite_db.create_document.return_value = {"$id": "new", **main.FRESH_PROGRESS}
+    response = client.post(
+        "/lessons/complete", json={"lesson_id": "demo-1"}, headers=APPWRITE_ADMIN_HEADERS
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert appwrite_db.update_document.call_args.kwargs["document_id"] == "new"
+    assert _stored(appwrite_db)["xp"] == main.DEFAULT_XP_REWARD
+
+
+def test_lose_heart_creates_missing_profile(appwrite_db):
+    appwrite_db.list_documents.return_value = {"documents": []}
+    appwrite_db.create_document.return_value = {"$id": "new", **main.FRESH_PROGRESS}
+    response = client.post("/profile/hearts/lose", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.json()["hearts"] == main.MAX_HEARTS - 1
+
+
+def test_ensure_profile_uses_profile_created_meanwhile(appwrite_db):
+    """Zwei Prozesse legen gleichzeitig an: Der zweite nimmt das Profil des ersten."""
+    appwrite_db.list_documents.side_effect = [
+        {"documents": []},
+        {"documents": [_profile_with_hearts(xp=70)]},
+    ]
+    appwrite_db.create_document.side_effect = AppwriteException("exists", 409)
+    response = client.post("/profile", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["xp"] == 70
 
 
 @pytest.mark.parametrize(("hearts", "expected"), [(3, 2), (1, 0), (0, 0)])
