@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
 
@@ -127,6 +127,8 @@ describe("App", () => {
     expect(
       within(mobileNavigation).getByRole("button", { name: /Einstellungen/ })
     ).toBeInTheDocument();
+    fireEvent.click(within(mobileNavigation).getByRole("button", { name: "Nachschlagen" }));
+    expect(await screen.findByRole("tab", { name: "Periodensystem" })).toBeInTheDocument();
   });
 
   it("applies the light theme by default", async () => {
@@ -201,5 +203,18 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
     await screen.findByRole("tab", { name: "Periodensystem" });
     expect(screen.queryByRole("button", { name: "Zurück zur Lektion" })).not.toBeInTheDocument();
+  });
+
+  it("holt niemanden zum Nachschlagen zurück, der beim Laden schon weitergegangen ist", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" }));
+    const lookup = await screen.findByRole("button", { name: "Nachschlagen" });
+    const back = screen.getByRole("button", { name: "Zurück zum Lernpfad" });
+    fireEvent.click(lookup);
+    fireEvent.click(back);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByRole("tab", { name: "Periodensystem" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lektion starten: Methan aufbauen" })).toBeInTheDocument();
   });
 });

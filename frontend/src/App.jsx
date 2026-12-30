@@ -88,11 +88,13 @@ function InnerAppContent() {
   const clock = useRef({ started: 0, pausedAt: 0, paused: 0 });
   const built = useRef(null);
   const lessonScroll = useRef(0);
+  const moves = useRef(0); // zählt Seitenwechsel
 
   // -------------------------------------------------------------------------
   // Ansicht wechseln
   // -------------------------------------------------------------------------
   const go = useCallback((target, change, kind) => {
+    moves.current += 1;
     const update = () => {
       change?.();
       setView(target);
@@ -280,14 +282,17 @@ function InnerAppContent() {
   };
 
   // Erst laden, dann wechseln: Scheitert das ohne Netz, läuft die Lektion ungestört weiter.
+  // Wer beim Laden schon woanders hingegangen ist, bleibt dort.
   const openLookup = async () => {
+    const move = moves.current;
     setLookupFailed(false);
     try {
       await Reference.preload();
     } catch {
-      setLookupFailed(true);
+      if (move === moves.current) setLookupFailed(true);
       return;
     }
+    if (move !== moves.current) return;
     const fromLesson = view === "lesson-in-progress";
     if (fromLesson) {
       pauseClock();
