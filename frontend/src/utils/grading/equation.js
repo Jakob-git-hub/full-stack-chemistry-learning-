@@ -59,3 +59,15 @@ export function compareEquations(mine, target) {
   const ratios = ["left", "right"].flatMap((side) => [...target[side]].map(([key, count]) => mine[side].get(key) / count));
   return ratios.every((ratio) => Math.abs(ratio / ratios[0] - 1) < 1e-6) ? "right" : "unbalanced";
 }
+
+const SUB = "₀₁₂₃₄₅₆₇₈₉";
+const SUP = { "+": "⁺", "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+
+/** „Fe^3+ + 3 OH^- -> Fe(OH)3“ zum Lesen: Fe³⁺ + 3 OH⁻ → Fe(OH)₃ */
+export function prettyEquation(text) {
+  return text
+    .replace(/<=+>|<-+>/g, "⇌")
+    .replace(/-+>/g, "→")
+    .replace(/\^\{?(\d*[+-])\}?/g, (_, charge) => [...charge].map((sign) => SUP[sign]).join(""))
+    .replace(/(?<=[A-Za-z)\]])\d+/g, (digits) => [...digits].map((digit) => SUB[digit]).join(""));
+}

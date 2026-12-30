@@ -72,6 +72,44 @@
 
 5. **Permissions** — grant no table-level permissions. Enable **Document Security** on the collection; the backend creates each document with only `read` for `user:{user_id}`. The app reads the profile directly and changes it only through the backend (`/profile`, `/lessons/complete`).
 
+### Collection 3: `problems` (olympiad problems)
+
+ID `problems` (override: `APPWRITE_PROBLEMS_COLLECTION_ID`). **No permissions at all**: only the backend reads it, because
+`solution` must not reach learners before they submit. Must exist before that backend version is deployed.
+
+| Attribute ID | Type | Size/Options | Required | Description |
+|--------------|------|--------------|----------|-------------|
+| `title` | `varchar` | 255 | ✅ | |
+| `area` | `varchar` | 32 | ✅ | `organik`, `analytik`, `physikalisch`, `anorganisch` or `gemischt` |
+| `topics` | `text` | - | ✅ | JSON array of curriculum topic IDs |
+| `points` | Double | min 0 | ✅ | Sum of the parts |
+| `minutes` | Integer | min 1 | ✅ | |
+| `order` | Integer | min 0 | ✅ | |
+| `status` | `varchar` | 20 | ✅ | `draft` or `published` |
+| `content` | `mediumtext` | - | ✅ | JSON: intro and parts, visible to learners |
+| `solution` | `mediumtext` | - | ✅ | JSON: one solution per part |
+
+Index: `status` (Key).
+
+### Collection 4: `attempts` (olympiad attempts)
+
+ID `attempts` (override: `APPWRITE_ATTEMPTS_COLLECTION_ID`). **No permissions at all.** Deleting the account or the progress
+deletes these rows too, so both fail with 502 while this table is missing.
+
+| Attribute ID | Type | Size/Options | Required | Description |
+|--------------|------|--------------|----------|-------------|
+| `user_id` | `varchar` | 36 | ✅ | |
+| `kind` | `varchar` | 16 | ✅ | `practice` (later also `exam`) |
+| `problem_ids` | `text` | - | ✅ | JSON array |
+| `answers` | `mediumtext` | - | ✅ | JSON: problem → part → answer |
+| `started_at` | DateTime | - | ✅ | |
+| `submitted_at` | DateTime | - | ❌ | Set once; answers are final from then on |
+| `result` | `mediumtext` | - | ❌ | JSON: problem → part → points and `auto`/`self` |
+| `rewarded` | `text` | - | ❌ | JSON array of problems that paid XP in this attempt |
+| `points`, `max_points` | Double | min 0 | ❌ | |
+
+Index: `user_id` (Key).
+
 ## 4. Configure Authentication
 
 1. Go to **Auth** → **Settings**

@@ -26,14 +26,14 @@ export const answeredToday = (daily, now = Date.now()) => (daily?.date === dayKe
 /**
  * Die Frage für heute: aus der Lektion, die am längsten nicht dran war, und dort
  * die am längsten nicht gestellte. Ist sie beantwortet, steht die Antwort dabei.
- * @returns {{ lesson, section, challenge, answer } | null}
+ * @returns {{ lesson, section, challenge, day, answer } | null}
  */
 export function dailyTask({ lessons = [], completed = [], daily = null }, now = Date.now()) {
   const answer = answeredToday(daily, now);
   if (answer) {
     const lesson = lessons.find(({ id }) => id === answer.lessonId);
     const task = lesson && questionsIn(lesson).find(({ section }) => section === (answer.section ?? null));
-    return task ? { ...task, answer } : null;
+    return task ? { ...task, day: dayKey(now), answer } : null;
   }
 
   const doneAt = new Map(completed.map((entry) => (typeof entry === "string" ? [entry, ""] : [entry.lessonId, entry.completedAt ?? ""])));
@@ -49,5 +49,5 @@ export function dailyTask({ lessons = [], completed = [], daily = null }, now = 
     .sort((a, b) => a.last.localeCompare(b.last));
   if (!pools.length) return null;
   const [task] = [...pools[0].tasks].sort((a, b) => seenAt(a).localeCompare(seenAt(b)));
-  return { ...task, answer: null };
+  return { ...task, day: dayKey(now), answer: null };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSmiles } from "../smilesUtils";
 import { gradePart, gradeProblem, parseNumber, selfCheck } from "./index";
-import { compareEquations, parseEquation } from "./equation";
+import { compareEquations, parseEquation, prettyEquation } from "./equation";
 
 const state = (part, solution, answer) => gradePart({ id: "a", points: 2, ...part }, solution, answer).state;
 const built = (smiles) => {
@@ -88,6 +88,11 @@ describe("Reaktionsgleichung", () => {
     expect(gradePart({ type: "equation", points: 3 }, { equation: "N2 + 3 H2 -> 2 NH3" }, { text: "N2 + H2 -> NH3" }).points).toBe(1.5);
   });
   it.each(["", "N2 + 3 H2", "N2 + -> NH3", "-> NH3", "n2 + h2 -> nh3", "A -> B -> C", "0 H2 -> H2"])("liest %s nicht", (text) => expect(parseEquation(text)).toBeNull());
+  it("lässt sich gut lesen", () => {
+    expect(prettyEquation("Fe^3+ + 3 OH^- -> Fe(OH)3")).toBe("Fe³⁺ + 3 OH⁻ → Fe(OH)₃");
+    expect(prettyEquation("[Cu(H2O)6]^2+ + 4 NH3 <=> [Cu(NH3)4]^2+ + 6 H2O")).toBe("[Cu(H₂O)₆]²⁺ + 4 NH₃ ⇌ [Cu(NH₃)₄]²⁺ + 6 H₂O");
+    expect(prettyEquation("CuSO4·5H2O -> CuSO4 + 5 H2O")).toBe("CuSO₄·5H₂O → CuSO₄ + 5 H₂O");
+  });
   it("nimmt eine andere richtige Schreibweise", () => {
     const solution = { equation: "CH3COOH + NaOH -> CH3COONa + H2O", alternatives: ["C2H4O2 + NaOH -> C2H3NaO2 + H2O"] };
     expect(state({ type: "equation" }, solution, { text: "C2H4O2 + NaOH -> C2H3NaO2 + H2O" })).toBe("right");

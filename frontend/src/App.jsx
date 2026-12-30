@@ -14,6 +14,7 @@ import { sendMolecule, viewTransition } from "./utils/motion";
 import { recoveryLink } from "./utils/recoveryLink";
 import { applyTheme, readTheme } from "./utils/theme";
 import useEvent from "./utils/useEvent";
+import useToday from "./utils/useToday";
 import { createViewHistory } from "./utils/viewHistory";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Header from "./components/Header";
@@ -215,10 +216,11 @@ function InnerAppContent() {
 
   const draft = useMemo(() => (view === "skilltree" ? readDraft() : null), [view]);
 
-  // Bei jedem Besuch des Pfads neu: Um Mitternacht (UTC) beginnt ein neuer Tag.
+  // Um Mitternacht (UTC) beginnt ein neuer Tag, und mit ihm eine neue Frage.
+  const today = useToday();
   const daily = useMemo(
-    () => (view === "skilltree" && user && profile ? dailyTask({ lessons, completed: profile.completedLessons, daily: profile.daily }) : null),
-    [view, user, profile, lessons]
+    () => (view === "skilltree" && user && profile ? dailyTask({ lessons, completed: profile.completedLessons, daily: profile.daily }, Date.parse(today)) : null),
+    [view, user, profile, lessons, today]
   );
 
   // -------------------------------------------------------------------------
