@@ -545,7 +545,12 @@ async def save_answers(attempt_id: str, request: AnswersRequest, user: Learner):
             )
         known = set(_attempt(row)["problemIds"])
         stored = _with_answers(row)["answers"]
-        answers = json.dumps({**stored, **request.answers}, ensure_ascii=False)
+        # Je Teilaufgabe zusammenführen: Die App darf auch nur die geänderte schicken.
+        merged = {
+            problem_id: {**stored.get(problem_id, {}), **request.answers.get(problem_id, {})}
+            for problem_id in {**stored, **request.answers}
+        }
+        answers = json.dumps(merged, ensure_ascii=False)
         if set(request.answers) - known or len(answers) > MAX_ANSWERS_CHARS:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -625,21 +630,28 @@ async def save_result(attempt_id: str, request: ResultRequest, user: Learner):
         }
         fresh = [problem_id for problem_id in earned if problem_id not in paid]
         reward = PROBLEM_XP * len(fresh)
+        result = {
+            problem_id: {part_id: part.model_dump() for part_id, part in parts.items()}
+            for problem_id, parts in request.result.items()
+        }
+        before = main._parse_json(row.get("rewarded")) or []
+        data = {"result": json.dumps(result), "points": points}
+        if fresh:
+            data["rewarded"] = json.dumps([*before, *fresh])
+        row = await _save_attempt(row, data)
+
         profile = None
-        if reward:
+        if fresh:
 
             def pay(stored: dict[str, Any]) -> dict[str, Any]:
                 xp = int(stored.get("xp") or 0) + reward
                 return {"xp": xp, "level": xp // 100 + 1}
 
-            profile = await main._change_profile(user, pay)
-        result = {
-            problem_id: {part_id: part.model_dump() for part_id, part in parts.items()}
-            for problem_id, parts in request.result.items()
-        }
-        data = {"result": json.dumps(result), "points": points}
-        if fresh:
-            before = main._parse_json(row.get("rewarded")) or []
-            data["rewarded"] = json.dumps([*before, *fresh])
-        row = await _save_attempt(row, data)
+            # Erst vermerken, dann gutschreiben, damit ein neuer Anlauf nie doppelt zahlt.
+            # Klappt die Gutschrift nicht, verschwindet der Vermerk wieder.
+            try:
+                profile = await main._change_profile(user, pay)
+            except HTTPException:
+                await _save_attempt(row, {"rewarded": json.dumps(before)})
+                raise
         return {**_with_answers(row), "xpEarned": reward, "profile": profile}

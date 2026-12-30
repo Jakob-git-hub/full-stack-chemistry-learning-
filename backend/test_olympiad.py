@@ -279,6 +279,33 @@ def test_open_attempt_is_continued(db, problem):
     assert _start().json()["id"] != first
 
 
+def test_saving_one_part_keeps_the_others(db, problem):
+    attempt_id = _start().json()["id"]
+    _save(attempt_id, {"g1": {"a": {"text": "x"}, "b": {"text": "1"}}})
+    saved = _save(attempt_id, {"g1": {"b": {"text": "2"}}}).json()
+    assert saved["answers"] == {"g1": {"a": {"text": "x"}, "b": {"text": "2"}}}
+
+
+@pytest.mark.parametrize("broken", [PROFILES, olympiad.ATTEMPTS])
+def test_xp_is_paid_exactly_once_after_an_error(db, problem, broken):
+    attempt_id = _start().json()["id"]
+    _submit(attempt_id)
+    update = db.update_document
+
+    def failing(database_id, collection_id, document_id, data):
+        if collection_id == broken:
+            db.update_document = update
+            raise RuntimeError("down")
+        return update(database_id, collection_id, document_id, data)
+
+    db.update_document = failing
+    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).status_code == 502
+    assert db.rows[PROFILES]["p"]["xp"] == 95
+    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 50
+    assert _result(attempt_id, a=(2, "auto"), b=(3, "auto")).json()["xpEarned"] == 0
+    assert db.rows[PROFILES]["p"]["xp"] == 145
+
+
 def test_answers_are_final_after_submitting(db, problem):
     attempt_id = _start().json()["id"]
     assert _result(attempt_id, a=(2, "auto")).status_code == 409
