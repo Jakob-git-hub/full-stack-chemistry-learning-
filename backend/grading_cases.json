@@ -8,7 +8,7 @@
   "unreadableEquations": ["", "N2 + 3 H2", "N2 + -> NH3", "-> NH3", "n2 + h2 -> nh3", "A -> B -> C", "0 H2 -> H2", "1/0 H2 -> H2"],
   "smiles": {
     "readable": ["C", "CC(C)O", "C1CCCCC1", "C=1C=CC=CC1", "CC(=O)OC", "C#N", "ClC(Br)I", "C(C)(C)C"],
-    "unreadable": ["", "C(", "C)", "C=", "c1ccccc1", "C[Mg]Br", "CXe", "C(=)C", "CC C"]
+    "unreadable": ["", "C1CC", "C(", "C)", "C=", "c1ccccc1", "C[Mg]Br", "CXe", "C(=)C", "CC C"]
   },
   "parts": [
     {"part": {"type": "number"}, "solution": {"value": 50, "tolerance": 0.02, "carried": 80}, "answers": [

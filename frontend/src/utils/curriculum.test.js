@@ -4,8 +4,8 @@ import { ACTIVITIES } from "../components/admin/GenerateForm";
 import { levelDifficulty, topicStatus, curriculumProgress } from "./curriculum";
 
 describe("Lehrplan-Daten", () => {
-  it("enthält 34 Themen", () => {
-    expect(CURRICULUM.length).toBe(34);
+  it("enthält 35 Themen", () => {
+    expect(CURRICULUM.length).toBe(35);
   });
 
   it("hat eindeutige IDs", () => {

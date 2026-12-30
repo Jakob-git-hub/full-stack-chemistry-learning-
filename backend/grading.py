@@ -186,7 +186,7 @@ def parse_smiles(smiles: str) -> Graph:
             current = branches.pop()
         else:
             raise ValueError(f"SMILES nicht lesbar bei {token!r}")
-    if not atoms or branches or order is not None:
+    if not atoms or branches or rings or order is not None:
         raise ValueError("SMILES endet zu früh")
     return atoms, bonds
 

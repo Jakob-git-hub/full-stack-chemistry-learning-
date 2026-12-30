@@ -149,6 +149,10 @@ export function parseSmiles(smiles) {
     );
   }
 
+  if (ringOpenings.size) {
+    throw new Error("Nicht geschlossener Ring im SMILES-String.");
+  }
+
   return { atoms, bonds };
 }
 
