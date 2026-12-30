@@ -114,7 +114,7 @@ describe("App", () => {
     ]);
     render(<App />);
     await screen.findByRole("button", { name: /Aceton/ });
-    expect(screen.getAllByRole("heading", { name: /^Erste Moleküle/ })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: "Erste Moleküle" })).toHaveLength(1);
   });
 
   it("provides utility navigation on small screens", async () => {

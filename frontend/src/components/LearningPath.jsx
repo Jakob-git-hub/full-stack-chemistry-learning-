@@ -89,29 +89,35 @@ function statusOf(lesson, state) {
 /** Kopf eines Kapitels: worum es geht und wie weit man ist. Im langen Pfad klappt er das Kapitel auf und zu. */
 function ChapterHead({ chapter, done, total, open, foldable, panelId, onToggle }) {
   const complete = total > 0 && done === total;
-  const head = (
-    <>
-      {foldable && (
-        <span className="w-[72px] shrink-0 sm:w-[88px]">
-          <CutOut challenge={taskOf(chapter.lessons[0])} state={complete ? "done" : "later"} width={88} height={64} maxScale={0.25} depth={4} />
-        </span>
-      )}
-      <span className="min-w-0 grow">
-        <span className="title block hyphens-auto">{chapter.title}</span>
-        {chapter.about && <span className="mt-1 block text-mute">{chapter.about}</span>}
-      </span>
-      <span className="figures flex shrink-0 items-center gap-1.5 text-mute">
-        {complete && <Icon name="check" size={18} className="text-ok" />}
-        {done} von {total}
-        {foldable && <Icon name="chevron" className={`transition-[rotate] duration-200 ${open ? "" : "-rotate-90"}`} />}
-      </span>
-    </>
+  const count = (
+    <span className="figures flex shrink-0 items-center gap-1.5 text-mute">
+      {complete && <Icon name="check" size={18} className="text-ok" />}
+      {done} von {total}
+      {foldable && <Icon name="chevron" className={`transition-[rotate] duration-200 ${open ? "" : "-rotate-90"}`} />}
+    </span>
   );
-  if (!foldable) return <h3 className="flex items-start justify-between gap-6">{head}</h3>;
+  if (!foldable) {
+    return (
+      <div className="flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <h3 className="title hyphens-auto">{chapter.title}</h3>
+          {chapter.about && <p className="mt-1 text-mute">{chapter.about}</p>}
+        </div>
+        {count}
+      </div>
+    );
+  }
   return (
     <h3>
       <button type="button" className="chapter-head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
-        {head}
+        <span className="w-[72px] shrink-0 sm:w-[88px]">
+          <CutOut challenge={taskOf(chapter.lessons[0])} state={complete ? "done" : "later"} width={88} height={64} maxScale={0.25} depth={4} />
+        </span>
+        <span className="min-w-0 grow">
+          <span className="title block hyphens-auto">{chapter.title}</span>
+          {chapter.about && <span className="mt-1 block text-mute">{chapter.about}</span>}
+        </span>
+        {count}
       </button>
     </h3>
   );
