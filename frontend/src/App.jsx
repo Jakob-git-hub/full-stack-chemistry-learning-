@@ -27,6 +27,7 @@ const AuthForm = lazyView(() => import("./components/AuthForm"));
 const PasswordReset = lazyView(() => import("./components/PasswordReset"));
 const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
+const Reference = lazyView(() => import("./components/reference/Reference"));
 const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
 
 const VIEWS = {
@@ -71,6 +72,7 @@ function InnerAppContent() {
   const [profileTab, setProfileTab] = useState({ tab: undefined, visit: 0 });
   const [authMode, setAuthMode] = useState("login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
+  const [lookup, setLookup] = useState(null); // Nachschlagen: null (noch nie) | open | closed | failed
   const [showAdmin, setShowAdmin] = useState(false);
   const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
 
@@ -116,7 +118,7 @@ function InnerAppContent() {
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
     const id = setTimeout(() => {
-      [LessonInProgress, LessonResult, Profile].forEach((View) => View.preload().catch(() => {}));
+      [LessonInProgress, LessonResult, Profile, Reference].forEach((View) => View.preload().catch(() => {}));
     }, 600);
     return () => clearTimeout(id);
   }, []);
@@ -265,6 +267,12 @@ function InnerAppContent() {
     return saveResult({ xpReward, score, heartsRemaining, repeated, timeSpent: secondsOn(clock.current) });
   };
 
+  // Erst laden, dann öffnen: Scheitert das ohne Netz, läuft die Lektion ungestört weiter.
+  const openLookup = () => {
+    setLookup((last) => (last === "failed" ? null : last));
+    return Reference.preload().then(() => setLookup("open"), () => setLookup("failed"));
+  };
+
   const goToLogin = () => go("auth", () => setAuthMode("login"));
   const goToPasswordReset = (email = "") => go("password-reset", () => setRecovery({ link: null, email }));
 
@@ -313,6 +321,7 @@ function InnerAppContent() {
           show={landing}
           onNavigate={navigate}
           onLogin={goToLogin}
+          onLookup={landing ? undefined : openLookup}
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
@@ -353,6 +362,7 @@ function InnerAppContent() {
               onComplete={handleChallengeComplete}
               onPause={pauseClock}
               onResume={resumeClock}
+              onLookup={openLookup}
               onBack={goToSkillTree}
             />
           )}
@@ -393,6 +403,20 @@ function InnerAppContent() {
         </Suspense>
       </main>
       {view !== "lesson-in-progress" && <Footer />}
+      {(lookup === "open" || lookup === "closed") && (
+        <Suspense fallback={null}>
+          <Reference open={lookup === "open"} onClose={() => setLookup("closed")} />
+        </Suspense>
+      )}
+      {lookup === "failed" && (
+        <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
+          <p className="font-[600]">Das Nachschlagewerk konnte nicht geladen werden.</p>
+          <div className="flex gap-1">
+            <button type="button" className="btn-quiet" onClick={() => setLookup(null)}>Schließen</button>
+            <button type="button" className="btn btn-foam" onClick={openLookup}>Erneut versuchen</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

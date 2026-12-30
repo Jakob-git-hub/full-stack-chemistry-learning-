@@ -1854,6 +1854,205 @@
     }
   }
 
+  /* --- Periodensystem ------------------------------------------------------ */
+  :root {
+    --el-l: 0.885;
+    --el-c: 0.062;
+    --el-low: 0.95 0.02 240;
+    --el-high: 0.68 0.13 240;
+  }
+
+  [data-theme="dark"] {
+    --el-l: 0.43;
+    --el-c: 0.062;
+    --el-low: 0.36 0.02 240;
+    --el-high: 0.56 0.12 240;
+  }
+
+  [data-kind] {
+    --tint: oklch(var(--el-l) var(--el-c) var(--hue));
+  }
+
+  [data-kind="alkali"] { --hue: 25; }
+  [data-kind="alkaline"] { --hue: 62; }
+  [data-kind="halogen"] { --hue: 100; }
+  [data-kind="nonmetal"] { --hue: 142; }
+  [data-kind="metalloid"] { --hue: 185; }
+  [data-kind="metal"] { --hue: 235; --el-c: 0.02; }
+  [data-kind="transition"] { --hue: 262; }
+  [data-kind="noble"] { --hue: 300; }
+  [data-kind="lanthanoid"] { --hue: 325; }
+  [data-kind="actinoid"] { --hue: 345; --el-c: 0.095; }
+  [data-kind="unknown"] { --tint: oklch(var(--foam-in)); }
+
+  .elements {
+    display: grid;
+    grid-template-columns: repeat(18, minmax(0, 1fr));
+    grid-template-rows: auto repeat(7, 3.5rem) 0.5rem repeat(2, 3.5rem);
+    gap: 3px;
+  }
+
+  .elements[data-compact] {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-rows: auto repeat(7, 3.25rem);
+  }
+
+  /* Auf schmalen Bildschirmen schiebt man die ganze Tafel seitlich. */
+  .element-scroll.is-wide {
+    margin-inline: -1rem;
+    padding: 4px 1rem;
+    position: relative;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .element-scroll.is-wide .elements {
+    min-width: 54rem;
+  }
+
+  @media (min-width: 1024px) {
+    .element-scroll.is-wide {
+      margin-inline: 0;
+      padding: 0;
+      overflow: visible;
+    }
+  }
+
+  .element {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--tint);
+    touch-action: manipulation;
+    transition: opacity var(--press) ease;
+  }
+
+  [data-colour="en"] .element {
+    background: color-mix(in oklch, oklch(var(--el-high)) var(--share, 0%), oklch(var(--el-low)));
+  }
+
+  [data-colour="en"] .element[data-empty] {
+    background: oklch(var(--foam-in));
+  }
+
+  .element[data-faded] {
+    opacity: 0.3;
+  }
+
+  .element[aria-pressed="true"] {
+    opacity: 1;
+    box-shadow: 0 0 0 2px oklch(var(--paper)), 0 0 0 4px oklch(var(--ink));
+    z-index: 1;
+  }
+
+  .element:focus-visible {
+    outline-offset: 5px;
+    z-index: 2;
+  }
+
+  .element-number {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .element-symbol {
+    font-size: 1.125rem;
+    font-weight: 750;
+    line-height: 1.25rem;
+  }
+
+  .element-range {
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: oklch(var(--mute));
+    font-size: 0.75rem;
+    box-shadow: inset 0 0 0 1px oklch(var(--ink) / 0.14);
+  }
+
+  /* Die Lücke über den Nebengruppen ist das Fenster für das gewählte Element. */
+  .element-window {
+    grid-area: 2 / 3 / 5 / 13;
+    align-self: center;
+    min-width: 0;
+    padding-inline: 1.25rem;
+  }
+
+  .element-details {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .element-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.625rem 1.75rem;
+  }
+
+  /* Feste Höhe, damit die Tafel beim Wechsel nicht springt. */
+  @media (max-width: 639px) {
+    .element-details {
+      min-height: 11.5rem;
+      align-content: start;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .element-facts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* Bleibt beim Schieben stehen: Wer unten ein Element antippt, sieht oben die Angaben. */
+  @media (max-width: 1023px) and (min-height: 540px) {
+    .element-panel {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      margin-inline: -1rem;
+      padding: 0.75rem 1rem;
+      background: oklch(var(--paper));
+    }
+  }
+
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .element-details {
+      min-height: 7rem;
+      align-items: center;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    }
+  }
+
+  .element-plate {
+    display: grid;
+    width: 4.25rem;
+    height: 4.25rem;
+    flex-shrink: 0;
+    place-content: center;
+    justify-items: center;
+    border-radius: 12px;
+    background: var(--tint);
+  }
+
+  .element-swatch {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 4px;
+    background: var(--tint);
+    box-shadow: inset 0 0 0 1px oklch(var(--ink) / 0.14);
+  }
+
+  .element-scale {
+    width: 8rem;
+    height: 1rem;
+    border-radius: 4px;
+    background: linear-gradient(90deg in oklch, oklch(var(--el-low)), oklch(var(--el-high)));
+  }
+
   /* --- Papier ------------------------------------------------------------ */
   .paper {
     background: oklch(var(--paper));

@@ -64,6 +64,7 @@ export default function LessonInProgress({
   onComplete,
   onPause,
   onResume,
+  onLookup,
   onBack,
 }) {
   const { profile, loseHeart } = useUserProfile();
@@ -150,7 +151,7 @@ export default function LessonInProgress({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <LessonBar value={saving ? 1 : value} hearts={hearts} onBack={onBack} onPause={pause} />
+      <LessonBar value={saving ? 1 : value} hearts={hearts} onBack={onBack} onPause={pause} onLookup={onLookup} />
 
       <div ref={step} tabIndex={-1} className="flex-1 outline-none focus-visible:outline-none">
         {section && (
