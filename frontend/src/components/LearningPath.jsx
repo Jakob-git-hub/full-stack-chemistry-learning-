@@ -5,6 +5,7 @@ import {
 import { sendMolecule } from "../utils/motion";
 import { buildSections } from "../utils/sections";
 import Icon from "./kit/Icon";
+import DailyTask from "./DailyTask";
 import LessonSlot from "./LessonSlot";
 
 const entryId = (entry) => (typeof entry === "string" ? entry : entry?.lessonId);
@@ -76,8 +77,10 @@ export default function LearningPath({
   failed = false,
   draft = null,
   arrivedId = null,
+  daily = null,
   intro = true,
   onStart,
+  onDaily,
   onRetry,
   onRegister,
   onLogin,
@@ -135,6 +138,8 @@ export default function LearningPath({
       {!next && !oldest && (
         <p className="late py-16 text-lead text-mute" role="status" aria-busy="true">Lektionen werden geladen …</p>
       )}
+
+      {daily && <DailyTask key={`${daily.lesson.id}-${daily.section}`} task={daily} onAnswer={onDaily} />}
 
       {groups.map(({ key, lessons: items }) => {
         const count = items.filter((lesson) => doneIds.has(lesson.id)).length;

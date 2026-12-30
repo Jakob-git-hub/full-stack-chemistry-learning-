@@ -3,7 +3,7 @@
 // (siehe getNextStreak in UserProfileContext).
 // ---------------------------------------------------------------------------
 const DAY = 86400000;
-const dayKey = (time) => new Date(time).toISOString().slice(0, 10);
+export const dayKey = (time) => new Date(time).toISOString().slice(0, 10);
 
 /**
  * Der Streak, der jetzt noch gilt. Gespeichert wird er nur beim Abschluss einer

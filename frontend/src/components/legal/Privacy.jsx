@@ -3,7 +3,7 @@ import { Email, Gap, List, Operator, Section } from "./parts";
 
 // Beschreibt, was die App wirklich tut. Wer Speicherorte, Dienste oder Felder im
 // Profil ändert, ändert auch diesen Text und das Datum.
-const UPDATED = "29. Dezember 2026";
+const UPDATED = "30. Dezember 2026";
 
 export default function Privacy() {
   return (
@@ -42,6 +42,7 @@ export default function Privacy() {
           <li>den Zeitpunkt der Registrierung und deine Anmeldungen mit IP-Adresse, Land, Browser und Gerät</li>
           <li>deinen Lernstand: XP, Level, Streak, Herzen und Tagesziel</li>
           <li>abgeschlossene Lektionen mit Zeitpunkt, Ergebnis und Dauer</li>
+          <li>welche Tagesaufgaben du wann bekommen hast und deine letzte Antwort darauf</li>
           <li>deine Einstellungen, zum Beispiel für den Ton</li>
         </List>
         <p>

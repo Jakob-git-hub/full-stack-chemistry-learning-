@@ -63,6 +63,7 @@
 | `streak_freeze` | Integer | - | ❌ | Default: 0 |
 | `daily_goal` | Integer | - | ❌ | Default: 50 |
 | `last_lesson_date` | String | 32 | ❌ | ISO date (`YYYY-MM-DD`) of the last completed lesson |
+| `daily` | Text (`text`) | - | ❌ | **JSON-encoded object**: last answer to the daily question and when each question was asked. Written by `POST /daily`. Must exist before that backend version is deployed |
 | `settings` | String | 4096 | ❌ | **JSON-encoded object** (e.g. `{"sound":true,"animations":true}`) |
 | `is_admin` | Boolean | - | ❌ | Unused. Admin rights come from the `admin` label on the account (section 10) |
 
