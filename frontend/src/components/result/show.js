@@ -247,10 +247,18 @@ export function createShow({ model, place, nodes, flat, onLand }) {
       if (redraw) draw();
     },
 
-    /** Losgelassen: läuft aus, dreht sich zurück und fällt ins Fach. Ohne Schwung: eine Runde. */
-    release({ axis, speed, tap }) {
+    /** Losgelassen: läuft aus, dreht sich zurück und fällt ins Fach. Ohne Schwung: eine Runde. stay: bleibt schweben, wie es liegt. */
+    release({ axis, speed, tap, stay = false }) {
       const from = q;
       const tau = 220;
+      if (stay && !tap) {
+        timed((t, dt) => {
+          hover(dt);
+          q = combine(turn(axis, speed * tau * (1 - Math.exp(-t / tau))), from);
+          return t < 1400;
+        });
+        return;
+      }
       const left = 2 * Math.acos(Math.min(1, Math.abs(q.reduce((sum, v, i) => sum + v * rest[i], 0))));
       const length = tap ? 900 : 380 + 130 * left;
       timed((t, dt) => {

@@ -306,8 +306,12 @@ export function planDrop(state, id, point, bounds) {
 // ---------------------------------------------------------------------------
 // Zustand
 // ---------------------------------------------------------------------------
+/** Erste freie Nummer für atom-…, auch wenn ein Entwurf schon mehrmals geladen wurde. */
+const nextNumber = (atoms) =>
+  atoms.reduce((next, { id }) => Math.max(next, 1 + Number(/^atom-(\d+)$/.exec(id)?.[1] ?? -1)), atoms.length + 100);
+
 export function initialBoard({ preplaced = [], draft = null }) {
-  if (draft) return { atoms: draft.atoms, bonds: draft.bonds, past: [], count: draft.atoms.length + 100 };
+  if (draft) return { atoms: draft.atoms, bonds: draft.bonds, past: [], count: nextNumber(draft.atoms) };
   return {
     atoms: preplaced.map((atom, i) => ({
       id: `pre-${i}`,

@@ -17,6 +17,8 @@ function cellOf({ number, period, group }, compact) {
 /** Wie weit die Elektronegativität zwischen Francium (0,7) und Fluor (3,98) liegt, in Prozent. */
 const share = (en) => Math.round(((en - 0.7) / 3.28) * 100);
 
+const shareOf = ({ en }) => ({ "--share": en ? `${share(en)}%` : undefined });
+
 /** "[Ne] 3s2 3p5" mit hochgestellten Elektronenzahlen. */
 function Configuration({ text }) {
   return text.split(" ").map((part, i) => {
@@ -25,7 +27,7 @@ function Configuration({ text }) {
       <span key={part} className="whitespace-nowrap">
         {i > 0 && " "}
         {shell}
-        {count && <sup className="text-[0.7em] leading-none">{count}</sup>}
+        {count && <sup className="text-[0.75em] leading-none">{count}</sup>}
       </span>
     );
   });
@@ -45,7 +47,7 @@ function Details({ element }) {
   return (
     <div className="element-details">
       <div className="flex items-center gap-4">
-        <span className="element-plate" data-kind={kind} aria-hidden="true">
+        <span className="element-plate" style={shareOf(element)} data-kind={kind} data-empty={en ? undefined : ""} aria-hidden="true">
           <span className="figures text-caption font-[600]">{number}</span>
           <span className="text-[2rem] font-[800] leading-none">{symbol}</span>
         </span>
@@ -167,32 +169,38 @@ export default function PeriodicTable({ selected, onSelect }) {
   const details = <Details element={element} />;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4 sm:gap-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-        <Field
-          label="Element suchen"
-          type="search"
-          placeholder="Name, Symbol oder Ordnungszahl"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck="false"
-          value={query}
-          onChange={(event) => search(event.target.value)}
-          className="min-w-0 flex-[1_1_18rem]"
-        />
+        <div className="element-search">
+          <Field
+            label="Element suchen"
+            type="search"
+            placeholder="Name, Symbol oder Ordnungszahl"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck="false"
+            value={query}
+            onChange={(event) => search(event.target.value)}
+          />
+          {/* Steht in der Zeile des Feldnamens, damit beim Tippen nichts verrutscht. */}
+          {hits && (
+            <p aria-hidden="true" className={`element-count figures ${hits.length ? "text-mute" : "font-[650]"}`}>
+              {hits.length || "Kein"} Treffer
+            </p>
+          )}
+          <p role="status" className="sr-only">
+            {hits && (hits.length ? `${hits[0].name} gewählt. ${hits.length === 1 ? "Ein Treffer" : `${hits.length} Treffer`}.` : `Kein Element passt zu „${query.trim()}“.`)}
+          </p>
+        </div>
         {wide && palette}
       </div>
 
-      <p role="status" className={hits && !hits.length ? "font-[600]" : "sr-only"}>
-        {hits && (hits.length ? `${hits[0].name} gewählt. ${hits.length === 1 ? "Ein Treffer" : `${hits.length} Treffer`}.` : `Kein Element passt zu „${query.trim()}“.`)}
-      </p>
-
-      {!wide && <div ref={panel} className="element-panel">{details}</div>}
       {!wide && (
-        <div className="flex">
-          <Segments label="Zeigen" options={[["main", "Hauptgruppen"], ["all", "Alle Elemente"]]} value={scope} onChange={showScope} />
+        <div className="sm:w-fit">
+          <Segments bare label="Zeigen" options={[["main", "Hauptgruppen"], ["all", "Alle Elemente"]]} value={scope} onChange={showScope} />
         </div>
       )}
+      {!wide && <div ref={panel} className="element-panel" data-colour={colour}>{details}</div>}
 
       <div ref={scroller} className={`element-scroll ${compact ? "" : "is-wide"}`}>
         <div role="group" aria-label="Periodensystem. Die Pfeiltasten wandern von Element zu Element." className="elements" data-compact={compact || undefined} data-colour={colour} onKeyDown={onKeyDown}>
@@ -220,7 +228,7 @@ export default function PeriodicTable({ selected, onSelect }) {
                 }}
                 type="button"
                 className="element"
-                style={{ gridColumn: column, gridRow: row, "--share": en ? `${share(en)}%` : undefined }}
+                style={{ gridColumn: column, gridRow: row, ...shareOf(item) }}
                 data-number={number}
                 data-kind={kind}
                 data-empty={en ? undefined : ""}

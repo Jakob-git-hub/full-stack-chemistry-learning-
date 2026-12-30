@@ -45,7 +45,7 @@ function Panel({ label, labelledBy, onClose, full, className, children }) {
   }, []);
 
   return (
-    <div className={`pointer-events-none fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto overscroll-contain sm:p-8 ${full ? "grid-rows-[minmax(max-content,1fr)]" : "p-4"}`}>
+    <div className={`pointer-events-none fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto overscroll-contain sm:p-8 ${full ? "grid-rows-[minmax(max-content,1fr)] sm:items-start" : "p-4"}`}>
       <motion.div
         ref={panel}
         role="dialog"
@@ -64,7 +64,10 @@ function Panel({ label, labelledBy, onClose, full, className, children }) {
   );
 }
 
-/** Ein Blatt über der abgedunkelten Seite. Esc und ein Klick daneben schließen es. full füllt auf dem Telefon den Bildschirm. */
+/**
+ * Ein Blatt über der abgedunkelten Seite. Esc und ein Klick daneben schließen es. full füllt auf dem Telefon den
+ * Bildschirm und hängt sonst oben, damit beim Wechseln des Inhalts nichts springt.
+ */
 export default function Dialog({ open, onClose, label, labelledBy, full = false, className = "max-w-md p-6 sm:p-8", children }) {
   return createPortal(
     <AnimatePresence>

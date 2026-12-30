@@ -5,7 +5,7 @@ import { AtomIcon, inkOn } from "../kit/Paint";
 import { Sphere } from "./parts";
 
 /** Ein Element zum Nehmen. Antippen legt es ab, ziehen nimmt es mit. */
-function Well({ item, onAdd, onCarry, onRelease }) {
+function Well({ item, plain, onAdd, onCarry, onRelease }) {
   const element = elementOf(item.type, item);
   const start = useRef(null);
   const carried = useRef(false);
@@ -33,6 +33,7 @@ function Well({ item, onAdd, onCarry, onRelease }) {
       type="button"
       aria-label={`${element.name} hinzufügen`}
       className="well"
+      title={plain ? element.name : undefined}
       onPointerDown={begin}
       onPointerMove={move}
       onPointerUp={end}
@@ -48,10 +49,10 @@ function Well({ item, onAdd, onCarry, onRelease }) {
         carried.current = false;
       }}
     >
-      <span className="block" style={{ viewTransitionName: `part-${element.symbol}` }}>
+      <span className="block" style={plain ? undefined : { viewTransitionName: `part-${element.symbol}` }}>
         <AtomIcon type={item.type} size={48} />
       </span>
-      <span className="text-caption font-[600]">{element.name}</span>
+      {!plain && <span className="text-caption font-[600]">{element.name}</span>}
     </button>
   );
 }
@@ -79,18 +80,19 @@ function Carried({ carry }) {
   );
 }
 
-export default function Tray({ items, scale, onAdd, onCarry, onDrop }) {
+export default function Tray({ plain = false, items, scale, onAdd, onCarry, onDrop }) {
   const [carry, setCarry] = useState(null);
   return (
     <div
       role="group"
       aria-label="Ablage"
-      className="flex flex-wrap gap-1"
+      className={plain ? "tray-plain" : "flex flex-wrap gap-1"}
     >
       {items.map((item) => (
         <Well
           key={`${item.type}-${item.symbol}`}
           item={item}
+          plain={plain}
           onAdd={onAdd}
           onCarry={(what, event) => {
             setCarry({ item: what, x: event.clientX, y: event.clientY, scale });
