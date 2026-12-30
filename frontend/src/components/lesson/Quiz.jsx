@@ -9,6 +9,7 @@ export default function Quiz({ challenge, figure, onward, onComplete, onLoseHear
   const solution = challenge?.correct_option_id ?? challenge?.correct;
   const [choice, setChoice] = useState("");
   const [feedback, setFeedback] = useState(null); // { good, text, turn }
+  const [wrong, setWrong] = useState([]);
   const done = Boolean(feedback?.good);
 
   const choose = (id) => {
@@ -18,13 +19,14 @@ export default function Quiz({ challenge, figure, onward, onComplete, onLoseHear
   };
 
   const check = async () => {
-    if (!choice || done) return;
+    if (!choice || done || wrong.includes(choice)) return;
     const good = choice === solution;
     setFeedback((last) => ({ good, turn: (last?.turn ?? 0) + 1, text: good ? `Richtig! ${challenge?.explanation || ""}` : TRY_AGAIN }));
     if (good) {
       onProgress?.(1);
       onComplete?.(xpReward);
     } else {
+      setWrong((list) => [...list, choice]);
       await onLoseHeart?.();
     }
   };
@@ -40,10 +42,11 @@ export default function Quiz({ challenge, figure, onward, onComplete, onLoseHear
           options={challenge?.options ?? []}
           value={choice}
           verdict={feedback && (done ? "right" : "wrong")}
+          wrong={wrong}
           rows={Boolean(figure)}
           onChoose={choose}
         />
-        <TaskFoot onward={onward} label="Antwort prüfen" disabled={!choice || done} onClick={check} feedback={feedback} help={help} />
+        <TaskFoot onward={onward} label="Antwort prüfen" disabled={!choice || done || wrong.includes(choice)} onClick={check} feedback={feedback} help={help} />
       </div>
     </div>
   );

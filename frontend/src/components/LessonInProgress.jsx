@@ -13,7 +13,7 @@ import LessonBar from "./lesson/LessonBar";
 import Parts from "./lesson/Parts";
 
 /** Lesen, bevor es losgeht: links das Blatt, rechts das Modell, darunter die Teile. */
-function TheoryStep({ lesson, section, index, next, alreadyDone, onBack, onNext }) {
+function TheoryStep({ lesson, section, index, next, alreadyDone, waiting, onBack, onNext }) {
   // Gezeigt wird, was als Nächstes dran ist, sonst das Thema der Lektion.
   const challenge = next?.challenge ?? taskOf(lesson);
   return (
@@ -39,9 +39,9 @@ function TheoryStep({ lesson, section, index, next, alreadyDone, onBack, onNext 
       )}
       <div className="lesson-foot [grid-area:foot]">
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-lg btn-core grow sm:grow-0" onClick={onNext}>
-            {onwardLabel(next)}
-            <Icon name="arrow-right" />
+          <button type="button" className="btn btn-lg btn-core grow sm:grow-0" disabled={Boolean(waiting)} onClick={onNext}>
+            {waiting?.label ?? onwardLabel(next)}
+            {!waiting && <Icon name="arrow-right" />}
           </button>
           {index > 0 && (
             <button type="button" className="btn-quiet" onClick={onBack}>
@@ -74,7 +74,8 @@ export default function LessonInProgress({
   const [draft, setDraft] = useState(() => readDraft(lesson?.id));
   const [index, setIndex] = useState(() => {
     if (!draft) return 0;
-    if (sections[draft.sectionIndex]?.type === "challenge") return draft.sectionIndex;
+    const kept = sections[draft.sectionIndex];
+    if (kept && (kept.type === "challenge" || !draft.atoms.length)) return draft.sectionIndex;
     return Math.max(0, sections.findIndex((section) => section.type === "challenge"));
   });
   const [draftAt] = useState(index);
@@ -85,6 +86,18 @@ export default function LessonInProgress({
   const [manual, setManual] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Der Server braucht manchmal länger: Dann sagt der Knopf, dass er arbeitet.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) return undefined;
+    const id = setTimeout(() => setSlow(true), 400);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [saving]);
+  const waiting = slow ? { label: "Speichere …", busy: true } : null;
+
   // Die Rille wächst nur. Rückgängig machen nimmt Atome weg, keinen Fortschritt.
   const [reached, setReached] = useState(0);
   const advance = (share, at = index) =>
@@ -93,8 +106,14 @@ export default function LessonInProgress({
 
   // --- Schritte -----------------------------------------------------------
   const step = useRef(null);
+  /** Wer mittendrin geht, macht beim selben Schritt weiter. Am Anfang gibt es nichts zu merken. */
+  const keepStep = (at) => {
+    if (at > 0) writeDraft({ lessonId: lesson.id, sectionIndex: at, atoms: [], bonds: [], savedAt: Date.now() });
+    else clearDraft(lesson.id);
+  };
   const goTo = (target) => {
     if (target > index) advance(1);
+    keepStep(target);
     viewTransition(() => {
       setIndex(target);
       setSolved(null);
@@ -123,7 +142,7 @@ export default function LessonInProgress({
     if (atoms.some((atom) => !atom.locked) || bonds.length) {
       writeDraft({ lessonId: lesson.id, sectionIndex: index, atoms, bonds, savedAt: Date.now() });
     } else {
-      clearDraft(lesson.id);
+      keepStep(index);
     }
   };
 
@@ -135,6 +154,11 @@ export default function LessonInProgress({
     if (saving) return;
     setSaving(true);
     await onComplete?.(xpReward, score, heartsRemaining);
+    setSaving(false);
+  };
+  const retry = async () => {
+    setSaving(true);
+    await error.retry();
     setSaving(false);
   };
   const complete = (...result) => {
@@ -175,6 +199,7 @@ export default function LessonInProgress({
             index={index}
             next={next}
             alreadyDone={alreadyDone}
+            waiting={waiting}
             onBack={() => goTo(index - 1)}
             onNext={() => (next ? goTo(index + 1) : complete(30))}
           />
@@ -184,10 +209,10 @@ export default function LessonInProgress({
             key={index}
             challenge={section.challenge}
             name={isBuild(lesson) && lessonName(lesson) !== lesson.title ? lessonName(lesson) : undefined}
-            onward={solved ? { label: onwardLabel(next), go: () => (next ? goTo(index + 1) : finish(...solved)) } : null}
+            onward={waiting ?? (solved ? { label: onwardLabel(next), go: () => (next ? goTo(index + 1) : finish(...solved)) } : null)}
             onLeave={onBack}
             title={lesson.title}
-            draft={index === draftAt ? draft : null}
+            draft={index === draftAt && draft?.atoms.length ? draft : null}
             sound={profile?.settings?.sound ?? true}
             onReadManual={readManual}
             help={
@@ -212,7 +237,7 @@ export default function LessonInProgress({
       {error && (
         <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
           <p className="font-[600]">{error.message}</p>
-          <button type="button" className="btn btn-core" onClick={error.retry}>
+          <button type="button" className="btn btn-core" onClick={retry}>
             Erneut speichern
           </button>
         </div>

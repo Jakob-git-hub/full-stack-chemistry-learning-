@@ -824,6 +824,7 @@
 
   /* --- Lektion: Quiz -------------------------------------------------------- */
   .option {
+    position: relative;
     display: flex;
     width: 100%;
     min-height: 64px;
@@ -846,6 +847,13 @@
     flex-shrink: 0;
   }
 
+  /* Kreuz an einer schon geprüften falschen Antwort: am Rand, neben dem Loch. */
+  .option-mark {
+    display: flex;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
   @media (min-width: 768px) {
     .option {
       min-height: 9.5rem;
@@ -858,6 +866,12 @@
     .option-hole {
       width: 48px;
       height: 48px;
+    }
+
+    :not(.option-rows) > .option > .option-mark {
+      position: absolute;
+      top: 36px;
+      right: 24px;
     }
   }
 
@@ -1154,11 +1168,10 @@
       margin-top: 2.5rem;
     }
 
+    /* Bleibt am unteren Rand, wenn neue Erfolge die Seite länger machen als das Fenster. */
     .result > .lesson-foot {
-      position: static;
-      margin: 0;
-      padding: 2rem 0 0;
-      background: none;
+      margin: 1rem 0 0;
+      padding: 1rem 0;
       border: 0;
     }
 

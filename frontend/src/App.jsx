@@ -12,6 +12,8 @@ import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
 import { recoveryLink } from "./utils/recoveryLink";
 import { applyTheme, readTheme } from "./utils/theme";
+import useEvent from "./utils/useEvent";
+import { createViewHistory } from "./utils/viewHistory";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Header from "./components/Header";
 import LearningPath from "./components/LearningPath";
@@ -57,20 +59,27 @@ function InnerApp() {
 
 function InnerAppContent() {
   const { user, logout, checkSession } = useAuth();
-  const { profile, loading: profileLoading, completeLesson, getAchievements, regenerateHearts } = useUserProfile();
+  const { profile, guestCompleted, loading: profileLoading, completeLesson, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
   const [lessonsLoading, setLessonsLoading] = useState(true);
   const [lessonsFailed, setLessonsFailed] = useState(false);
-  const [view, setView] = useState(recoveryLink ? "password-reset" : "skilltree"); // dazu lesson-in-progress | lesson-result | profile | reference | auth
+  // Nach dem Neuladen steht wieder da, was zuletzt offen war. Eine Lektion wartet auf ihre Daten (resume).
+  const [viewHistory] = useState(() => createViewHistory({ view: recoveryLink ? "password-reset" : "skilltree" }));
+  const [opened] = useState(() => viewHistory.restore());
+  const [resume, setResume] = useState(opened?.view === "lesson-in-progress" ? opened.lessonId : null);
+  const [view, setView] = useState(() => {
+    if (recoveryLink) return "password-reset";
+    return ["profile", "reference"].includes(opened?.view) ? opened.view : "skilltree";
+  }); // dazu lesson-in-progress | lesson-result | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
   const [lessonAttempt, setLessonAttempt] = useState(0);
   const [lessonResult, setLessonResult] = useState(null);
   const [lessonError, setLessonError] = useState(null);
   const [arrivedId, setArrivedId] = useState(null);
-  const [profileTab, setProfileTab] = useState({ tab: undefined, visit: 0 });
+  const [profileTab, setProfileTab] = useState({ tab: opened?.tab, visit: 0 });
   const [authMode, setAuthMode] = useState("login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
   // Nachschlagen: was dort offen liegt. Hier statt auf der Seite, damit es den Wechsel überlebt.
@@ -93,9 +102,11 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   // Ansicht wechseln
   // -------------------------------------------------------------------------
-  const go = useCallback((target, change, kind) => {
+  // entry sagt dem Verlauf, was außer der Ansicht dazugehört; null, wenn der Browser selbst dorthin gegangen ist.
+  const go = useCallback((target, change, kind, entry = {}) => {
     moves.current += 1;
     const update = () => {
+      if (entry) viewHistory.visit({ view: target, ...entry });
       change?.();
       setView(target);
       document.documentElement.scrollTop = 0;
@@ -106,7 +117,7 @@ function InnerAppContent() {
     // auch ohne Code weiter, mit Ladehinweis. Scheitert er, zeigt es die ErrorBoundary.
     const patience = new Promise((resolve) => setTimeout(resolve, 300));
     return Promise.race([View.preload(), patience]).then(() => viewTransition(update, kind), update);
-  }, []);
+  }, [viewHistory]);
 
   const previousView = useRef(view);
   useEffect(() => {
@@ -184,9 +195,11 @@ function InnerAppContent() {
     return () => clearTimeout(timer);
   }, [loadLessons]);
 
+  // Gäste sehen, was sie in dieser Sitzung geschafft haben.
+  const completed = profile?.completedLessons ?? guestCompleted;
   const completedIds = useMemo(
-    () => new Set((profile?.completedLessons || []).map((entry) => (typeof entry === "string" ? entry : entry.lessonId))),
-    [profile]
+    () => new Set((completed ?? []).map((entry) => (typeof entry === "string" ? entry : entry.lessonId))),
+    [completed]
   );
 
   // Die nächste offene Lektion nach der aktuellen, sonst keine.
@@ -204,7 +217,7 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   // Wege durch die App
   // -------------------------------------------------------------------------
-  const selectLesson = (lesson) => {
+  const openLesson = (lesson, entry = { lessonId: lesson.id }) => {
     tracking?.track("lesson_started", { props: { lessonId: lesson.id, category: lesson.category } });
     clock.current = { started: Date.now(), pausedAt: 0, paused: 0 };
     built.current = null;
@@ -216,20 +229,23 @@ function InnerAppContent() {
       setLessonResult(null);
       setLessonError(null);
       setArrivedId(null);
-    });
+    }, undefined, entry);
   };
+  const selectLesson = (lesson) => openLesson(lesson);
 
-  const goToSkillTree = () => {
+  const goToSkillTree = (entry) => {
     const arrived = view.startsWith("lesson") ? activeLesson?.id ?? null : null;
     go("skilltree", () => {
       setArrivedId(arrived);
       setActiveLesson(null);
       setLessonResult(null);
       setLessonError(null);
-    })?.then?.(() => setArrivedId(null));
+    }, undefined, entry)?.then?.(() => setArrivedId(null));
   };
+  const leaveLesson = () => goToSkillTree();
 
-  const goToProfile = (tab) => go("profile", () => setProfileTab(({ visit }) => ({ tab, visit: visit + 1 })));
+  const goToProfile = (tab, entry = { tab }) =>
+    go("profile", () => setProfileTab(({ visit }) => ({ tab, visit: visit + 1 })), undefined, entry);
 
   const navigate = (target) => {
     if (target === "skilltree") goToSkillTree();
@@ -252,27 +268,31 @@ function InnerAppContent() {
     const { xpReward, score, heartsRemaining, timeSpent, repeated } = result;
     // Was schon vor dieser Lektion freigeschaltet war, ist danach nicht „neu“.
     const knownBadges = (getAchievements?.() ?? []).filter((badge) => badge.unlocked).map((badge) => badge.id);
+    const move = moves.current;
     let outcome;
     try {
       outcome = await completeLesson(id, xpReward, score, heartsRemaining, title, category, timeSpent);
     } catch (err) {
       console.error("Fehler beim Abschluss der Lektion:", err);
+      if (move !== moves.current) return; // Wer schon weitergegangen ist, findet die Lektion offen im Lernpfad.
       setLessonError({
         message: "Die Lektion konnte nicht gespeichert werden.",
         retry: () => {
           setLessonError(null);
-          saveResult(result);
+          return saveResult(result);
         },
       });
       return; // Nicht zum Ergebnis wechseln, solange nichts gespeichert ist
     }
     clearDraft(id);
     tracking?.track("lesson_completed", { props: { lessonId: id, category, xpReward, score } });
+    if (move !== moves.current) return;
     const show = () => {
       setLessonError(null);
-      setLessonResult({ ...result, knownBadges, built: built.current, leveledUp: Boolean(outcome?.leveledUp) && !repeated });
+      // Wie viele XP es gibt, entscheidet der Server nach der Schwierigkeit.
+      setLessonResult({ ...result, xpReward: outcome?.lessonEntry?.xpEarned ?? xpReward, knownBadges, built: built.current, leveledUp: Boolean(outcome?.leveledUp) && !repeated });
     };
-    go("lesson-result", show, "reveal");
+    go("lesson-result", show, "reveal", { lessonId: id });
   };
 
   const handleChallengeComplete = (xpReward, score = 100, heartsRemaining = hearts) => {
@@ -303,11 +323,48 @@ function InnerAppContent() {
 
   const backToLesson = () => {
     resumeClock();
-    go("lesson-in-progress");
+    go("lesson-in-progress", undefined, undefined, { lessonId: activeLesson.id });
   };
 
   const goToLogin = () => go("auth", () => setAuthMode("login"));
+  const goToRegister = () => go("auth", () => setAuthMode("register"));
   const goToPasswordReset = (email = "") => go("password-reset", () => setRecovery({ link: null, email }));
+
+  const handleLogout = async () => {
+    await logout();
+    goToSkillTree();
+  };
+
+  // Zurück- und Vorwärts-Taste. Was es nicht mehr gibt, führt auf den Lernpfad.
+  const showEntry = useEvent((entry) => {
+    const lesson = lessons.find((item) => item.id === entry.lessonId);
+    if (entry.view === "lesson-in-progress" && activeLesson?.id === entry.lessonId && lessonWaits) {
+      resumeClock();
+      go("lesson-in-progress", undefined, undefined, null);
+    } else if (entry.view === "lesson-in-progress" && lesson) openLesson(lesson, null);
+    else if (entry.view === "profile") goToProfile(entry.tab, null);
+    else if (entry.view === "reference") go("reference", () => setLessonWaits(false), undefined, null);
+    else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, undefined, undefined, null);
+    else goToSkillTree(null);
+  });
+  useEffect(() => viewHistory.listen(showEntry), [viewHistory, showEntry]);
+
+  // Die App stellt selbst ein, wo eine Ansicht beginnt.
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+  }, []);
+
+  // Nach dem Neuladen mitten in einer Lektion: dort weiter, sobald ihre Daten da sind.
+  const continueLesson = useEvent(() => {
+    const lesson = lessons.find((item) => item.id === resume);
+    if (!lesson && lessonsLoading) return;
+    setResume(null);
+    if (lesson) openLesson(lesson);
+    else goToSkillTree();
+  });
+  useEffect(() => {
+    if (resume && !profileLoading) continueLesson();
+  }, [resume, profileLoading, lessons, lessonsLoading, continueLesson]);
 
   // Der Account ist weg: Die Sitzungsprüfung meldet ab, danach beginnt alles wie beim ersten Besuch.
   const handleAccountDeleted = async () => {
@@ -321,9 +378,13 @@ function InnerAppContent() {
   };
 
   if (profileLoading) return <LoadingScreen message="Lade Profil …" />;
+  if (resume) return <LoadingScreen message="Lade Lektion …" />;
 
   // Die Startseite sehen nur Neue. Wer schon gelernt hat, landet direkt im Pfad.
   const landing = view === "skilltree" && !user && !started && !draft && completedIds.size === 0;
+
+  // Veröffentlichte Lektionen gibt es nur mit Account. In der Demo gibt es keine Accounts.
+  const needsAccount = !user && Boolean(client?.config?.project);
 
   if (showAdmin) {
     return (
@@ -354,6 +415,7 @@ function InnerAppContent() {
           show={landing}
           onNavigate={navigate}
           onLogin={goToLogin}
+          onLogout={handleLogout}
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
@@ -373,13 +435,15 @@ function InnerAppContent() {
             <LearningPath
               intro={!landing}
               lessons={lessons}
-              completed={profile?.completedLessons}
+              completed={completed}
               loading={lessonsLoading}
               failed={lessonsFailed}
               draft={draft}
               arrivedId={arrivedId}
               onStart={selectLesson}
               onRetry={loadLessons}
+              onRegister={needsAccount ? goToRegister : undefined}
+              onLogin={goToLogin}
             />
           )}
           {/* Beim Nachschlagen bleibt die Lektion eingehängt und wartet: Aufbau, Schritt und Fortschritt stehen. */}
@@ -387,7 +451,7 @@ function InnerAppContent() {
             <div key={`${activeLesson.id}-${lessonAttempt}`} hidden={view !== "lesson-in-progress"}>
               <LessonInProgress
                 lesson={activeLesson}
-                alreadyDone={completedIds.has(activeLesson.id)}
+                alreadyDone={Boolean(profile) && completedIds.has(activeLesson.id)}
                 error={lessonError}
                 onBuilt={(molecule) => {
                   built.current = molecule;
@@ -396,7 +460,7 @@ function InnerAppContent() {
                 onPause={pauseClock}
                 onResume={resumeClock}
                 onLookup={openLookup}
-                onBack={goToSkillTree}
+                onBack={leaveLesson}
               />
             </div>
           )}
@@ -415,8 +479,8 @@ function InnerAppContent() {
               nextLesson={nextLesson}
               onNextLesson={() => (nextLesson ? selectLesson(nextLesson) : goToSkillTree())}
               onReviewMistakes={() => selectLesson(activeLesson)}
-              onRegister={() => go("auth", () => setAuthMode("register"))}
-              onBackToSkillTree={goToSkillTree}
+              onRegister={goToRegister}
+              onBackToSkillTree={leaveLesson}
             />
           )}
           {view === "profile" && (
@@ -426,13 +490,14 @@ function InnerAppContent() {
               user={user}
               allLessons={lessons}
               onRetryLesson={selectLesson}
-              onBack={goToSkillTree}
+              onBack={leaveLesson}
               onLogin={goToLogin}
-              onLogout={logout}
+              onRegister={goToRegister}
+              onLogout={handleLogout}
               onAccountDeleted={handleAccountDeleted}
             />
           )}
-          {view === "auth" && <AuthForm mode={authMode} onSuccess={handleAuthSuccess} onAdmin={() => setShowAdmin(true)} onForgot={goToPasswordReset} />}
+          {view === "auth" && <AuthForm mode={authMode} onSuccess={handleAuthSuccess} onForgot={goToPasswordReset} />}
           {view === "password-reset" && (
             <PasswordReset
               key={recovery.link ? "link" : "request"}

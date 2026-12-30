@@ -33,15 +33,13 @@ describe("AuthForm", () => {
     expect(screen.queryByLabelText(/Name/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/E-Mail/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Passwort\s*$/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Passwort bestätigen/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Anmelden/i })).toBeInTheDocument();
   });
 
-  it("rendert das Register-Formular mit Namen und Passwort-Bestätigung", () => {
+  it("rendert das Register-Formular mit Namen", () => {
     renderForm({ mode: "register" });
     expect(screen.getByRole("heading", { name: /Account erstellen/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Name/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Passwort bestätigen/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Account erstellen/i })).toBeInTheDocument();
   });
 
@@ -54,15 +52,13 @@ describe("AuthForm", () => {
     // AuthForm selbst rendert im Login-Modus weiter (kein internes Name-Feld).
   });
 
-  it("Register: blockiert bei nicht übereinstimmenden Passwörtern", async () => {
+  it("zeigt das Passwort auf Wunsch, statt es zweimal zu verlangen", () => {
     renderForm({ mode: "register" });
-    fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
-    fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
-    fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "anders" } });
-    fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
-    expect(screen.getByText(/Passwörter stimmen nicht überein/i)).toBeInTheDocument();
-    expect(mockRegister).not.toHaveBeenCalled();
+    const password = screen.getByLabelText(/^Passwort\s*$/i);
+    expect(password).toHaveAttribute("type", "password");
+    expect(password).toHaveAccessibleDescription("Mindestens 8 Zeichen.");
+    fireEvent.click(screen.getByRole("button", { name: "Eingabe anzeigen" }));
+    expect(password).toHaveAttribute("type", "text");
   });
 
   it("Register: blockiert bei Passwort kürzer als 8 Zeichen", async () => {
@@ -70,7 +66,6 @@ describe("AuthForm", () => {
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
     fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "sieben7" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "sieben7" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     expect(screen.getByText(/Passwort muss mindestens 8 Zeichen haben/i)).toBeInTheDocument();
     expect(mockRegister).not.toHaveBeenCalled();
@@ -81,7 +76,6 @@ describe("AuthForm", () => {
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
     fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "acht1234" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "acht1234" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     await waitFor(() => {
       expect(mockRegister).toHaveBeenCalledWith("a@b.de", "acht1234", "Alice");
@@ -104,7 +98,6 @@ describe("AuthForm", () => {
     renderForm({ mode: "register" });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
     fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "geheim123" } });
     // fireEvent.submit umgeht die native HTML5-Validierung (required auf dem leeren
     // Name-Feld), sodass die JS-seitige Validierung in handleSubmit läuft.
     fireEvent.submit(document.querySelector("form"));
@@ -117,7 +110,6 @@ describe("AuthForm", () => {
     fireEvent.change(screen.getByLabelText(/Name/i), { target: { value: "Alice" } });
     fireEvent.change(screen.getByLabelText(/E-Mail/i), { target: { value: "a@b.de" } });
     fireEvent.change(screen.getByLabelText(/^Passwort\s*$/i), { target: { value: "geheim123" } });
-    fireEvent.change(screen.getByLabelText(/Passwort bestätigen/i), { target: { value: "geheim123" } });
     fireEvent.click(screen.getByRole("button", { name: /Account erstellen/i }));
     await waitFor(() => {
       expect(mockRegister).toHaveBeenCalledWith("a@b.de", "geheim123", "Alice");
@@ -146,6 +138,13 @@ describe("AuthForm", () => {
       expect(screen.getByText(/Ungültige Zugangsdaten/i)).toBeInTheDocument();
     });
     expect(mockLogin).toHaveBeenCalled();
+  });
+
+  it("Login: zeigt technische Meldungen des Servers nicht im Original", async () => {
+    mockLogin.mockRejectedValue(Object.assign(new Error("Server Error"), { code: 500, type: "general_unknown" }));
+    renderForm({ mode: "login" });
+    fireEvent.submit(document.querySelector("form"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Das hat nicht geklappt. Versuche es noch mal.");
   });
 
   it("zeigt den isLoading-Status während des Submit", async () => {

@@ -30,7 +30,7 @@ const context = {};
 
 vi.mock("../context/UserProfileContext", () => ({ useUserProfile: () => context }));
 
-const defaultProps = { allLessons: [], onRetryLesson: vi.fn(), onBack: vi.fn(), onLogin: vi.fn(), onLogout: vi.fn() };
+const defaultProps = { allLessons: [], onRetryLesson: vi.fn(), onBack: vi.fn(), onLogin: vi.fn(), onRegister: vi.fn(), onLogout: vi.fn() };
 
 /** Der Wert neben einem Namen in der Übersicht, z. B. "Streak" → "5 Tage" */
 const valueOf = (label) => within(screen.getByText(label, { selector: "dt" }).parentElement).getAllByRole("definition")[0].textContent;
@@ -167,6 +167,8 @@ describe("Profile", () => {
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
     expect(defaultProps.onLogin).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Account erstellen" }));
+    expect(defaultProps.onRegister).toHaveBeenCalled();
   });
 
   it("zeigt den Ladezustand an", () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import LessonInProgress from "./LessonInProgress";
 
 // MoleculeBuilder mocken (verwendet SVG und wäre im Test schwer zu rendern)
@@ -120,6 +120,15 @@ describe("LessonInProgress", () => {
     expect(screen.getByTestId("molecule-builder")).toHaveAttribute("data-draft", "1");
   });
 
+  it("macht nach dem Verlassen beim selben Schritt weiter", () => {
+    const { unmount } = render(<LessonInProgress {...defaultProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
+    unmount();
+
+    render(<LessonInProgress {...defaultProps} />);
+    expect(screen.getByTestId("molecule-builder")).toHaveAttribute("data-draft", "0");
+  });
+
   it("öffnet die Anleitung über dem Baukasten, ohne ihn zu verlassen", () => {
     render(<LessonInProgress {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Losbauen" }));
@@ -134,6 +143,16 @@ describe("LessonInProgress", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Nicht gespeichert.");
     fireEvent.click(screen.getByRole("button", { name: "Erneut speichern" }));
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("zeigt bei langsamem Server, dass gespeichert wird", async () => {
+    let saved;
+    const onComplete = vi.fn(() => new Promise((resolve) => (saved = resolve)));
+    render(<LessonInProgress {...defaultProps} lesson={{ id: "lesetext", title: "Lesen", theory: "Text." }} onComplete={onComplete} />);
+    fireEvent.click(screen.getByRole("button", { name: "Lektion abschließen" }));
+    expect(await screen.findByRole("button", { name: "Speichere …" })).toBeDisabled();
+    await act(async () => saved());
+    expect(screen.getByRole("button", { name: "Lektion abschließen" })).toBeEnabled();
   });
 
   it("sagt beim Wiederholen, dass die XP gleich bleiben", () => {

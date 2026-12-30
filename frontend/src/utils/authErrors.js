@@ -8,11 +8,14 @@ const KNOWN = {
   password_pwned: "Dieses Passwort ist aus einem Datenleck bekannt. Nimm ein anderes.",
   password_recently_used: "Dieses Passwort hattest du schon. Nimm ein anderes.",
   password_personal_data: "Das Passwort darf weder deinen Namen noch deine E-Mail enthalten.",
+  general_argument_invalid: "Prüfe deine E-Mail-Adresse und dein Passwort.",
   general_rate_limit_exceeded: "Zu viele Versuche. Warte kurz und probiere es noch mal.",
 };
 
 export function explainAuthError(err, fallback) {
   if (KNOWN[err?.type]) return KNOWN[err.type];
   if (/failed to fetch|load failed|networkerror/i.test(err?.message ?? "")) return "Keine Verbindung zum Server. Prüfe dein Internet und versuche es noch mal.";
+  // Was Appwrite sonst meldet, ist englisch und technisch.
+  if (err?.type || err?.code >= 500) return fallback;
   return err?.message || fallback;
 }

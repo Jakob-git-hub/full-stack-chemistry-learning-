@@ -71,7 +71,8 @@ The standalone spider can also push items to `POST /scraped-data`.
 
 ## Frontend
 
-- `App.jsx` holds the view state (`view`, no router). The hardcoded
+- `App.jsx` holds the view state (`view`, no router). Every view change goes through `go()`, which
+  records it in `utils/viewHistory.js`, so the browser's back button and a reload stay inside the app. The hardcoded
   `BASE_LESSONS` are in `data/baseLessons.js` and are always shown ahead of
   published lessons.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`

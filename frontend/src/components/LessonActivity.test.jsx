@@ -58,7 +58,12 @@ describe("LessonActivity", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("versuche es erneut");
     expect(onLoseHeart).toHaveBeenCalledOnce();
 
+    // Die falsche Antwort ist markiert und kostet kein zweites Herz.
+    expect(screen.getByRole("button", { name: "Antwort prüfen" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "CO₂ falsch" })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("radio", { name: "H₂O" }));
+    expect(screen.getByRole("radio", { name: "CO₂ falsch" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Antwort prüfen" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Water contains");
     expect(onComplete).toHaveBeenCalledWith(30);
