@@ -17,6 +17,9 @@ const DIFFICULTIES = { easy: "einfach", medium: "mittel", hard: "schwer" };
 export const categoryLabel = (key) =>
   CATEGORIES.find((category) => category.key === key)?.label ?? key ?? "Weitere Lektionen";
 
+/** Lektionen nennen ihren Bereich mal "Organic Chemistry", mal "Organische Chemie". Beides ist derselbe. */
+export const categoryKey = (name) => CATEGORIES.find((category) => category.label === name)?.key ?? name;
+
 /** Bekannte Bereiche in fester Reihenfolge, weitere alphabetisch dahinter. */
 export function sortCategories(keys) {
   const known = CATEGORIES.map((category) => category.key).filter((key) => keys.includes(key));

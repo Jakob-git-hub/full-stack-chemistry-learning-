@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useUserProfile } from "../context/UserProfileContext";
 import { formatDate } from "../utils/formatUtils";
-import { categoryLabel, count, lessonName, plural, sortCategories, taskOf } from "../utils/labels";
+import { categoryKey, categoryLabel, count, lessonName, plural, sortCategories, taskOf } from "../utils/labels";
 import CutOut from "./kit/CutOut";
 import Icon from "./kit/Icon";
 
@@ -75,7 +75,7 @@ export default function LessonHistory({ allLessons = [], onRetry }) {
       .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
   }, [allLessons, profile]);
 
-  const categoryOf = (entry) => entry.lesson?.category ?? entry.category;
+  const categoryOf = (entry) => categoryKey(entry.lesson?.category ?? entry.category);
   const categories = sortCategories([...new Set(entries.map(categoryOf).filter(Boolean))]);
   const shown = category === "all" ? entries : entries.filter((entry) => categoryOf(entry) === category);
   const visible = all ? shown : shown.slice(0, FIRST);

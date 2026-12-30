@@ -494,6 +494,43 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("0"));
   });
 
+  it("speichert eine als Gast geschaffte Lektion nach der Anmeldung im Account, aber nur einmal", async () => {
+    const doc = (fields) => ({ documents: [{ $id: "p", user_id: "user-1", xp: 0, completed_lessons: "[]", ...fields }] });
+    databases.listDocuments
+      .mockResolvedValueOnce(doc())
+      .mockResolvedValue(doc({ xp: 30, completed_lessons: JSON.stringify([{ lessonId: "lesson-1" }]) }));
+    mockCompleteLessonOnServer.mockResolvedValue({});
+    const user = { $id: "user-1" };
+    const app = (who) => <Wrapper user={who}><ContextConsumer /></Wrapper>;
+
+    const { rerender } = render(app(null));
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("complete-lesson"));
+    expect(mockCompleteLessonOnServer).not.toHaveBeenCalled();
+
+    rerender(app(user));
+    await waitFor(() => expect(screen.getByTestId("xp")).toHaveTextContent("30"));
+    expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1);
+    expect(mockCompleteLessonOnServer).toHaveBeenCalledWith(expect.objectContaining({ lessonId: "lesson-1", heartsRemaining: 3 }));
+
+    rerender(app(null));
+    rerender(app({ ...user }));
+    await waitForProfileLoad();
+    expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("lässt eine Gast-Lektion weg, die der Account schon hat", async () => {
+    databases.listDocuments.mockResolvedValue({
+      documents: [{ $id: "p", user_id: "user-1", xp: 70, completed_lessons: JSON.stringify([{ lessonId: "lesson-1" }]) }],
+    });
+    const { rerender } = render(<Wrapper user={null}><ContextConsumer /></Wrapper>);
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("complete-lesson"));
+    rerender(<Wrapper user={{ $id: "user-1" }}><ContextConsumer /></Wrapper>);
+    await waitFor(() => expect(screen.getByTestId("xp")).toHaveTextContent("70"));
+    expect(mockCompleteLessonOnServer).not.toHaveBeenCalled();
+  });
+
   it("reicht einen Serverfehler beim Lektionsabschluss an den Aufrufer weiter (kein stiller Erfolg)", async () => {
     databases.listDocuments.mockResolvedValueOnce({
       documents: [
