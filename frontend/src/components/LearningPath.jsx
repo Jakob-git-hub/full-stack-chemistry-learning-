@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import {
-  categoryLabel, daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, sortCategories, startLabel, taskOf, teaser,
+  categoryKey, categoryLabel, daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, sortCategories, startLabel, taskOf, teaser,
 } from "../utils/labels";
 import { sendMolecule } from "../utils/motion";
 import Icon from "./kit/Icon";
@@ -11,8 +11,9 @@ const entryId = (entry) => (typeof entry === "string" ? entry : entry?.lessonId)
 function groupByCategory(lessons) {
   const groups = new Map();
   for (const lesson of lessons) {
-    if (!groups.has(lesson.category)) groups.set(lesson.category, []);
-    groups.get(lesson.category).push(lesson);
+    const key = categoryKey(lesson.category);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(lesson);
   }
   return sortCategories([...groups.keys()]).map((key) => ({ key, lessons: groups.get(key) }));
 }

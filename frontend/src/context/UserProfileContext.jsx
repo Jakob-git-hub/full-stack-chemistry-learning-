@@ -4,6 +4,7 @@ import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { createDefaultProfile, mapProfileDocument } from "../services/profileData";
 import * as profileApi from "../services/profileApi";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
+import { categoryKey } from "../utils/labels";
 
 // ---------------------------------------------------------------------------
 // User Profile Context - speichert XP, Streak, Hearts, Level, Erfolge, Lernverlauf
@@ -143,6 +144,9 @@ export function UserProfileProvider({ children, user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const userId = user?.$id;
+  // Was Gäste vor der Anmeldung geschafft haben. Nur im Arbeitsspeicher: Ohne Account
+  // speichert die App nichts, nach dem Schließen des Tabs ist es weg.
+  const guestLessons = useRef(new Map());
 
   // -------------------------------------------------------------------------
   // Demo-Modus: Profil aus localStorage laden / speichern
@@ -169,6 +173,28 @@ export function UserProfileProvider({ children, user }) {
   }, []);
 
   // -------------------------------------------------------------------------
+  // Nach der Anmeldung: Lektionen aus der Zeit als Gast im Account speichern
+  // -------------------------------------------------------------------------
+  const adoptGuestLessons = useCallback(async (completed) => {
+    const waiting = [...guestLessons.current.values()];
+    guestLessons.current.clear();
+    const known = new Set(completed.map((e) => (typeof e === "string" ? e : e.lessonId)));
+    let saved = false;
+    for (const lesson of waiting) {
+      if (known.has(lesson.lessonId)) continue;
+      try {
+        await completeLessonOnServer(lesson);
+        saved = true;
+      } catch (err) {
+        // Beim nächsten Laden des Profils noch einmal versuchen.
+        guestLessons.current.set(lesson.lessonId, lesson);
+        console.warn("Lektion aus der Gastzeit konnte nicht gespeichert werden:", err?.message);
+      }
+    }
+    return saved;
+  }, []);
+
+  // -------------------------------------------------------------------------
   // Profil laden oder erstellen
   // -------------------------------------------------------------------------
   const loadProfile = useCallback(async () => {
@@ -187,18 +213,18 @@ export function UserProfileProvider({ children, user }) {
 
     try {
       setLoading(true);
-      const response = await databases.listDocuments(
-        APPWRITE_CONFIG.DATABASE_ID,
-        PROFILE_COLLECTION_ID,
-        [Query.equal("user_id", user.$id), Query.orderDesc("$createdAt")]
-      );
-
-      if (response.documents.length > 0) {
-        setProfile(mapProfileDocument(response.documents[0], defaultProfile()));
-      } else {
-        const created = await profileApi.ensureProfile(user.$id);
-        setProfile(mapProfileDocument(created, defaultProfile()));
-      }
+      const read = async () => {
+        const response = await databases.listDocuments(
+          APPWRITE_CONFIG.DATABASE_ID,
+          PROFILE_COLLECTION_ID,
+          [Query.equal("user_id", user.$id), Query.orderDesc("$createdAt")]
+        );
+        const doc = response.documents[0] ?? (await profileApi.ensureProfile(user.$id));
+        return mapProfileDocument(doc, defaultProfile());
+      };
+      const loaded = await read();
+      setProfile(loaded);
+      if (await adoptGuestLessons(loaded.completedLessons ?? [])) setProfile(await read());
       setError(null);
     } catch (err) {
       console.error("Fehler beim Laden des Profils:", err);
@@ -213,7 +239,7 @@ export function UserProfileProvider({ children, user }) {
     } finally {
       setLoading(false);
     }
-  }, [user, loadDemoProfile]);
+  }, [user, loadDemoProfile, adoptGuestLessons]);
 
   useEffect(() => {
     const timer = setTimeout(() => loadProfile(), 0);
@@ -323,7 +349,14 @@ export function UserProfileProvider({ children, user }) {
       lessonCategory = "",
       timeSpent = null
     ) => {
-      if (!profile) return;
+      if (!profile) {
+        if (isAppwriteConfigured() && !userId) {
+          guestLessons.current.set(lessonId, {
+            lessonId, xpReward, score, heartsRemaining, lessonTitle, lessonCategory, timeSpentSeconds: timeSpent,
+          });
+        }
+        return;
+      }
 
       if (isAppwriteConfigured()) {
         // Sonst zählt das Backend denselben Fehler zweimal: heartsRemaining enthält ihn schon.
@@ -363,7 +396,7 @@ export function UserProfileProvider({ children, user }) {
 
       return { newXp, newLevel, leveledUp, lessonEntry };
     },
-    [profile, saveLocal, loadProfile]
+    [profile, userId, saveLocal, loadProfile]
   );
 
   // -------------------------------------------------------------------------
@@ -399,7 +432,7 @@ export function UserProfileProvider({ children, user }) {
     const categoryCounts = {};
     let perfectLessons = 0;
     completed.forEach((e) => {
-      const cat = typeof e === "string" ? null : e.category;
+      const cat = typeof e === "string" ? null : categoryKey(e.category);
       if (cat) categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
       if (typeof e !== "string" && (e.heartsRemaining || 0) >= 3) perfectLessons++;
     });
