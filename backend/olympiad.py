@@ -2,8 +2,9 @@
 Olympiade-Training: Aufgaben und Versuche.
 
 Beide Appwrite-Tabellen haben keine Rechte für Clients, nur dieses Modul liest und
-schreibt sie. Lösungen verlassen den Server für Lernende erst mit der Abgabe; bewertet
-wird im Frontend (`utils/grading/`). Hier wird nur geprüft, dass die Punkte passen.
+schreibt sie. Lösungen verlassen den Server für Lernende erst mit der Abgabe. Bewertet wird
+hier (`grading.py`); aus der App kommen nur Punkte, die Lernende sich selbst geben, und die
+bringen keine XP.
 
 `main.py` bindet den Router am Ende ein, darum kommt alles Gemeinsame von `main`.
 """
@@ -18,6 +19,7 @@ from appwrite.query import Query
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+import grading
 import main
 
 PROBLEMS = os.getenv("APPWRITE_PROBLEMS_COLLECTION_ID", "problems")
@@ -217,8 +219,8 @@ def _check_solution(part: Part, raw: Any) -> tuple[dict[str, Any], list[str]]:
 def read_problem(raw: dict[str, Any]) -> dict[str, Any]:
     """Prüft eine Aufgabe und gibt die Felder für Appwrite zurück.
 
-    Ob eine Gleichung lesbar und eine Struktur baubar ist, prüft die Redaktion im
-    Frontend mit derselben Bewertung, die Lernende bekommen.
+    Ob die eigene Lösung die volle Punktzahl erreicht, steht in der Vorschau und wird
+    beim Veröffentlichen geprüft.
     """
     try:
         problem = Problem.model_validate(raw)
@@ -374,6 +376,9 @@ async def publish_problem(problem_id: str):
     draft = _for_admin(row)
     try:
         read_problem({key: draft[key] for key in (*SUMMARY, "content", "solution")})
+        errors = grading.self_check(draft["content"], draft["solution"])
+        if errors:
+            raise ValueError("\n".join(errors))
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -435,14 +440,10 @@ class AnswersRequest(BaseModel):
     answers: dict[str, dict[str, dict[str, Any]]]
 
 
-class PartResult(Strict):
-    points: float = Field(ge=0)
-    # self: selbst abgehakt oder mit „Meine Antwort stimmt“ korrigiert
-    kind: Literal["auto", "self"]
-
-
 class ResultRequest(BaseModel):
-    result: dict[str, dict[str, PartResult]]
+    # Aufgabe -> Teilaufgabe -> Punkte, die sich Lernende selbst geben: abgehakt nach der
+    # Musterlösung oder mit „Meine Antwort stimmt“
+    self_points: dict[str, dict[str, Annotated[float, Field(ge=0, allow_inf_nan=False)]]]
 
 
 def attempts_lock(user_id: str):
@@ -559,99 +560,118 @@ async def save_answers(attempt_id: str, request: AnswersRequest, user: Learner):
         return _with_answers(await _save_attempt(row, {"answers": answers}))
 
 
+def _graded(
+    problems: dict[str, dict[str, Any]], answers: dict[str, Any]
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Automatische Punkte je Teilaufgabe. Selbst bewertete stehen auf 0, bis Lernende abhaken."""
+    return {
+        problem_id: {
+            part["id"]: {"points": 0, "kind": "self", "state": "empty"}
+            if part["type"] == "self"
+            else grading.grade_part(
+                part, problem["solution"][part["id"]], answers.get(problem_id, {}).get(part["id"])
+            )
+            for part in problem["content"]["parts"]
+        }
+        for problem_id, problem in problems.items()
+    }
+
+
+def _total(result: dict[str, dict[str, dict[str, Any]]]) -> float:
+    return sum(part["points"] for parts in result.values() for part in parts.values())
+
+
+def _earned(problems: dict[str, dict[str, Any]], result) -> list[str]:
+    """Aufgaben mit mindestens der Hälfte der automatisch bewerteten Punkte."""
+    earned = []
+    for problem_id, problem in problems.items():
+        possible = sum(part["points"] for part in problem["content"]["parts"] if part["type"] != "self")
+        if possible and _total({problem_id: result[problem_id]}) >= possible / 2:
+            earned.append(problem_id)
+    return earned
+
+
+async def _hand_in(
+    row: dict[str, Any], problems: dict[str, dict[str, Any]], user: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Bewertet, sperrt den Versuch und schreibt Streak und XP gut. XP gibt es je Aufgabe einmal."""
+    now = datetime.now(timezone.utc)
+    result = _graded(problems, _with_answers(row)["answers"])
+    paid = {
+        problem_id
+        for other in await _attempts_of(user["$id"])
+        for problem_id in main._parse_json(other.get("rewarded")) or []
+    }
+    fresh = [problem_id for problem_id in _earned(problems, result) if problem_id not in paid]
+    data = {
+        "submitted_at": now.isoformat(),
+        "max_points": sum(problem["points"] for problem in problems.values()),
+        "points": _total(result),
+        "result": json.dumps(result),
+        "rewarded": json.dumps(fresh),
+    }
+    row = await _save_attempt(row, data)
+
+    def learned(profile: dict[str, Any]) -> dict[str, Any]:
+        xp = int(profile.get("xp") or 0) + PROBLEM_XP * len(fresh)
+        return {
+            "xp": xp,
+            "level": xp // 100 + 1,
+            "streak": main._next_streak(profile, now.date()),
+            "last_lesson_date": now.date().isoformat(),
+        }
+
+    # Erst der Versuch, dann das Profil: So zahlt ein neuer Anlauf nicht doppelt.
+    # Klappt die Gutschrift nicht, ist der Versuch wieder offen, und Abgeben geht noch mal.
+    try:
+        profile = await main._change_profile(user, learned)
+    except HTTPException:
+        await _save_attempt(row, dict.fromkeys(data))
+        raise
+    return row, profile
+
+
 @router.post("/attempts/{attempt_id}/submit")
 async def submit_attempt(attempt_id: str, user: Learner):
-    """Gibt ab: Die Antworten stehen fest, die Lösungen kommen zurück."""
+    """Gibt ab: Die Antworten stehen fest, Punkte und Lösungen kommen zurück."""
     async with attempts_lock(user["$id"]):
         row = await _own_attempt(attempt_id, user["$id"])
         problems = await _problems_of(row)
+        profile = None
         if not row.get("submitted_at"):
-            now = datetime.now(timezone.utc)
-
-            def learned_today(profile: dict[str, Any]) -> dict[str, Any]:
-                return {
-                    "streak": main._next_streak(profile, now.date()),
-                    "last_lesson_date": now.date().isoformat(),
-                }
-
-            # Erst der Streak: Er zählt je Tag einmal, ein zweiter Versuch schadet also nicht.
-            await main._change_profile(user, learned_today)
-            row = await _save_attempt(
-                row,
-                {
-                    "submitted_at": now.isoformat(),
-                    "max_points": sum(problem["points"] for problem in problems.values()),
-                },
-            )
+            row, profile = await _hand_in(row, problems, user)
         return {
             **_with_answers(row),
             "solutions": {id_: problem["solution"] for id_, problem in problems.items()},
+            "xpEarned": PROBLEM_XP * len(main._parse_json(row.get("rewarded")) or []),
+            # Nur beim ersten Mal, danach steht das Profil unverändert in der App.
+            "profile": profile,
         }
-
-
-def _count(problems: dict[str, dict[str, Any]], result: dict[str, dict[str, PartResult]]):
-    """Punkte insgesamt und welche Aufgaben XP verdienen: mindestens die Hälfte automatisch."""
-    total = 0.0
-    earned = []
-    for problem_id, found in result.items():
-        parts = {part["id"]: part for part in (problems.get(problem_id) or {"content": {"parts": []}})["content"]["parts"]}
-        auto = 0.0
-        for part_id, part_result in found.items():
-            part = parts.get(part_id)
-            automatic = part_result.kind == "auto"
-            if part is None or part_result.points > part["points"] or automatic and part["type"] == "self":
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Diese Punkte passen nicht zur Aufgabe.",
-                )
-            total += part_result.points
-            auto += part_result.points if automatic else 0
-        possible = sum(part["points"] for part in parts.values() if part["type"] != "self")
-        if possible and auto >= possible / 2:
-            earned.append(problem_id)
-    return total, earned
 
 
 @router.put("/attempts/{attempt_id}/result")
 async def save_result(attempt_id: str, request: ResultRequest, user: Learner):
-    """Speichert die Bewertung aus der App. XP gibt es je Aufgabe nur einmal."""
-    user_id = user["$id"]
-    async with attempts_lock(user_id):
-        row = await _own_attempt(attempt_id, user_id)
+    """Speichert die selbst vergebenen Punkte. Automatische Punkte und XP ändern sich nicht."""
+    async with attempts_lock(user["$id"]):
+        row = await _own_attempt(attempt_id, user["$id"])
         if not row.get("submitted_at"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Gib die Aufgabe zuerst ab."
             )
-        points, earned = _count(await _problems_of(row), request.result)
-        paid = {
-            problem_id
-            for other in await _attempts_of(user_id)
-            for problem_id in main._parse_json(other.get("rewarded")) or []
+        problems = await _problems_of(row)
+        result = _graded(problems, _with_answers(row)["answers"])
+        limits = {
+            (problem_id, part["id"]): part["points"]
+            for problem_id, problem in problems.items()
+            for part in problem["content"]["parts"]
         }
-        fresh = [problem_id for problem_id in earned if problem_id not in paid]
-        reward = PROBLEM_XP * len(fresh)
-        result = {
-            problem_id: {part_id: part.model_dump() for part_id, part in parts.items()}
-            for problem_id, parts in request.result.items()
-        }
-        before = main._parse_json(row.get("rewarded")) or []
-        data = {"result": json.dumps(result), "points": points}
-        if fresh:
-            data["rewarded"] = json.dumps([*before, *fresh])
-        row = await _save_attempt(row, data)
-
-        profile = None
-        if fresh:
-
-            def pay(stored: dict[str, Any]) -> dict[str, Any]:
-                xp = int(stored.get("xp") or 0) + reward
-                return {"xp": xp, "level": xp // 100 + 1}
-
-            # Erst vermerken, dann gutschreiben, damit ein neuer Anlauf nie doppelt zahlt.
-            # Klappt die Gutschrift nicht, verschwindet der Vermerk wieder.
-            try:
-                profile = await main._change_profile(user, pay)
-            except HTTPException:
-                await _save_attempt(row, {"rewarded": json.dumps(before)})
-                raise
-        return {**_with_answers(row), "xpEarned": reward, "profile": profile}
+        for problem_id, parts in request.self_points.items():
+            for part_id, points in parts.items():
+                if points > limits.get((problem_id, part_id), -1):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Diese Punkte passen nicht zur Aufgabe.",
+                    )
+                result[problem_id][part_id].update(points=points, kind="self")
+        row = await _save_attempt(row, {"result": json.dumps(result), "points": _total(result)})
+        return _with_answers(row)

@@ -144,6 +144,17 @@ export const CURRICULUM = [
     ],
   },
   {
+    id: "o-metallorganisch",
+    area: "organik",
+    title: "Metallorganische Chemie",
+    level: 3,
+    types: ["reaction_arrow", "quiz"],
+    goals: [
+      "Polarität der Kohlenstoff-Metall-Bindung und Reaktivität von Grignard- und Organolithiumverbindungen erklären.",
+      "Produkte mit Carbonylverbindungen, Kohlenstoffdioxid und Wasser vorhersagen.",
+    ],
+  },
+  {
     id: "o-saeurederivate",
     area: "organik",
     title: "Carbonsäuren und ihre Derivate",
