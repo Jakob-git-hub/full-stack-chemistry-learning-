@@ -80,6 +80,37 @@ export function toSubscript(n) {
 const bondLength = (a, b, order) =>
   a === "hydrogen" || b === "hydrogen" ? 1.08 : order === 3 ? 1.24 : order === 2 ? 1.38 : 1.54;
 
+const DEG = Math.PI / 180;
+
+/**
+ * Winkel um Schwefel und Phosphor nach VSEPR. Beide tragen mehr als vier
+ * Bindungen und haben, anders als Kohlenstoff, oft noch ein freies Elektronenpaar.
+ * Liefert (i, j) → Winkel zwischen dem i-ten und j-ten Nachbarn, sonst null.
+ */
+function hypervalent(type, partners) {
+  if (type !== "sulfur" && type !== "phosphorus") return null;
+  const n = partners.length;
+  const used = partners.reduce((sum, { order }) => sum + order, 0);
+  const lonePair = used < (type === "sulfur" ? 6 : 5);
+  const onlyHydrogen = partners.every((partner) => partner.type === "hydrogen");
+
+  if (n > 4 || (n === 4 && lonePair)) {
+    // Fluor und andere Einfachbindungen stehen oben und unten, Doppelbindungen in der Ebene.
+    const rank = ({ type: other, order }) => (order > 1 ? 2 : other === "fluorine" ? 0 : 1);
+    const seats = partners.map((_, i) => i).sort((i, j) => rank(partners[i]) - rank(partners[j]) || i - j);
+    const seat = partners.map((_, i) => seats.indexOf(i));
+    if (n > 5) return (i, j) => (seat[i] >> 1 === seat[j] >> 1 ? 180 : 90) * DEG; // Oktaeder
+    return (i, j) => {
+      const poles = (seat[i] < 2) + (seat[j] < 2);
+      return (poles === 2 ? 180 : poles ? 90 : n === 4 ? 102 : 120) * DEG; // trigonale Bipyramide, SF₄ als Wippe
+    };
+  }
+  let angle = 109.47;
+  if (n === 3) angle = !lonePair ? 120 : onlyHydrogen ? 93.5 : type === "sulfur" ? 106 : 100;
+  if (n === 2) angle = partners.every(({ order }) => order > 1) ? 119 : onlyHydrogen ? 92 : type === "sulfur" && used === 2 ? 100 : 109.47;
+  return () => angle * DEG;
+}
+
 function idealAngle(type, orders) {
   if (orders.includes(3) || orders.filter((o) => o === 2).length > 1) return Math.PI;
   if (orders.includes(2)) return (120 * Math.PI) / 180;
@@ -91,9 +122,43 @@ function idealAngle(type, orders) {
 const thirdSide = (p, q, angle) => Math.sqrt(p * p + q * q - 2 * p * q * Math.cos(angle));
 
 /**
- * Berechnet Koordinaten für alle Atome (Positionsdynamik auf Abständen).
+ * Auf welcher Seite der Doppelbindung a=b ein Nachbar sitzt: 0 oder 1, je Nachbar.
+ * Gezeichnete Atome geben sie vor, ergänzte Wasserstoffe nehmen die freie Seite.
  */
-export function embed3d({ atoms, bonds }) {
+function sidesOf(a, b, near, drawn) {
+  const [p, q] = [drawn?.[a], drawn?.[b]];
+  const side = near.map(({ to }) => {
+    const r = drawn?.[to];
+    if (!p || !q || !r) return null;
+    const cross = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    // In einer Linie mit der Doppelbindung sagt die Zeichnung nichts.
+    return Math.abs(cross) < 0.2 * Math.hypot(q.x - p.x, q.y - p.y) * Math.hypot(r.x - p.x, r.y - p.y) ? null : Number(cross > 0);
+  });
+  if (side.every((s) => s === null) || (near.length === 2 && side[0] === side[1])) return null;
+  return side.map((s, i) => s ?? 1 - side[1 - i]);
+}
+
+/** Kürzester Weg von l nach r an der Bindung a=b vorbei; Infinity, wenn sie in keinem Ring liegt. */
+function detour(l, r, a, b, neighbours) {
+  const steps = new Map([[l, 0], [a, Infinity], [b, Infinity]]);
+  const queue = [l];
+  for (let k = 0; k < queue.length; k++) {
+    const i = queue[k];
+    if (i === r) return steps.get(i);
+    neighbours[i].forEach(({ to }) => {
+      if (steps.has(to)) return;
+      steps.set(to, steps.get(i) + 1);
+      queue.push(to);
+    });
+  }
+  return Infinity;
+}
+
+/**
+ * Berechnet Koordinaten für alle Atome (Positionsdynamik auf Abständen).
+ * drawn: flache Orte { x, y } der ersten Atome; sie entscheiden über cis und trans.
+ */
+export function embed3d({ atoms, bonds }, drawn = null) {
   const n = atoms.length;
   const neighbours = Array.from({ length: n }, () => []);
   bonds.forEach(({ a, b, order = 1 }) => {
@@ -150,21 +215,38 @@ export function embed3d({ atoms, bonds }) {
   bonds.forEach(({ a, b, order = 1 }) => rules.push([a, b, len(a, b, order), 1]));
   for (let c = 0; c < n; c++) {
     const list = neighbours[c];
-    const angle = idealAngle(atoms[c].type, list.map((x) => x.order));
+    const shaped = hypervalent(atoms[c].type, list.map(({ to, order }) => ({ type: atoms[to].type, order })));
+    const usual = shaped ? 0 : idealAngle(atoms[c].type, list.map((x) => x.order));
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const { to: p, order: op } = list[i];
         const { to: q, order: oq } = list[j];
         if (hops[p][q] === 1) continue; // Dreiring
-        rules.push([p, q, thirdSide(len(c, p, op), len(c, q, oq), angle), angle > 3 ? 1 : 0.6]);
+        const angle = shaped ? shaped(i, j) : usual;
+        rules.push([p, q, thirdSide(len(c, p, op), len(c, q, oq), angle), angle > 3 || (shaped && list.length > 4) ? 1 : 0.6]);
       }
     }
   }
   // Doppelbindungen sind flach: Substituenten bekommen cis- und trans-Abstände.
+  const flat = new Set(); // Paare mit festem Abstand; sie weichen einander nicht aus
   bonds.forEach(({ a, b, order }) => {
     if (order !== 2) return;
     const left = neighbours[a].filter((x) => x.to !== b);
     const right = neighbours[b].filter((x) => x.to !== a);
+    // S=O und P=O sind nicht flach, und an einem geraden Atom (C=C=C) gibt es keine Seiten.
+    if (left.length > 2 || right.length > 2 || [...left, ...right].some((x) => x.order > 1)) return;
+    // Im Ring liegen die Ringatome auf derselben Seite, sonst entscheidet die Zeichnung.
+    // Ohne beides steht das Gerüst trans: Wasserstoffe kommen in der Liste zuletzt.
+    const [ring] = left
+      .flatMap((l, li) => right.map((r, ri) => [li, ri, detour(l.to, r.to, a, b, neighbours)]))
+      .filter(([, , steps]) => steps < Infinity)
+      .sort((u, v) => u[2] - v[2]);
+    const drawnSides = !ring && [sidesOf(a, b, left, drawn), sidesOf(a, b, right, drawn)];
+    const sameSide = (li, ri) => {
+      if (ring) return (li === ring[0]) === (ri === ring[1]);
+      if (drawnSides[0] && drawnSides[1]) return drawnSides[0][li] === drawnSides[1][ri];
+      return li !== ri;
+    };
     left.forEach((l, li) =>
       right.forEach((r, ri) => {
         if (hops[l.to][r.to] < 3) return;
@@ -173,8 +255,9 @@ export function embed3d({ atoms, bonds }) {
         const q = len(b, r.to, r.order);
         const dx = d + (p + q) / 2;
         const s = Math.sin(Math.PI / 3);
-        const dy = li === ri ? (p - q) * s : (p + q) * s;
-        rules.push([l.to, r.to, Math.hypot(dx, dy), 0.5]);
+        const dy = sameSide(li, ri) ? (p - q) * s : (p + q) * s;
+        rules.push([l.to, r.to, Math.hypot(dx, dy), 0.8]);
+        flat.add(Math.min(l.to, r.to) * n + Math.max(l.to, r.to));
       })
     );
   });
@@ -184,10 +267,12 @@ export function embed3d({ atoms, bonds }) {
     for (const [i, j, target, weight] of rules) push(pos[i], pos[j], target, weight * 0.5);
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
-        if (hops[i][j] < 3) continue;
+        if (hops[i][j] < 3 || flat.has(i * n + j)) continue;
         const small = atoms[i].type === "hydrogen" || atoms[j].type === "hydrogen";
         // Ketten strecken sich, nahe Wasserstoffe weichen einander aus.
-        const min = hops[i][j] === 3 ? (small ? 2.5 : 3.9) : small ? 2.6 : 4.2;
+        const across = hops[i][j] === 3 && neighbours[i].filter(({ to }) => hops[to][j] === 2).length > 1;
+        // Im Sechsring liegen sich zwei Atome gegenüber: Der Sessel lässt ihnen 2,95 Å.
+        const min = across ? 2.95 : hops[i][j] === 3 ? (small ? 2.5 : 3.9) : small ? 2.6 : 4.2;
         const [x, y, z] = delta(pos[i], pos[j]);
         if (x * x + y * y + z * z < min * min) push(pos[i], pos[j], min, 0.12 * cool);
       }
@@ -464,14 +549,17 @@ export function modelForChallenge(challenge) {
   if (!key) return null;
   if (!cache.has(key)) {
     const graph = moleculeFromChallenge(challenge);
-    if (!graph) {
-      cache.set(key, null);
-    } else {
-      const model = embed3d(graph);
-      const pose = bestPose(model);
-      const items = project(model, pose, { scale: MODEL_SCALE });
-      cache.set(key, { ...model, pose, items, outline: outlineOf(items), formula: sumFormula(graph.atoms) });
-    }
+    cache.set(key, graph && finish(graph));
   }
   return cache.get(key);
 }
+
+function finish(graph, drawn) {
+  const model = embed3d(graph, drawn);
+  const pose = bestPose(model);
+  const items = project(model, pose, { scale: MODEL_SCALE });
+  return { ...model, pose, items, outline: outlineOf(items), formula: sumFormula(graph.atoms) };
+}
+
+/** Modell zu einem frei gebauten Molekül { atoms: [{ type, x, y }], bonds: [{ a, b, order }] }. */
+export const modelFromBoard = (built) => finish(fillHydrogens(built.atoms, built.bonds), built.atoms);

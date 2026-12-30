@@ -1391,7 +1391,7 @@
       row-gap: 0.5rem;
     }
 
-    .builder > :first-child {
+    .builder:not(.is-free) > :first-child {
       display: flex;
       align-items: baseline;
       gap: 1rem;
@@ -1402,7 +1402,7 @@
       white-space: nowrap;
     }
 
-    .builder > :first-child p {
+    .builder:not(.is-free) > :first-child p {
       font-size: 0.9375rem;
       margin: 0;
     }
@@ -1860,6 +1860,7 @@
     --el-c: 0.062;
     --el-low: 0.95 0.02 240;
     --el-high: 0.68 0.13 240;
+    --el-none: var(--foam-in);
   }
 
   [data-theme="dark"] {
@@ -1867,6 +1868,7 @@
     --el-c: 0.062;
     --el-low: 0.36 0.02 240;
     --el-high: 0.56 0.12 240;
+    --el-none: 0.375 0.012 170;
   }
 
   [data-kind] {
@@ -1883,12 +1885,57 @@
   [data-kind="noble"] { --hue: 300; }
   [data-kind="lanthanoid"] { --hue: 325; }
   [data-kind="actinoid"] { --hue: 345; --el-c: 0.095; }
-  [data-kind="unknown"] { --tint: oklch(var(--foam-in)); }
+  [data-kind="unknown"] { --tint: oklch(var(--el-none)); }
+
+  .reference-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem 1rem;
+  }
+
+  /* Auf dem Telefon, auch quer, stehen die Reiter in einer eigenen Zeile. */
+  @media (max-width: 767px) {
+    .reference-head > [role="tablist"] {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .reference-head {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 1.5rem;
+    }
+  }
+
+  .element-search {
+    position: relative;
+    min-width: 0;
+    flex: 1 1 18rem;
+  }
+
+  .element-count {
+    position: absolute;
+    inset: 0 0 auto auto;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .field::-webkit-search-cancel-button {
+    appearance: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round'%3E%3Cpath d='m7 7 10 10M17 7 7 17'/%3E%3C/svg%3E") center / contain no-repeat;
+    cursor: pointer;
+  }
 
   .elements {
+    --row: 3.5rem;
     display: grid;
     grid-template-columns: repeat(18, minmax(0, 1fr));
-    grid-template-rows: auto repeat(7, 3.5rem) 0.5rem repeat(2, 3.5rem);
+    grid-template-rows: auto repeat(7, var(--row)) 0.5rem repeat(2, var(--row));
     gap: 3px;
   }
 
@@ -1910,7 +1957,16 @@
     min-width: 54rem;
   }
 
+  /* Auf breiten Bildschirmen passt die Tafel möglichst ohne Rollen ins Fenster. */
   @media (min-width: 1024px) {
+    .elements {
+      --row: clamp(3rem, (100dvh - 25.5rem) / 9, 3.5rem);
+    }
+
+    .element-search .field {
+      min-height: 52px;
+    }
+
     .element-scroll.is-wide {
       margin-inline: 0;
       padding: 0;
@@ -1924,18 +1980,29 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    position: relative;
     border-radius: 8px;
-    background: var(--tint);
+    background: var(--fill, var(--tint));
     touch-action: manipulation;
     transition: opacity var(--press) ease;
   }
 
-  [data-colour="en"] .element {
-    background: color-mix(in oklch, oklch(var(--el-high)) var(--share, 0%), oklch(var(--el-low)));
+  [data-colour="en"] :is(.element, .element-plate) {
+    --fill: color-mix(in oklch, oklch(var(--el-high)) var(--share, 0%), oklch(var(--el-low)));
   }
 
-  [data-colour="en"] .element[data-empty] {
-    background: oklch(var(--foam-in));
+  [data-colour="en"] :is(.element, .element-plate)[data-empty] {
+    --fill: oklch(var(--el-none));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .element:hover {
+      background: color-mix(in oklab, var(--fill, var(--tint)) 88%, oklch(var(--ink)));
+    }
+  }
+
+  .element:active {
+    background: color-mix(in oklab, var(--fill, var(--tint)) 80%, oklch(var(--ink)));
   }
 
   .element[data-faded] {
@@ -1955,13 +2022,13 @@
 
   .element-number {
     font-size: 0.75rem;
-    line-height: 1rem;
+    line-height: 0.875rem;
   }
 
   .element-symbol {
     font-size: 1.125rem;
     font-weight: 750;
-    line-height: 1.25rem;
+    line-height: 1.1875rem;
   }
 
   .element-range {
@@ -1993,10 +2060,28 @@
   }
 
   /* Feste Höhe, damit die Tafel beim Wechsel nicht springt. */
-  @media (max-width: 639px) {
+  @media (max-width: 767px) {
     .element-details {
-      min-height: 11.5rem;
+      min-height: 10.5rem;
       align-content: start;
+      gap: 0.75rem;
+    }
+  }
+
+  @media (max-width: 639px) {
+    /* Die Tafel nutzt den Rand mit, und die Fugen gehören zur Trefferfläche. */
+    .element-scroll:not(.is-wide) {
+      margin-inline: -0.5rem;
+    }
+
+    .elements[data-compact] {
+      column-gap: 2px;
+    }
+
+    .element::after {
+      content: "";
+      position: absolute;
+      inset: -1.5px -1px;
     }
   }
 
@@ -2017,9 +2102,18 @@
       padding: 0.75rem 1rem;
       background: oklch(var(--paper));
     }
+
+    .element-panel::after {
+      content: "";
+      position: absolute;
+      inset: 100% 0 auto;
+      height: 0.75rem;
+      background: linear-gradient(oklch(var(--paper)), oklch(var(--paper) / 0));
+      pointer-events: none;
+    }
   }
 
-  @media (min-width: 640px) and (max-width: 1023px) {
+  @media (min-width: 768px) and (max-width: 1023px) {
     .element-details {
       min-height: 7rem;
       align-items: center;
@@ -2035,7 +2129,14 @@
     place-content: center;
     justify-items: center;
     border-radius: 12px;
-    background: var(--tint);
+    background: var(--fill, var(--tint));
+  }
+
+  @media (max-width: 639px) {
+    .element-plate {
+      width: 3.75rem;
+      height: 3.75rem;
+    }
   }
 
   .element-swatch {
@@ -2051,6 +2152,127 @@
     height: 1rem;
     border-radius: 4px;
     background: linear-gradient(90deg in oklch, oklch(var(--el-low)), oklch(var(--el-high)));
+  }
+
+  /* --- Freier Baukasten ---------------------------------------------------- */
+  .builder.is-free {
+    min-height: 0;
+    padding-bottom: 0;
+    grid-template-rows: minmax(auto, 1fr) auto;
+    height: max(30rem, 100dvh - 13.5rem);
+  }
+
+  @media (min-width: 640px) {
+    .builder.is-free {
+      height: clamp(24rem, 100dvh - 16.75rem, 40rem);
+    }
+  }
+
+  @media (min-width: 768px) {
+    .builder.is-free {
+      height: clamp(24rem, 100dvh - 12.75rem, 40rem);
+    }
+  }
+
+  .builder.is-free > .btn {
+    order: 2;
+  }
+
+  .tray-plain {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  .board .board-controls .tray-plain .well {
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  @media (min-width: 640px) {
+    .tray-plain {
+      flex: none;
+      grid-template-columns: repeat(10, 3.5rem);
+    }
+  }
+
+  @media (min-width: 640px) and (min-height: 501px) {
+    .is-free .board-controls {
+      align-items: center;
+    }
+  }
+
+  /* Quer gehaltenes Telefon: Die Ablage steht neben der Fläche. */
+  @media (min-width: 640px) and (max-height: 500px) {
+    .tray-plain {
+      grid-template-columns: repeat(5, 3.25rem);
+    }
+
+    .builder.is-free {
+      height: 20rem;
+    }
+  }
+
+  .free-model {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .free-model .stage {
+    height: min(52dvh, 34rem);
+    min-height: 16rem;
+    margin: 0;
+    background: oklch(var(--foam));
+    animation: stage-lighten 240ms var(--ease-out);
+  }
+
+  .free-model .stage-hint {
+    bottom: 1rem;
+  }
+
+  /*
+     Hin und zurück derselbe Schritt: Die Fläche wechselt ihren Ton, und was neu
+     ist, blendet ein. Die gebauten Atome stehen vom ersten Bild an.
+  */
+  .free-model :is(.cut-hole, .cut-wall, .cut-floor, .cut-letters),
+  .free-facts,
+  .is-free :is(.board-status, .board-controls) {
+    animation: appear 200ms ease;
+  }
+
+  .is-free .board {
+    animation: board-darken 240ms var(--ease-out);
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes stage-lighten {
+    from {
+      background: oklch(var(--foam-in));
+    }
+  }
+
+  @keyframes board-darken {
+    from {
+      background: oklch(var(--foam));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .free-model {
+      grid-template-columns: minmax(0, 1fr) 18rem;
+      align-items: center;
+      gap: 2.5rem;
+    }
+
+    .free-model .stage {
+      height: clamp(24rem, 100dvh - 12.75rem, 40rem);
+    }
   }
 
   /* --- Papier ------------------------------------------------------------ */

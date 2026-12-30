@@ -65,3 +65,41 @@ describe("Nachschlagen: Periodensystem", () => {
     expect(screen.getAllByRole("heading", { name: "Gold" }).length).toBeGreaterThan(0);
   });
 });
+
+describe("Nachschlagen: Molekülbaukasten", () => {
+  const openBuilder = () => fireEvent.click(screen.getByRole("tab", { name: "Molekülbaukasten" }));
+  const add = (name) => fireEvent.click(screen.getByRole("button", { name: `${name} hinzufügen` }), { detail: 1 });
+  const show = () => fireEvent.click(screen.getByRole("button", { name: "In 3D ansehen" }));
+  const atoms = () => screen.getAllByRole("button", { name: /Bindungsstellen besetzt/ });
+
+  it("zeigt ein frei gebautes Molekül im Raum und kommt zur Zeichnung zurück", () => {
+    render(<Reference open onClose={() => {}} />);
+    openBuilder();
+    add("Kohlenstoff");
+    add("Sauerstoff");
+    show();
+    expect(screen.getByRole("heading", { name: "Methanol" })).toBeInTheDocument();
+    expect(screen.getByText("CH₄O")).toBeInTheDocument();
+    expect(screen.getByText("32,04 g/mol")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Weiterbauen" }));
+    expect(atoms()).toHaveLength(2);
+    add("Kohlenstoff");
+    expect(atoms()).toHaveLength(3);
+  });
+
+  it("erklärt, warum es noch nichts zu zeigen gibt", () => {
+    render(<Reference open onClose={() => {}} />);
+    openBuilder();
+    show();
+    expect(screen.getByRole("status")).toHaveTextContent("Die Fläche ist noch leer.");
+  });
+
+  it("behält die Zeichnung beim Wechsel des Reiters", () => {
+    render(<Reference open onClose={() => {}} />);
+    openBuilder();
+    add("Stickstoff");
+    fireEvent.click(screen.getByRole("tab", { name: "Periodensystem" }));
+    openBuilder();
+    expect(atoms()).toHaveLength(1);
+  });
+});

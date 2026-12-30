@@ -55,7 +55,7 @@ function useSize(box) {
   return size;
 }
 
-function ModelStage({ model, challenge, name, built = null, missing = null, named = true, sound, landed, onLand }) {
+function ModelStage({ model, challenge, name, built = null, missing = null, named = true, stay = false, sound, landed, onLand }) {
   const id = `stage${useId().replace(/\W/g, "")}`;
   const box = useRef(null);
   const svg = useRef(null);
@@ -74,7 +74,9 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
   const place = useMemo(() => {
     if (!size) return null;
     const { box: cut } = model.outline;
-    const k = Math.min(1.9, (size.width - 40) / cut.width, (size.height - 76) / cut.height);
+    // Im Nachschlagen liegen die Reiter dicht darüber: Dort bleibt Luft für den Flug.
+    const [aside, above] = stay ? [72, Math.min(150, Math.max(76, size.height * 0.27))] : [40, 76];
+    const k = Math.min(1.9, (size.width - aside) / cut.width, (size.height - above) / cut.height);
     // Auf einer Bühne ohne Platz gibt es nichts zu zeigen (schmale Fenster, Tastatur offen).
     if (k <= 0) return null;
     return {
@@ -83,7 +85,7 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
       y: size.height / 2 - (cut.y + cut.height / 2) * k,
       depth: Math.min(17, Math.max(9, 12 * k)),
     };
-  }, [size, model]);
+  }, [size, model, stay]);
 
   const land = useEvent(() => {
     if (sound && !still) klack({ volume: landedRef.current ? 0.6 : 1 });
@@ -151,14 +153,14 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
     if (!grip) return;
     hand.current = null;
     setHeld(false);
-    if (still) return show.current.rest();
+    if (still) return stay ? undefined : show.current.rest();
     const recent = grip.trail.filter(({ t }) => event.timeStamp - t < 90);
     const sum = (key) => recent.reduce((total, step) => total + step[key], 0);
     const time = Math.max(16, recent.length ? event.timeStamp - recent[0].t : 16);
     const [dx, dy] = [sum("dx"), sum("dy")];
     const tap = grip.moved < 0.03;
     if (!tap) learned();
-    return show.current.release({ axis: [dy || 1e-6, dx, 0], speed: Math.min(0.02, Math.hypot(dx, dy) / time), tap });
+    return show.current.release({ axis: [dy || 1e-6, dx, 0], speed: Math.min(0.02, Math.hypot(dx, dy) / time), tap, stay });
   };
 
   const key = (event) => {
@@ -216,7 +218,7 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
           </defs>
 
           <g transform={`translate(${place.depth * 0.18} ${place.depth * 0.32})`}>
-            <path {...cut} fill="oklch(var(--foam-lip))" />
+            <path {...cut} className="cut-hole" fill="oklch(var(--foam-lip))" />
           </g>
           <path {...cut} className="cut-wall" />
           <g clipPath={`url(#${id}-in)`}>
@@ -259,7 +261,7 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
           </g>
         </svg>
       ) : (
-        <CutOut challenge={challenge} state="done" width={720} height={560} maxScale={1.7} depth={17} />
+        challenge && <CutOut challenge={challenge} state="done" width={720} height={560} maxScale={1.7} depth={17} />
       )}
       {place && !known && (
         <p className={`stage-hint ${landed ? "is-on" : ""}`} aria-hidden="true">
@@ -273,9 +275,10 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
 /**
  * Bühne nach der Lektion: Das eigene flache Molekül klappt in seine wahre Form
  * auf, dreht sich und fällt in sein Fach. Danach kann man es herausheben und
- * drehen; losgelassen fällt es zurück. onLand meldet den Aufschlag.
+ * drehen; losgelassen fällt es zurück, mit stay erst beim Antippen. onLand
+ * meldet den Aufschlag. model geht vor challenge.
  */
 export default function MoleculeStage(props) {
-  const model = modelForChallenge(props.challenge);
+  const model = props.model ?? modelForChallenge(props.challenge);
   return model ? <ModelStage {...props} model={model} /> : <ShapeStage {...props} />;
 }

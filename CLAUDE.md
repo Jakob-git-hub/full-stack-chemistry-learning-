@@ -78,9 +78,10 @@ The standalone spider can also push items to `POST /scraped-data`.
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built
   molecules against `target_smiles`.
-- `components/reference/` is the lookup panel "Nachschlagen" (periodic table), a dialog
+- `components/reference/` is the lookup panel "Nachschlagen" (periodic table, free molecule builder with 3D view), a dialog
   over any view, opened from the header and the lesson bar. Element data with its
-  sources: `data/periodicTable.js`. It stores nothing.
+  sources: `data/periodicTable.js`. `MoleculeBuilder` runs there with `free`, without a
+  target; `utils/freeMolecule.js` names the result. It stores nothing.
 - `/impressum` and `/datenschutz` (`components/legal/`) render without auth.
   The operator's name and address come from `VITE_LEGAL_*`, never from the repo.
   When stored data, services or browser storage change, update `Privacy.jsx`.
