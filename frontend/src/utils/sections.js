@@ -41,6 +41,10 @@ const ACTIVITY = { build: "Molekül-Baukasten", quiz: "Quiz", tutorial: "Schritt
 export const activityName = (section) =>
   section.type === "challenge" ? ACTIVITY[kindOf(section.challenge)] ?? "Aufgabe" : section.title;
 
+/** Aufgaben, deren Erklärung erst mit der richtigen Lösung erscheint. */
+const EXPLAINED = new Set(["quiz", "spectrum", "sort", "reaction"]);
+export const explains = (section) => section?.type === "challenge" && EXPLAINED.has(kindOf(section.challenge));
+
 const ONWARD = {
   build: "Losbauen",
   quiz: "Zum Quiz",

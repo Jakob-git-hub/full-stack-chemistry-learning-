@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import doc from "../test-fixtures/combinedLesson.json";
 import { readLessonData } from "../utils/lessonData";
@@ -71,6 +71,47 @@ describe("Lektion, wie das Backend sie speichert", () => {
     expect(screen.getByText("Zwei?")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "A" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Antwort prüfen" })).toBeDisabled();
+  });
+
+  describe("letzte Aufgabe mit Erklärung", () => {
+    const only = (challenge) => ({ id: "ende", title: "Ende", sections: [{ type: "challenge", id: "letzte", challenge }] });
+    const taskOfType = (type) => lesson.sections.find((section) => section.challenge?.type === type).challenge;
+    const answerQuiz = () => {
+      pick("A");
+      press("Antwort prüfen");
+    };
+    const quiz = { type: "quiz", question: "Frage?", options: [{ id: "a", text: "A" }, { id: "b", text: "B" }], correct: "a" };
+
+    it.each([
+      ["Quiz", quiz, answerQuiz],
+      ["Reaktion", taskOfType("reaction_arrow"), () => {
+        sortAll(SIDES);
+        press("Zuordnung prüfen");
+      }],
+    ])("bleibt nach der Lösung stehen, bis man weitergeht: %s", async (_, challenge, solve) => {
+      const onComplete = vi.fn();
+      render(<LessonInProgress lesson={only({ ...challenge, explanation: "Darum ist das so." })} onComplete={onComplete} />);
+      solve();
+      expect(screen.getByRole("status")).toHaveTextContent("Darum ist das so.");
+      expect(onComplete).not.toHaveBeenCalled();
+      press("Lektion abschließen");
+      await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+      expect(onComplete.mock.calls[0][0]).toBe(30);
+    });
+
+    it("speichert bei doppeltem Tippen nur einmal und lässt nach einem Fehler weitermachen", async () => {
+      let finish;
+      const onComplete = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+      render(<LessonInProgress lesson={only(quiz)} onComplete={onComplete} />);
+      answerQuiz();
+      press("Lektion abschließen");
+      press("Lektion abschließen");
+      expect(onComplete).toHaveBeenCalledOnce();
+      await act(async () => finish());
+      press("Lektion abschließen");
+      expect(onComplete).toHaveBeenCalledTimes(2);
+      await act(async () => finish());
+    });
   });
 
   it("nimmt einen gelegten Stoff wieder zurück", () => {
