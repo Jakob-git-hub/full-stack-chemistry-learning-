@@ -108,13 +108,13 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("zeigt Organische Chemie nur einmal, egal in welcher Sprache die Lektion sie nennt", async () => {
+  it("zeigt das Kapitel nur einmal, egal in welcher Sprache die Lektion sie nennt", async () => {
     fetchPublishedLessons.mockResolvedValue([
       { id: "published-1", title: "Aceton", category: "Organische Chemie", theory: "Text", challenge: {} },
     ]);
     render(<App />);
     await screen.findByRole("button", { name: /Aceton/ });
-    expect(screen.getAllByRole("heading", { name: "Organische Chemie" })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { name: /^Erste Moleküle/ })).toHaveLength(1);
   });
 
   it("provides utility navigation on small screens", async () => {

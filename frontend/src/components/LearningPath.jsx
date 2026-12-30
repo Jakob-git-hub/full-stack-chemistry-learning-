@@ -1,33 +1,42 @@
-import { useMemo } from "react";
-import {
-  categoryKey, categoryLabel, daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, sortCategories, startLabel, taskOf, teaser,
-} from "../utils/labels";
+import { useMemo, useState } from "react";
+import { CURRICULUM_CHAPTERS } from "../data/curriculum";
+import { daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, startLabel, taskOf, teaser } from "../utils/labels";
 import { sendMolecule } from "../utils/motion";
+import { buildChapters, goalsOf } from "../utils/path";
 import { buildSections } from "../utils/sections";
+import CutOut from "./kit/CutOut";
+import Groove from "./kit/Groove";
 import Icon from "./kit/Icon";
 import DailyTask from "./DailyTask";
 import LessonSlot from "./LessonSlot";
 
+/** Bis hierhin passt der Pfad auf einen Blick, darüber klappen die Kapitel zu. */
+const SHORT_PATH = 12;
+
 const entryId = (entry) => (typeof entry === "string" ? entry : entry?.lessonId);
 
-function groupByCategory(lessons) {
-  const groups = new Map();
-  for (const lesson of lessons) {
-    const key = categoryKey(lesson.category);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(lesson);
-  }
-  return sortCategories([...groups.keys()]).map((key) => ({ key, lessons: groups.get(key) }));
-}
-
 /** Was jetzt dran ist: Name, ein Satz, ein Knopf. Das Bild dazu ist das Fach im Pfad darunter. */
-function Next({ title, text, action, onStart }) {
+function Next({ place, title, text, goals = [], action, onStart }) {
   return (
     <section aria-labelledby="next-title" className="pb-2 pt-6 md:pt-10">
+      {place && <p className="mb-2 font-[650] text-mute">{place}</p>}
       <h1 id="next-title" className="display hyphens-auto [--display:clamp(2rem,6vw,3rem)]">
         {title}
       </h1>
       <p className="mt-2 max-w-[52ch] text-lead text-mute">{text}</p>
+      {goals.length > 0 && (
+        <div className="mt-5 max-w-[60ch]">
+          <h2 className="font-[650]">Das kannst du danach</h2>
+          <ul className="mt-1.5 grid gap-1">
+            {goals.map((goal) => (
+              <li key={goal} className="flex gap-2.5">
+                <Icon name="check" size={18} className="mt-[3px] text-mute" />
+                <span className="min-w-0">{goal}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {action && (
         <button type="button" className="btn btn-lg btn-core mt-6 w-full sm:w-auto" onClick={onStart}>
           {action}
@@ -45,14 +54,23 @@ function progressOf(draft, lesson) {
   return `Du bist bei Schritt ${(draft.sectionIndex ?? 0) + 1} von ${buildSections(lesson).length}.`;
 }
 
-/** Für Gäste das Ende des Pfads: dass es weitergeht und wie. */
-function MoreLessons({ onRegister, onLogin }) {
+/** Für Gäste das Ende des Pfads: was noch kommt und wie es weitergeht. */
+function MoreLessons({ shown, onRegister, onLogin }) {
+  const more = CURRICULUM_CHAPTERS.filter(({ key }) => !shown.has(key));
   return (
     <section aria-labelledby="more-title" className="paper mt-14 rounded-panel px-6 py-8 sm:px-10 sm:py-10">
       <h2 id="more-title" className="title">Hier geht es weiter</h2>
       <p className="mt-2 max-w-[56ch] text-lead text-mute">
-        Mit einem kostenlosen Account kommen Lektionen zu organischer, anorganischer und physikalischer Chemie und zur Analytik dazu. Dein Fortschritt bleibt gespeichert.
+        Mit einem kostenlosen Account kommen {more.length} Kapitel dazu, und dein Fortschritt bleibt gespeichert.
       </p>
+      <ul className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+        {more.map(({ key, title, about }) => (
+          <li key={key}>
+            <p className="name">{title}</p>
+            <p className="text-mute">{about}</p>
+          </li>
+        ))}
+      </ul>
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" className="btn btn-foam w-full sm:w-auto" onClick={onRegister}>Account erstellen</button>
         <button type="button" className="btn-quiet w-full sm:w-auto" onClick={onLogin}>Anmelden</button>
@@ -66,6 +84,37 @@ function statusOf(lesson, state) {
   if (state === "done") return isBuild(lesson) ? "gebaut" : "geschafft";
   if (state === "next") return "als Nächstes";
   return lessonKind(lesson) === "later" ? "Aufgabe folgt" : "";
+}
+
+/** Kopf eines Kapitels: worum es geht und wie weit man ist. Im langen Pfad klappt er das Kapitel auf und zu. */
+function ChapterHead({ chapter, done, total, open, foldable, panelId, onToggle }) {
+  const complete = total > 0 && done === total;
+  const head = (
+    <>
+      {foldable && (
+        <span className="w-[72px] shrink-0 sm:w-[88px]">
+          <CutOut challenge={taskOf(chapter.lessons[0])} state={complete ? "done" : "later"} width={88} height={64} maxScale={0.25} depth={4} />
+        </span>
+      )}
+      <span className="min-w-0 grow">
+        <span className="title block hyphens-auto">{chapter.title}</span>
+        {chapter.about && <span className="mt-1 block text-mute">{chapter.about}</span>}
+      </span>
+      <span className="figures flex shrink-0 items-center gap-1.5 text-mute">
+        {complete && <Icon name="check" size={18} className="text-ok" />}
+        {done} von {total}
+        {foldable && <Icon name="chevron" className={`transition-[rotate] duration-200 ${open ? "" : "-rotate-90"}`} />}
+      </span>
+    </>
+  );
+  if (!foldable) return <h3 className="flex items-start justify-between gap-6">{head}</h3>;
+  return (
+    <h3>
+      <button type="button" className="chapter-head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+        {head}
+      </button>
+    </h3>
+  );
 }
 
 const GRID = "grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-3 md:gap-x-10 lg:gap-y-12";
@@ -86,11 +135,11 @@ export default function LearningPath({
   onLogin,
 }) {
   const doneIds = useMemo(() => new Set(completed.map(entryId)), [completed]);
-  const groups = useMemo(() => groupByCategory(lessons), [lessons]);
+  const chapters = useMemo(() => buildChapters(lessons), [lessons]);
   const drafted = draft && lessons.find((lesson) => lesson.id === draft.lessonId && !doneIds.has(lesson.id));
   // Was sich noch nicht lösen lässt, darf den Weg nicht blockieren.
   const playable = (lesson) => lessonKind(lesson) !== "later";
-  const next = drafted ?? groups.flatMap((group) => group.lessons).find((lesson) => !doneIds.has(lesson.id) && playable(lesson));
+  const next = drafted ?? chapters.flatMap((chapter) => chapter.lessons).find((lesson) => !doneIds.has(lesson.id) && playable(lesson));
 
   // Alles gebaut: die Lektion vorschlagen, die am längsten zurückliegt.
   const oldest = useMemo(() => {
@@ -102,7 +151,25 @@ export default function LearningPath({
     return lesson ? { lesson, when: daysAgo(dated[0]?.completedAt) } : null;
   }, [next, loading, completed, lessons]);
 
-  const wide = groups.some((group) => group.lessons.length > 3);
+  // Offen ist das Kapitel, in dem es weitergeht, und das, aus dem man gerade kommt. Der Rest auf Wunsch.
+  const foldable = lessons.length > SHORT_PATH;
+  const [cameFrom] = useState(arrivedId);
+  const [toggled, setToggled] = useState({});
+  const holds = (chapter, id) => chapter.lessons.some((lesson) => lesson.id === id);
+  const current = next ?? oldest?.lesson;
+  const isOpen = (chapter) => !foldable || (toggled[chapter.key] ?? (holds(chapter, current?.id) || holds(chapter, cameFrom)));
+
+  const countOf = (items) => ({
+    done: items.filter((lesson) => doneIds.has(lesson.id)).length,
+    total: items.filter((lesson) => playable(lesson) || doneIds.has(lesson.id)).length,
+  });
+  const overall = countOf(lessons);
+  const place = () => {
+    const chapter = chapters.find((item) => holds(item, next.id));
+    return `${chapter.title} · Lektion ${chapter.lessons.indexOf(next) + 1} von ${chapter.lessons.length}`;
+  };
+
+  const wide = chapters.some((chapter) => chapter.lessons.length > 3);
   // Beim Start wandert das Molekül aus seinem Fach in die Lektion.
   const start = (lesson) => {
     sendMolecule(document.getElementById(`slot-${lesson.id}`));
@@ -113,7 +180,9 @@ export default function LearningPath({
     <div className="mx-auto max-w-page px-5 pb-12 sm:px-8">
       {intro && next && (
         <Next
+          place={foldable ? place() : null}
           title={lessonName(next)}
+          goals={drafted ? [] : goalsOf(next)}
           text={drafted ? progressOf(draft, next) : teaser(next.theory, lessonName(next)) || taskOf(next)?.question}
           action={drafted ? (draft.atoms.length ? "Weiterbauen" : "Weiterlernen") : startLabel(next)}
           onStart={() => start(next)}
@@ -141,36 +210,52 @@ export default function LearningPath({
 
       {daily && <DailyTask key={`${daily.day}-${daily.lesson.id}-${daily.section}`} task={daily} onAnswer={onDaily} />}
 
-      {groups.map(({ key, lessons: items }) => {
-        const count = items.filter((lesson) => doneIds.has(lesson.id)).length;
-        return (
-          <section key={key} aria-label={categoryLabel(key)} className="mt-12">
-            <div className="mb-5 flex items-baseline justify-between gap-6">
-              <h2 className="title min-w-0">{categoryLabel(key)}</h2>
-              <p className="figures shrink-0 text-mute">
-                {count} von {items.filter((lesson) => playable(lesson) || doneIds.has(lesson.id)).length}
-              </p>
-            </div>
-            <ul className={`${GRID} ${wide ? "lg:grid-cols-4" : ""}`}>
-              {items.map((lesson) => {
-                const state = doneIds.has(lesson.id) ? "done" : lesson === next ? "next" : "later";
-                return (
-                  <LessonSlot
-                    key={lesson.id}
-                    lesson={lesson}
-                    state={state}
-                    note={[formulaOf(lesson), statusOf(lesson, state)].filter(Boolean).join(" · ")}
-                    arrived={lesson.id === arrivedId}
-                    onStart={start}
-                  />
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
+      <div className="mt-14">
+        <h2 className="sr-only">Lernpfad</h2>
+        {foldable && (
+          <div className="mb-8">
+            <p className="figures mb-2.5 text-lead font-[650]">
+              {overall.done} von {overall.total} Lektionen geschafft
+            </p>
+            <Groove value={overall.done / overall.total} label="Fortschritt im Lernpfad" minimum={overall.done ? 0.02 : 0} />
+          </div>
+        )}
+        {chapters.map((chapter) => {
+          const open = isOpen(chapter);
+          const panelId = `chapter-${chapter.key.replace(/\W+/g, "-")}`;
+          return (
+            <section key={chapter.key} aria-label={chapter.title} className={foldable ? "border-t border-ink/10" : "mt-12"}>
+              <ChapterHead
+                chapter={chapter}
+                {...countOf(chapter.lessons)}
+                open={open}
+                foldable={foldable}
+                panelId={panelId}
+                onToggle={() => setToggled((last) => ({ ...last, [chapter.key]: !open }))}
+              />
+              {open && (
+                <ul id={panelId} className={`${GRID} ${wide ? "lg:grid-cols-4" : ""} ${foldable ? "pb-12 pt-5" : "mt-5"} ${toggled[chapter.key] ? "chapter-open" : ""}`}>
+                  {chapter.lessons.map((lesson) => {
+                    const state = doneIds.has(lesson.id) ? "done" : lesson === next ? "next" : "later";
+                    return (
+                      <LessonSlot
+                        key={lesson.id}
+                        lesson={lesson}
+                        state={state}
+                        note={[formulaOf(lesson), statusOf(lesson, state)].filter(Boolean).join(" · ")}
+                        arrived={lesson.id === arrivedId}
+                        onStart={start}
+                      />
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
 
-      {onRegister && next && <MoreLessons onRegister={onRegister} onLogin={onLogin} />}
+      {onRegister && next && <MoreLessons shown={new Set(chapters.map(({ key }) => key))} onRegister={onRegister} onLogin={onLogin} />}
 
       {failed && (
         <div role="status" className="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3">

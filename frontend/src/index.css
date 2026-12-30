@@ -458,6 +458,36 @@
     }
   }
 
+  /* --- Kapitel im Lernpfad ------------------------------------------------- */
+  .chapter-head {
+    display: flex;
+    width: 100%;
+    min-height: 88px;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 12px;
+    text-align: left;
+    touch-action: manipulation;
+  }
+
+  .chapter-open {
+    animation: fade-in 180ms ease both;
+  }
+
+  @media (min-width: 640px) {
+    .chapter-head {
+      gap: 1.5rem;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chapter-head:hover .title {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 0.2em;
+    }
+  }
+
   /* --- Umschalter, Auswahl, Schalter --------------------------------------- */
 
   .tabs {

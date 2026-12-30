@@ -9,6 +9,7 @@ import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
 import legalPath from "./utils/legalPath";
+import { inPathOrder } from "./utils/path";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
 import { recoveryLink } from "./utils/recoveryLink";
@@ -182,7 +183,7 @@ function InnerAppContent() {
       }
       const published = (await fetchPublishedLessons()) || [];
       const baseIds = new Set(BASE_LESSONS.map((lesson) => lesson.id));
-      setLessons([...BASE_LESSONS, ...published.filter((lesson) => !baseIds.has(lesson.id))]);
+      setLessons(inPathOrder([...BASE_LESSONS, ...published.filter((lesson) => !baseIds.has(lesson.id))]));
     } catch (err) {
       console.warn("Appwrite nicht verfügbar, verwende Demo-Daten:", err.message);
       setLessons(BASE_LESSONS);
