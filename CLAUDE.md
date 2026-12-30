@@ -9,7 +9,7 @@ strings and comments German.
 | Path | What it is |
 |------|------------|
 | `frontend/` | React 18 + Vite + Tailwind app, Appwrite Web SDK |
-| `backend/` | FastAPI service, almost all in `main.py` (~2500 lines) |
+| `backend/` | FastAPI service, almost all in `main.py` (~3200 lines); olympiad problems and attempts in `olympiad.py` |
 | `chem_spider/` | Scrapy spider; `scrapy.cfg` must stay at the repo root (Zyte deploy) |
 | `scripts/setup-env.sh` | Creates missing `.env` files from the templates |
 
@@ -32,7 +32,7 @@ Backend (in `backend/`, Python 3.11 as in CI):
 ```bash
 pip install -r requirements.txt pytest pytest-asyncio
 uvicorn main:app --reload
-ruff check main.py
+ruff check main.py olympiad.py
 pytest -v
 ```
 
@@ -67,6 +67,12 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    the Appwrite account (the API key needs `users.write`). Password reset runs
    directly against Appwrite; `utils/recoveryLink.js` reads the emailed link and
    removes the secret from the URL before analytics start.
+
+7. Olympiad problems (`backend/olympiad.py`, `/olympiad/*`) are never read from Appwrite by the app: the backend hands out
+   `solution` only with the submission. Grading runs in the frontend (`utils/grading/`); the backend checks that points
+   fit and pays 50 XP once per problem. Admins check and publish them in `admin/Problems.jsx`; a problem whose own
+   solution doesn't score full points can't be published. The learners' view doesn't exist yet
+   (plan: `docs/superpowers/plans/2026-12-30-olympiade-grundlage.md`).
 
 The standalone spider can also push items to `POST /scraped-data`.
 

@@ -58,7 +58,7 @@ backend() {
   cd "$copy/backend" || return 1
   "$env/bin/python" -m pip install -q -r requirements.txt pytest pytest-asyncio ruff==0.8.4 ||
     { failed+=("backend install"); return; }
-  step "backend lint" "$env/bin/python" -m ruff check main.py
+  step "backend lint" "$env/bin/python" -m ruff check main.py olympiad.py
   step "backend test" "$env/bin/python" -m pytest -q
 }
 

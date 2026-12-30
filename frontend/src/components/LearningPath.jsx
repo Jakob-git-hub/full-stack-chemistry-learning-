@@ -139,7 +139,7 @@ export default function LearningPath({
         <p className="late py-16 text-lead text-mute" role="status" aria-busy="true">Lektionen werden geladen …</p>
       )}
 
-      {daily && <DailyTask key={`${daily.lesson.id}-${daily.section}`} task={daily} onAnswer={onDaily} />}
+      {daily && <DailyTask key={`${daily.day}-${daily.lesson.id}-${daily.section}`} task={daily} onAnswer={onDaily} />}
 
       {groups.map(({ key, lessons: items }) => {
         const count = items.filter((lesson) => doneIds.has(lesson.id)).length;

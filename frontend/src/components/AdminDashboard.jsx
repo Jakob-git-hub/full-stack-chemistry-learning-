@@ -7,6 +7,7 @@ import ConfirmDelete from "./admin/ConfirmDelete";
 import Curriculum from "./admin/Curriculum";
 import ImportForm from "./admin/ImportForm";
 import Preview from "./admin/Preview";
+import Problems from "./admin/Problems";
 import { FormError } from "./kit/Fields";
 import Icon from "./kit/Icon";
 import Tabs from "./kit/Tabs";
@@ -15,6 +16,7 @@ import LearningTreeEditor from "./LearningTreeEditor";
 const VIEWS = [
   { id: "drafts", label: "Entwürfe" },
   { id: "tree", label: "Lernpfad" },
+  { id: "olympiad", label: "Olympiade" },
 ];
 const categoryOf = (lesson) => lesson.category || "Ohne Kategorie";
 const time = (lesson) => new Date(lesson.createdAt || 0).getTime();
@@ -180,7 +182,9 @@ export default function AdminDashboard({ onClose, onPublish }) {
         </div>
 
         <div id="admin-panel" role="tabpanel" aria-label={VIEWS.find(({ id }) => id === view).label} className="mt-10">
-          {view === "tree" ? (
+          {view === "olympiad" ? (
+            <Problems />
+          ) : view === "tree" ? (
             <LearningTreeEditor onLessonsChanged={onPublish} />
           ) : (
             <div className="grid gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1fr)_21rem]">
