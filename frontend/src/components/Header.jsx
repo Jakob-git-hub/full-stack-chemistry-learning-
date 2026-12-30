@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
 import { useUserProfile } from "../context/UserProfileContext";
 import { tintBrowser, useTheme } from "../utils/theme";
 import { MAX_HEARTS } from "../utils/hearts";
@@ -65,8 +64,7 @@ function Avatar({ user, size = 40 }) {
   );
 }
 
-function AccountMenu({ user, isAdmin, onNavigate }) {
-  const { logout } = useAuth();
+function AccountMenu({ user, isAdmin, onNavigate, onLogout }) {
   const { profile } = useUserProfile();
   const xp = profile?.xp ?? 0;
   const go = (close, target) => () => {
@@ -97,24 +95,25 @@ function AccountMenu({ user, isAdmin, onNavigate }) {
           <MenuRow icon={<Icon name="settings" />} onClick={go(close, "settings")}>Einstellungen</MenuRow>
           {isAdmin && <MenuRow icon={<Icon name="edit" />} onClick={go(close, "admin")}>Admin-Bereich</MenuRow>}
           <div className="mx-3 my-2 h-px bg-ink/10" />
-          <MenuRow icon={<Icon name="logout" />} onClick={() => { close(); logout(); }}>Abmelden</MenuRow>
+          <MenuRow icon={<Icon name="logout" />} onClick={() => { close(); onLogout(); }}>Abmelden</MenuRow>
         </>
       )}
     </Popover>
   );
 }
 
+// own: gibt es nur mit Profil. Gäste landeten sonst über vier Zeilen auf derselben Seite.
 const MOBILE = [
   { target: "skilltree", label: "Lernpfad", icon: "bond" },
   { target: "reference", label: "Nachschlagen", icon: "book" },
-  { target: "history", label: "Verlauf", icon: "history" },
-  { target: "badges", label: "Erfolge", icon: "award" },
-  { target: "settings", label: "Einstellungen", icon: "settings" },
+  { target: "history", label: "Verlauf", icon: "history", own: true },
+  { target: "badges", label: "Erfolge", icon: "award", own: true },
+  { target: "settings", label: "Einstellungen", icon: "settings", own: true },
   { target: "profile", label: "Profil", icon: "user" },
 ];
 
-function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
-  const { logout } = useAuth();
+function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLogout }) {
+  const { profile } = useUserProfile();
   const [theme, setTheme] = useTheme();
   const dark = theme === "dark";
   return (
@@ -130,7 +129,7 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
     >
       {(close) => (
         <nav aria-label="Mobile-Navigation">
-          {MOBILE.map(({ target, label, icon }) => (
+          {MOBILE.filter(({ own }) => profile || !own).map(({ target, label, icon }) => (
             <MenuRow key={target} icon={<Icon name={icon} />} onClick={() => { close(); onNavigate(target); }}>
               {label}
             </MenuRow>
@@ -145,7 +144,7 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
           )}
           <div className="mx-3 my-2 h-px bg-ink/10" />
           {user ? (
-            <MenuRow icon={<Icon name="logout" />} onClick={() => { close(); logout(); }}>Abmelden</MenuRow>
+            <MenuRow icon={<Icon name="logout" />} onClick={() => { close(); onLogout(); }}>Abmelden</MenuRow>
           ) : (
             <MenuRow icon={<Icon name="arrow-right" />} onClick={() => { close(); onLogin(); }}>Anmelden</MenuRow>
           )}
@@ -161,7 +160,7 @@ const PLACES = [
   { target: "profile", label: "Profil" },
 ];
 
-export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin }) {
+export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin, onLogout }) {
   useEffect(() => {
     tintBrowser(Boolean(show));
     return () => tintBrowser(false);
@@ -192,12 +191,17 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         ))}
       </nav>
 
-      {profile && !show && <Stats streak={streakOf(profile)} hearts={profile.hearts} />}
+      {/* Was Flamme und Herzen bedeuten, steht im Profil. */}
+      {profile && !show && (
+        <button type="button" title="Streak und Herzen im Profil ansehen" className="btn-quiet -mx-2 px-2" onClick={() => onNavigate("profile")}>
+          <Stats streak={streakOf(profile)} hearts={profile.hearts} />
+        </button>
+      )}
 
       <div className="hidden items-center gap-2 md:flex">
         <ThemeToggle />
         {user ? (
-          <AccountMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} />
+          <AccountMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogout={onLogout} />
         ) : (
           <button type="button" className="btn btn-foam" onClick={onLogin}>
             Anmelden
@@ -205,7 +209,7 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         )}
       </div>
       <div className="md:hidden">
-        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} />
+        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} onLogout={onLogout} />
       </div>
     </header>
   );

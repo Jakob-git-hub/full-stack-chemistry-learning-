@@ -3,6 +3,7 @@ import {
   categoryKey, categoryLabel, daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, sortCategories, startLabel, taskOf, teaser,
 } from "../utils/labels";
 import { sendMolecule } from "../utils/motion";
+import { buildSections } from "../utils/sections";
 import Icon from "./kit/Icon";
 import LessonSlot from "./LessonSlot";
 
@@ -36,6 +37,29 @@ function Next({ title, text, action, onStart }) {
   );
 }
 
+/** Was schon geschafft ist, wenn eine Lektion angefangen liegt. */
+function progressOf(draft, lesson) {
+  const atoms = draft.atoms.length;
+  if (atoms) return `Du hast schon ${plural(atoms, "Atom", "Atome")} gesetzt.`;
+  return `Du bist bei Schritt ${(draft.sectionIndex ?? 0) + 1} von ${buildSections(lesson).length}.`;
+}
+
+/** Für Gäste das Ende des Pfads: dass es weitergeht und wie. */
+function MoreLessons({ onRegister, onLogin }) {
+  return (
+    <section aria-labelledby="more-title" className="paper mt-14 rounded-panel px-6 py-8 sm:px-10 sm:py-10">
+      <h2 id="more-title" className="title">Hier geht es weiter</h2>
+      <p className="mt-2 max-w-[56ch] text-lead text-mute">
+        Mit einem kostenlosen Account kommen Lektionen zu organischer, anorganischer und physikalischer Chemie und zur Analytik dazu. Dein Fortschritt bleibt gespeichert.
+      </p>
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="button" className="btn btn-foam w-full sm:w-auto" onClick={onRegister}>Account erstellen</button>
+        <button type="button" className="btn-quiet w-full sm:w-auto" onClick={onLogin}>Anmelden</button>
+      </div>
+    </section>
+  );
+}
+
 /** Der Stand einer Lektion in einem Wort. */
 function statusOf(lesson, state) {
   if (state === "done") return isBuild(lesson) ? "gebaut" : "geschafft";
@@ -55,6 +79,8 @@ export default function LearningPath({
   intro = true,
   onStart,
   onRetry,
+  onRegister,
+  onLogin,
 }) {
   const doneIds = useMemo(() => new Set(completed.map(entryId)), [completed]);
   const groups = useMemo(() => groupByCategory(lessons), [lessons]);
@@ -85,12 +111,20 @@ export default function LearningPath({
       {intro && next && (
         <Next
           title={lessonName(next)}
-          text={drafted ? `Du hast schon ${plural(draft.atoms?.length ?? 0, "Atom", "Atome")} gesetzt.` : teaser(next.theory, lessonName(next)) || taskOf(next)?.question}
-          action={drafted ? "Weiterbauen" : startLabel(next)}
+          text={drafted ? progressOf(draft, next) : teaser(next.theory, lessonName(next)) || taskOf(next)?.question}
+          action={drafted ? (draft.atoms.length ? "Weiterbauen" : "Weiterlernen") : startLabel(next)}
           onStart={() => start(next)}
         />
       )}
-      {intro && !next && oldest && (
+      {intro && !next && onRegister && (
+        <Next
+          title="Der Anfang sitzt"
+          text="Alle Lektionen ohne Account sind geschafft. Mit einem kostenlosen Account geht es weiter."
+          action="Account erstellen"
+          onStart={onRegister}
+        />
+      )}
+      {intro && !next && !onRegister && oldest && (
         <Next
           title="Alles gebaut"
           text={`Am längsten her ist ${lessonName(oldest.lesson)}${oldest.when ? `, ${oldest.when}` : ""}. Sitzt es noch?`}
@@ -130,6 +164,8 @@ export default function LearningPath({
           </section>
         );
       })}
+
+      {onRegister && next && <MoreLessons onRegister={onRegister} onLogin={onLogin} />}
 
       {failed && (
         <div role="status" className="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3">

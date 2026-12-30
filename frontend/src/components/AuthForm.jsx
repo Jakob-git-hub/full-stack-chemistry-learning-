@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { client } from "../services/appwrite";
 import { explainAuthError } from "../utils/authErrors";
-import { Field, FormError } from "./kit/Fields";
+import { Field, FormError, PasswordField } from "./kit/Fields";
 
-const EMPTY = { email: "", password: "", name: "", confirmPassword: "" };
+const EMPTY = { email: "", password: "", name: "" };
 
 /** Anmelden und Registrieren. Den Wechsel dazwischen übernimmt die App über onSuccess("switch"). */
-export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot }) {
+export default function AuthForm({ mode = "login", onSuccess, onForgot }) {
   const { login, register } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +28,6 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot 
   const submit = async (event) => {
     event.preventDefault();
     if (joining) {
-      if (form.password !== form.confirmPassword) return setError("Passwörter stimmen nicht überein");
       if (form.password.length < 8) return setError("Passwort muss mindestens 8 Zeichen haben");
       if (!form.name.trim()) return setError("Name ist erforderlich");
     }
@@ -54,8 +53,13 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot 
       <form onSubmit={submit} className="mt-8 grid gap-5">
         {joining && <Field label="Name" type="text" autoComplete="name" {...field("name")} />}
         <Field label="E-Mail" type="email" autoComplete="email" {...field("email")} />
-        <Field label="Passwort" type="password" autoComplete={joining ? "new-password" : "current-password"} {...field("password")} />
-        {joining && <Field label="Passwort bestätigen" type="password" autoComplete="new-password" {...field("confirmPassword")} />}
+        <PasswordField
+          key={mode}
+          label="Passwort"
+          hint={joining ? "Mindestens 8 Zeichen." : undefined}
+          autoComplete={joining ? "new-password" : "current-password"}
+          {...field("password")}
+        />
         <FormError>{error}</FormError>
         <button type="submit" disabled={busy} className="btn btn-lg btn-core mt-1 w-full">
           {joining ? (busy ? "Erstelle Account …" : "Account erstellen") : busy ? "Melde an …" : "Anmelden"}
@@ -86,11 +90,6 @@ export default function AuthForm({ mode = "login", onSuccess, onAdmin, onForgot 
           {joining ? "Anmelden" : "Registrieren"}
         </button>
       </p>
-      {!joining && onAdmin && (
-        <button type="button" className="link min-h-[44px] text-mute" onClick={onAdmin}>
-          Zum Admin-Bereich
-        </button>
-      )}
       {demo && (
         <p className="mt-4 text-caption text-mute">
           Diese Demo läuft ohne Server. Anmelden geht hier nicht, dein Fortschritt bleibt in diesem Browser.

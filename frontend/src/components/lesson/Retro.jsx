@@ -12,6 +12,7 @@ export default function Retro({ challenge, onward, onComplete, onLoseHeart, onPr
   const [index, setIndex] = useState(0);
   const [choice, setChoice] = useState("");
   const [feedback, setFeedback] = useState(null);
+  const [wrong, setWrong] = useState([]);
   const [finished, setFinished] = useState(false);
   const heading = useRef(null);
 
@@ -27,11 +28,14 @@ export default function Retro({ challenge, onward, onComplete, onLoseHeart, onPr
     setFeedback(null);
   };
   const check = async () => {
-    if (!choice || solved) return;
+    if (!choice || solved || wrong.includes(choice)) return;
     const good = choice === step.reaction;
     setFeedback((was) => ({ good, turn: (was?.turn ?? 0) + 1, text: good ? `Richtig! ${step.content}` : TRY_AGAIN }));
     if (good) onProgress?.(((index + 1) / steps.length) * 0.95);
-    else await onLoseHeart?.();
+    else {
+      setWrong((list) => [...list, choice]);
+      await onLoseHeart?.();
+    }
   };
   const goOn = () => {
     if (last) {
@@ -42,6 +46,7 @@ export default function Retro({ challenge, onward, onComplete, onLoseHeart, onPr
     }
     setIndex(index + 1);
     setChoice("");
+    setWrong([]);
     setFeedback(null);
     heading.current?.focus();
   };
@@ -66,11 +71,11 @@ export default function Retro({ challenge, onward, onComplete, onLoseHeart, onPr
           <span className="figures block text-caption text-mute">Schritt {index + 1} von {steps.length}</span>
           <span className="name mt-0.5 block text-lead">Welche Reaktion führt zu diesem Molekül?</span>
         </h2>
-        <Choices key={index} options={options} value={choice} verdict={feedback && (solved ? "right" : "wrong")} rows onChoose={choose} />
+        <Choices key={index} options={options} value={choice} verdict={feedback && (solved ? "right" : "wrong")} wrong={wrong} rows onChoose={choose} />
         <TaskFoot
           onward={onward}
           label={!solved ? "Antwort prüfen" : last ? "Synthese abschließen" : "Nächster Schritt"}
-          disabled={!choice || finished}
+          disabled={!choice || finished || wrong.includes(choice)}
           onClick={solved ? goOn : check}
           feedback={feedback}
           help={help}

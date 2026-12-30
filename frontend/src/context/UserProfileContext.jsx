@@ -147,6 +147,7 @@ export function UserProfileProvider({ children, user }) {
   // Was Gäste vor der Anmeldung geschafft haben. Nur im Arbeitsspeicher: Ohne Account
   // speichert die App nichts, nach dem Schließen des Tabs ist es weg.
   const guestLessons = useRef(new Map());
+  const [guestCompleted, setGuestCompleted] = useState([]); // dasselbe zum Anzeigen, in der Form von completedLessons
 
   // -------------------------------------------------------------------------
   // Demo-Modus: Profil aus localStorage laden / speichern
@@ -178,6 +179,7 @@ export function UserProfileProvider({ children, user }) {
   const adoptGuestLessons = useCallback(async (completed) => {
     const waiting = [...guestLessons.current.values()];
     guestLessons.current.clear();
+    setGuestCompleted([]);
     const known = new Set(completed.map((e) => (typeof e === "string" ? e : e.lessonId)));
     let saved = false;
     for (const lesson of waiting) {
@@ -354,6 +356,10 @@ export function UserProfileProvider({ children, user }) {
           guestLessons.current.set(lessonId, {
             lessonId, xpReward, score, heartsRemaining, lessonTitle, lessonCategory, timeSpentSeconds: timeSpent,
           });
+          setGuestCompleted((list) => [
+            ...list.filter((entry) => entry.lessonId !== lessonId),
+            { lessonId, title: lessonTitle, category: lessonCategory, completedAt: new Date().toISOString() },
+          ]);
         }
         return;
       }
@@ -504,6 +510,7 @@ export function UserProfileProvider({ children, user }) {
 
   const value = {
     profile,
+    guestCompleted,
     loading,
     error,
     loseHeart,

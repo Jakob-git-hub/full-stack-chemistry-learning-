@@ -16,7 +16,7 @@ const names = () => screen.getAllByRole("heading", { level: 2 }).map((node) => n
 
 describe("LessonHistory", () => {
   beforeEach(() => {
-    context.profile = { completedLessons: [done("a", "03"), done("b", "05")] };
+    context.profile = { xp: 60, completedLessons: [done("a", "03"), done("b", "05")] };
   });
 
   it("listet Lektionen mit Datum, Zeit, Herzen und XP, die neueste zuerst", () => {
@@ -26,6 +26,13 @@ describe("LessonHistory", () => {
     expect(names()).toEqual(["Wasser", "Methan"]);
     expect(screen.getByText(/5\. Jan\. 2024/)).toBeInTheDocument();
     expect(screen.getAllByText("1:35 Min.")).toHaveLength(2);
+  });
+
+  it("verliert beim Wiederholen keine XP", () => {
+    context.profile = { xp: 30, completedLessons: [done("a", "03", { xpEarned: 0 })] };
+    render(<LessonHistory allLessons={LESSONS} />);
+    expect(screen.getByText("30 XP in 2 Minuten")).toBeInTheDocument();
+    expect(screen.queryByText(/· 0 XP/)).not.toBeInTheDocument();
   });
 
   it("filtert nach Bereich", () => {

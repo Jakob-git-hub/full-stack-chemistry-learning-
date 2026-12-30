@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { client } from "../services/appwrite";
 import { explainAuthError } from "../utils/authErrors";
-import { Field, FormError } from "./kit/Fields";
+import { Field, FormError, PasswordField } from "./kit/Fields";
 
 const FAILED = "Das hat nicht geklappt. Versuche es noch mal.";
 
@@ -76,13 +76,12 @@ function RequestLink({ email: initialEmail = "", onLogin }) {
 /** Schritt 2: Der Link aus der E-Mail führt hierher. */
 function NewPassword({ link, onLogin, onRequest }) {
   const { resetPassword } = useAuth();
-  const [form, setForm] = useState({ password: "", again: "" });
+  const [form, setForm] = useState({ password: "" });
   const [state, setState] = useState(link.userId && link.secret ? "ready" : "expired"); // ready | busy | done | expired
   const [error, setError] = useState("");
 
   const field = (name) => ({
     name,
-    type: "password",
     autoComplete: "new-password",
     required: true,
     value: form[name],
@@ -94,7 +93,6 @@ function NewPassword({ link, onLogin, onRequest }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (form.password !== form.again) return setError("Passwörter stimmen nicht überein");
     if (form.password.length < 8) return setError("Passwort muss mindestens 8 Zeichen haben");
     setError("");
     setState("busy");
@@ -126,8 +124,7 @@ function NewPassword({ link, onLogin, onRequest }) {
   return (
     <Page title="Neues Passwort" lead="Mindestens 8 Zeichen.">
       <form onSubmit={submit} className="mt-8 grid gap-5">
-        <Field label="Neues Passwort" {...field("password")} />
-        <Field label="Passwort bestätigen" {...field("again")} />
+        <PasswordField label="Neues Passwort" {...field("password")} />
         <FormError>{error}</FormError>
         <button type="submit" disabled={state === "busy"} className="btn btn-lg btn-core mt-1 w-full">
           {state === "busy" ? "Speichere …" : "Passwort speichern"}

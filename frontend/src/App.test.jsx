@@ -32,7 +32,9 @@ describe("App", () => {
     vi.clearAllMocks();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Schritte im Verlauf laufen nach; erst danach räumt setupTests ihn leer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     localStorage.clear();
     localStorage.removeItem("chemvibe_theme");
   });
@@ -216,5 +218,41 @@ describe("App", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByRole("tab", { name: "Periodensystem" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lektion starten: Methan aufbauen" })).toBeInTheDocument();
+  });
+
+  describe("Zurück-Taste", () => {
+    const back = () => act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    const openMethane = async () => {
+      fetchPublishedLessons.mockResolvedValue([]);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" }));
+      await screen.findByRole("button", { name: "Losbauen" });
+    };
+
+    it("führt aus der Lektion auf den Lernpfad", async () => {
+      await openMethane();
+      await back();
+      expect(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Losbauen" })).not.toBeInTheDocument();
+    });
+
+    it("führt vom Nachschlagen in die wartende Lektion", async () => {
+      await openMethane();
+      fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
+      await screen.findByRole("button", { name: "Zurück zur Lektion" });
+      await back();
+      expect(await screen.findByRole("button", { name: "Losbauen" })).toBeVisible();
+      expect(screen.queryByRole("tab", { name: "Periodensystem" })).not.toBeInTheDocument();
+    });
+
+    it("öffnet nach dem Neuladen dieselbe Lektion", async () => {
+      window.history.replaceState({ chemvibe: [{ view: "skilltree" }, { view: "lesson-in-progress", lessonId: "demo-2" }] }, "");
+      fetchPublishedLessons.mockResolvedValue([]);
+      render(<App />);
+      expect(await screen.findByText("Methanol aufbauen")).toBeInTheDocument();
+    });
   });
 });

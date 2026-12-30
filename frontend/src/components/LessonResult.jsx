@@ -196,7 +196,7 @@ export default function LessonResult({
         )}
         {mistakes && (
           <button type="button" className="btn-quiet" onClick={onReviewMistakes}>
-            Fehler wiederholen
+            Lektion wiederholen
           </button>
         )}
         <Share

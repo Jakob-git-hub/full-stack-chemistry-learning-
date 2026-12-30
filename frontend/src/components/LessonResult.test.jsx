@@ -109,7 +109,7 @@ describe("LessonResult", () => {
 
   it("ruft onReviewMistakes auf", () => {
     render(<LessonResult {...defaultProps} />);
-    fireEvent.click(screen.getByText(/Fehler wiederholen/));
+    fireEvent.click(screen.getByText(/Lektion wiederholen/));
     expect(defaultProps.onReviewMistakes).toHaveBeenCalled();
   });
 

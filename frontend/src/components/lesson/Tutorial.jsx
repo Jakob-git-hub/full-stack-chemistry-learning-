@@ -36,9 +36,9 @@ export default function Tutorial({ challenge, onward, onComplete, onProgress, xp
         </ol>
         <div className="flex flex-wrap items-center gap-3 [grid-area:foot] lg:sticky lg:bottom-10 lg:self-end">
           {onward ? (
-            <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={onward.go}>
+            <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={onward.busy} onClick={onward.go}>
               {onward.label}
-              <Icon name="arrow-right" />
+              {!onward.busy && <Icon name="arrow-right" />}
             </button>
           ) : (
             <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={completed} onClick={finish}>

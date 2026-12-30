@@ -34,7 +34,7 @@ function Entry({ entry, onRetry }) {
       <h2 className="name min-w-0 hyphens-auto [grid-area:name] [overflow-wrap:anywhere]">{name}</h2>
       <p className="figures whitespace-nowrap text-caption text-mute [grid-area:date] md:text-right md:text-body">
         {formatDate(entry.completedAt)}
-        <span className="md:hidden"> · {entry.xpEarned ?? 0} XP</span>
+        {entry.xpEarned > 0 && <span className="md:hidden"> · {entry.xpEarned} XP</span>}
       </p>
       <p className="figures hidden text-right md:block">
         <span className="sr-only">Zeit: </span>
@@ -45,7 +45,7 @@ function Entry({ entry, onRetry }) {
         {entry.heartsRemaining ?? "–"}
       </p>
       <p className="figures hidden text-right font-[650] md:block">
-        {entry.xpEarned ?? 0}
+        {entry.xpEarned > 0 ? entry.xpEarned : "–"}
         <span className="sr-only"> XP</span>
       </p>
       <div className="text-right [grid-area:action]">
@@ -80,7 +80,8 @@ export default function LessonHistory({ allLessons = [], onRetry }) {
   const shown = category === "all" ? entries : entries.filter((entry) => categoryOf(entry) === category);
   const visible = all ? shown : shown.slice(0, FIRST);
   const seconds = entries.reduce((sum, entry) => sum + (entry.timeSpentSeconds || 0), 0);
-  const xp = entries.reduce((sum, entry) => sum + (entry.xpEarned || 0), 0);
+  // Nicht aus den Einträgen: Wer eine Lektion wiederholt, bekommt dort 0 XP eingetragen, behält aber seine.
+  const xp = profile?.xp ?? 0;
 
   if (entries.length === 0) {
     const first = allLessons[0];

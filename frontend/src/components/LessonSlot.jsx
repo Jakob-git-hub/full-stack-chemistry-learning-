@@ -30,7 +30,7 @@ export default function LessonSlot({ lesson, state, note, arrived = false, onSta
           className="max-w-[20rem]"
           style={arrived ? { viewTransitionName: "molecule" } : undefined}
         />
-        <span className="name mt-4 block text-lead leading-6 [overflow-wrap:anywhere]">{lessonName(lesson)}</span>
+        <span className="name mt-4 block hyphens-auto leading-6 [hyphenate-limit-chars:15_5_5] [overflow-wrap:anywhere] sm:text-lead">{lessonName(lesson)}</span>
         <span className="mt-1 block text-caption text-mute">{note}</span>
       </button>
     </li>

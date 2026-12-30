@@ -669,9 +669,9 @@ export default function MoleculeBuilder({
       <div className="builder-foot">
         <Help challenge={challenge} onReadManual={onReadManual} />
         {onward ? (
-          <button type="button" className="btn btn-lg btn-core grow sm:grow-0" onClick={onward.go}>
+          <button type="button" className="btn btn-lg btn-core grow sm:grow-0" disabled={onward.busy} onClick={onward.go}>
             {onward.label}
-            <Icon name="arrow-right" />
+            {!onward.busy && <Icon name="arrow-right" />}
           </button>
         ) : (
           <button

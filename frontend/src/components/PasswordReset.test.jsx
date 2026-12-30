@@ -10,9 +10,8 @@ vi.mock("../services/appwrite", () => ({ client: { config: { project: "p" } } })
 
 const link = { userId: "u1", secret: "s1" };
 const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const save = (password, again = password) => {
+const save = (password) => {
   type("Neues Passwort", password);
-  type("Passwort bestätigen", again);
   fireEvent.click(screen.getByRole("button", { name: "Passwort speichern" }));
 };
 
@@ -39,10 +38,8 @@ describe("PasswordReset", () => {
     expect(onLogin).toHaveBeenCalled();
   });
 
-  it("prüft Länge und Wiederholung, bevor es etwas schickt", () => {
+  it("prüft die Länge, bevor es etwas schickt", () => {
     render(<PasswordReset link={link} />);
-    save("geheim123", "anders123");
-    expect(screen.getByRole("alert")).toHaveTextContent("Passwörter stimmen nicht überein");
     save("kurz");
     expect(screen.getByRole("alert")).toHaveTextContent("mindestens 8 Zeichen");
     expect(resetPassword).not.toHaveBeenCalled();
