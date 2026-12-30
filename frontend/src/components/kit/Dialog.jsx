@@ -7,7 +7,7 @@ const IN = { duration: 0.22, ease: EASE_OUT };
 const OUT = { duration: 0.16, ease: EASE_OUT };
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]';
 
-function Panel({ label, labelledBy, onClose, full, className, children }) {
+function Panel({ label, labelledBy, onClose, className, children }) {
   const panel = useRef(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -45,7 +45,7 @@ function Panel({ label, labelledBy, onClose, full, className, children }) {
   }, []);
 
   return (
-    <div className={`pointer-events-none fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto overscroll-contain sm:p-8 ${full ? "grid-rows-[minmax(max-content,1fr)] sm:items-start" : "p-4"}`}>
+    <div className="pointer-events-none fixed inset-0 z-50 grid grid-cols-[minmax(0,1fr)] place-items-center overflow-y-auto overscroll-contain p-4 sm:p-8">
       <motion.div
         ref={panel}
         role="dialog"
@@ -56,7 +56,7 @@ function Panel({ label, labelledBy, onClose, full, className, children }) {
         initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1, transition: IN }}
         exit={{ opacity: 0, scale: 0.97, transition: OUT }}
-        className={`pointer-events-auto relative w-full bg-paper shadow-dialog outline-none focus-visible:outline-none ${full ? "max-sm:min-h-dvh sm:rounded-panel" : "rounded-panel"} ${className}`}
+        className={`pointer-events-auto relative w-full bg-paper shadow-dialog outline-none rounded-panel focus-visible:outline-none ${className}`}
       >
         {children}
       </motion.div>
@@ -64,11 +64,8 @@ function Panel({ label, labelledBy, onClose, full, className, children }) {
   );
 }
 
-/**
- * Ein Blatt über der abgedunkelten Seite. Esc und ein Klick daneben schließen es. full füllt auf dem Telefon den
- * Bildschirm und hängt sonst oben, damit beim Wechseln des Inhalts nichts springt.
- */
-export default function Dialog({ open, onClose, label, labelledBy, full = false, className = "max-w-md p-6 sm:p-8", children }) {
+/** Ein Blatt über der abgedunkelten Seite. Esc und ein Klick daneben schließen es. */
+export default function Dialog({ open, onClose, label, labelledBy, className = "max-w-md p-6 sm:p-8", children }) {
   return createPortal(
     <AnimatePresence>
       {open && [
@@ -80,7 +77,7 @@ export default function Dialog({ open, onClose, label, labelledBy, full = false,
           exit={{ opacity: 0, transition: OUT }}
           onClick={onClose}
         />,
-        <Panel key="panel" label={label} labelledBy={labelledBy} onClose={onClose} full={full} className={className}>
+        <Panel key="panel" label={label} labelledBy={labelledBy} onClose={onClose} className={className}>
           {children}
         </Panel>,
       ]}

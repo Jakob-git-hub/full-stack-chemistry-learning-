@@ -1,5 +1,3 @@
-import { useState } from "react";
-import Dialog from "../kit/Dialog";
 import Icon from "../kit/Icon";
 import Tabs from "../kit/Tabs";
 import FreeBuilder from "./FreeBuilder";
@@ -11,27 +9,28 @@ const TABS = [
 ];
 
 /**
- * Nachschlagen, von überall aus: liegt über der Seite, ohne sie zu verlassen.
- * Bleibt eingehängt, damit beim nächsten Öffnen alles liegt, wo es lag. Im
- * Browser gespeichert wird nichts.
+ * Nachschlagen: eine Seite wie Lernpfad und Profil. Reiter, Element und
+ * Zeichnung (state) hält der Aufrufer, damit beim nächsten Besuch alles liegt,
+ * wo es lag. Wartet eine Lektion, führt onBackToLesson zu ihr zurück.
  */
-export default function Reference({ open, sound = false, onClose }) {
-  const [tab, setTab] = useState("elements");
-  const [element, setElement] = useState(6); // Kohlenstoff: Um ihn geht es hier meistens.
-  const [draft, setDraft] = useState(null);
+export default function Reference({ state, sound = false, onChange, onBackToLesson }) {
+  const { tab, element, draft } = state;
   return (
-    <Dialog open={open} onClose={onClose} labelledBy="reference-title" full className="max-w-[72rem] px-4 pb-8 pt-4 sm:p-8">
-      <div className="reference-head">
-        <h2 id="reference-title" className="title">Nachschlagen</h2>
-        <Tabs tabs={TABS} value={tab} onChange={setTab} label="Nachschlagen" panelId="reference-panel" />
-        <button type="button" className="btn-quiet -mr-2.5" aria-label="Schließen" onClick={onClose}>
-          <Icon name="close" />
-        </button>
+    <div className="reference mx-auto max-w-page px-5 pb-20 pt-2 sm:px-8">
+      <h1 className="sr-only">Nachschlagen</h1>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        {onBackToLesson && (
+          <button type="button" className="btn btn-foam self-start md:order-last md:ml-auto md:self-auto" onClick={onBackToLesson}>
+            <Icon name="arrow-left" />
+            Zurück zur Lektion
+          </button>
+        )}
+        <Tabs tabs={TABS} value={tab} onChange={(next) => onChange({ tab: next })} label="Nachschlagen" panelId="reference-panel" />
       </div>
-      <div role="tabpanel" id="reference-panel" aria-labelledby={`reference-panel-${tab}`} className="mt-5">
-        {tab === "elements" && <PeriodicTable selected={element} onSelect={setElement} />}
-        {tab === "builder" && <FreeBuilder draft={draft} sound={sound} onDraft={(next) => setDraft(next.atoms.length ? next : null)} />}
+      <div role="tabpanel" id="reference-panel" aria-labelledby={`reference-panel-${tab}`} className="mt-6">
+        {tab === "elements" && <PeriodicTable selected={element} onSelect={(next) => onChange({ element: next })} />}
+        {tab === "builder" && <FreeBuilder draft={draft} sound={sound} onDraft={(next) => onChange({ draft: next.atoms.length ? next : null })} />}
       </div>
-    </Dialog>
+    </div>
   );
 }

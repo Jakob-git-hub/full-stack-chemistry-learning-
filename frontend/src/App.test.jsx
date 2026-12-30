@@ -154,10 +154,26 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("öffnet das Nachschlagewerk mitten in der Lektion, ohne den Aufbau zu verlieren", async () => {
+  it("zeigt Nachschlagen als Seite und merkt sich, was dort offen liegt", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);
-    expect(screen.queryByRole("button", { name: "Nachschlagen" })).not.toBeInTheDocument(); // nicht auf der Startseite
+    const header = within(await screen.findByRole("navigation", { name: "Hauptnavigation" }));
+    fireEvent.click(header.getByRole("button", { name: "Nachschlagen" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Gold,/ }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(header.getByRole("button", { name: "Nachschlagen" })).toHaveAttribute("aria-current", "page");
+    expect(document.title).toBe("Nachschlagen – ChemVibe");
+    expect(screen.queryByRole("button", { name: "Zurück zur Lektion" })).not.toBeInTheDocument();
+
+    fireEvent.click(header.getByRole("button", { name: "Lernpfad" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Gold,/ })).not.toBeInTheDocument());
+    fireEvent.click(header.getByRole("button", { name: "Nachschlagen" }));
+    expect(await screen.findByRole("button", { name: /^Gold,/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("schlägt mitten in der Lektion nach und kommt zum selben Aufbau zurück", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Losbauen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Kohlenstoff hinzufügen" }));
@@ -167,11 +183,23 @@ describe("App", () => {
     const progress = screen.getByRole("progressbar").getAttribute("aria-valuenow");
 
     fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
-    const dialog = await screen.findByRole("dialog", { name: "Nachschlagen" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(await screen.findByRole("button", { name: "Zurück zur Lektion" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Periodensystem" })).not.toBeInTheDocument());
     expect(atoms()).toEqual(built);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", progress);
     expect(screen.getByText("3 von 3 Herzen")).toBeInTheDocument();
+  });
+
+  it("lässt die wartende Lektion los, sobald man auf den Lernpfad wechselt", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nachschlagen" }));
+    await screen.findByRole("button", { name: "Zurück zur Lektion" });
+    fireEvent.click(screen.getByRole("button", { name: "Lernpfad" }));
+    await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" });
+    fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
+    await screen.findByRole("tab", { name: "Periodensystem" });
+    expect(screen.queryByRole("button", { name: "Zurück zur Lektion" })).not.toBeInTheDocument();
   });
 });

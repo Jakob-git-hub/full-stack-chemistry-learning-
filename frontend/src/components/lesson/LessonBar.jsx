@@ -30,7 +30,7 @@ export default function LessonBar({ value, hearts, onBack, onPause, onLookup }) 
           <Stats hearts={hearts} />
         </span>
         {onLookup && (
-          <button type="button" className="btn-quiet" title="Nachschlagen" aria-label="Nachschlagen" aria-haspopup="dialog" onClick={onLookup}>
+          <button type="button" className="btn-quiet" title="Nachschlagen" aria-label="Nachschlagen" onClick={onLookup}>
             <Icon name="book" size={22} />
           </button>
         )}
