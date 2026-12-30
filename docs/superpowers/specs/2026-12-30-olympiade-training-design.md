@@ -48,15 +48,15 @@ Teilaufgaben. Danach: Punkte, eigene Antwort, richtige Antwort und Lösungsweg j
 
 | Antwortart | Eingabe | Bewertung |
 |---|---|---|
-| Ankreuzen | eine oder mehrere Antworten | jedes richtige Kreuz zählt, jedes falsche zieht gleich viel ab, nie unter 0 |
+| Ankreuzen | eine oder mehrere Antworten | alles richtig: volle Punkte; genau ein Kreuz zu viel oder zu wenig: halbe Punkte, sonst 0. Gibt es nur eine richtige Antwort: voll oder 0 |
 | Zahl | Zahlenfeld, Einheit steht dahinter; Komma, Punkt und `1,5e-3` gelten | richtig innerhalb der Toleranz der Aufgabe (Standard 2 %) |
 | Reaktionsgleichung | Textfeld, z. B. `N2 + 3 H2 -> 2 NH3`, Vorschau mit tiefgestellten Zahlen | Stoffe und Verhältnis der Koeffizienten müssen stimmen; Reihenfolge und Vielfache sind egal; richtige Stoffe, falsch ausgeglichen: halbe Punkte |
 | Kurzantwort | Formel oder Name | Liste gültiger Schreibweisen je Aufgabe |
 | Struktur | Molekülbaukasten; Wasserstoffe dürfen fehlen | gleiche Struktur wie das Ziel |
 | Selbst bewertet | Lösung auf Papier, optional Stichworte | nach der Abgabe Musterlösung und Punkteliste zum Abhaken |
 
-**Folgefehler:** Baut eine Teilaufgabe auf einem berechneten Wert auf, nennt sie einen Ersatzwert
-(„Falls du a) nicht gelöst hast, rechne mit 0,25 mol“). Das Ergebnis mit dem Ersatzwert gilt voll.
+**Folgefehler:** Wie in der Übungsklausur („Weiter mit: …“) gibt es Zwischenwerte zum Weiterrechnen. Baut eine Teilaufgabe auf einem berechneten Wert auf, nennt sie einen
+Ersatzwert („Weiter mit: 0,25 mol“). Das Ergebnis mit dem Ersatzwert und das mit dem richtigen Wert gelten beide voll.
 
 ### Probeklausur
 
@@ -138,7 +138,7 @@ Zeichnen von Mechanismen in der App, gekürzte Klausuren.
 ## Meine Festlegungen, bitte prüfen
 
 1. Eigener Hauptreiter statt eines Bereichs im Lernpfad.
-2. Falsche Kreuze ziehen Punkte ab. Wie das offizielle Schema zählt, habe ich nicht geprüft.
+2. Halbe Punkte bei genau einem Fehler im Ankreuzen. Die offizielle Musterlösung nennt dafür keine Regel.
 3. Die Klausuruhr läuft weiter, wenn man die App schließt.
 4. 50 XP je Aufgabe, einmalig, ab der Hälfte der Punkte.
 5. Start mit 8 Aufgaben; neues Lehrplanthema „Metallorganische Chemie“.
