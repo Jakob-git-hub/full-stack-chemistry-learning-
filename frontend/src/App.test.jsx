@@ -167,7 +167,7 @@ describe("App", () => {
     const progress = screen.getByRole("progressbar").getAttribute("aria-valuenow");
 
     fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
-    const dialog = await screen.findByRole("dialog", { name: "Periodensystem" });
+    const dialog = await screen.findByRole("dialog", { name: "Nachschlagen" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(atoms()).toEqual(built);

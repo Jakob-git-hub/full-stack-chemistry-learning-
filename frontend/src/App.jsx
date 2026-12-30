@@ -405,7 +405,7 @@ function InnerAppContent() {
       {view !== "lesson-in-progress" && <Footer />}
       {(lookup === "open" || lookup === "closed") && (
         <Suspense fallback={null}>
-          <Reference open={lookup === "open"} onClose={() => setLookup("closed")} />
+          <Reference open={lookup === "open"} sound={profile?.settings?.sound ?? true} onClose={() => setLookup("closed")} />
         </Suspense>
       )}
       {lookup === "failed" && (

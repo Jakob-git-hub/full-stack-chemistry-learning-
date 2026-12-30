@@ -1391,7 +1391,7 @@
       row-gap: 0.5rem;
     }
 
-    .builder > :first-child {
+    .builder:not(.is-free) > :first-child {
       display: flex;
       align-items: baseline;
       gap: 1rem;
@@ -1402,7 +1402,7 @@
       white-space: nowrap;
     }
 
-    .builder > :first-child p {
+    .builder:not(.is-free) > :first-child p {
       font-size: 0.9375rem;
       margin: 0;
     }
@@ -2051,6 +2051,76 @@
     height: 1rem;
     border-radius: 4px;
     background: linear-gradient(90deg in oklch, oklch(var(--el-low)), oklch(var(--el-high)));
+  }
+
+  /* --- Freier Baukasten ---------------------------------------------------- */
+  .builder.is-free {
+    min-height: 0;
+    padding-bottom: 0;
+    grid-template-rows: minmax(auto, 1fr) auto;
+    height: max(30rem, 100dvh - 13.5rem);
+  }
+
+  @media (min-width: 640px) {
+    .builder.is-free {
+      height: clamp(24rem, 100dvh - 17rem, 40rem);
+    }
+  }
+
+  .builder.is-free > .btn {
+    order: 2;
+  }
+
+  .tray-plain {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 3.5rem));
+    gap: 2px;
+  }
+
+  .board .board-controls .tray-plain .well {
+    min-width: 0;
+    padding: 4px 0;
+  }
+
+  @media (min-width: 640px) {
+    .tray-plain {
+      grid-template-columns: repeat(10, 3.5rem);
+    }
+  }
+
+  /* Quer gehaltenes Telefon: Die Ablage steht neben der Fläche. */
+  @media (min-width: 640px) and (max-height: 500px) {
+    .tray-plain {
+      grid-template-columns: repeat(5, 3.25rem);
+    }
+
+    .builder.is-free {
+      height: 20rem;
+    }
+  }
+
+  .free-model {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .free-model .stage {
+    height: min(52dvh, 34rem);
+    min-height: 16rem;
+    margin: 0;
+    background: oklch(var(--foam));
+  }
+
+  @media (min-width: 1024px) {
+    .free-model {
+      grid-template-columns: minmax(0, 1fr) 18rem;
+      align-items: center;
+      gap: 2.5rem;
+    }
+
+    .free-model .stage {
+      height: clamp(24rem, 100dvh - 17rem, 40rem);
+    }
   }
 
   /* --- Papier ------------------------------------------------------------ */

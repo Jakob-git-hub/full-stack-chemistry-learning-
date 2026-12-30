@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  boardReducer, bondKey, boundsOfView, grabbed, holeAngles, initialBoard, isClosed, planAdd, planDrop,
+  boardReducer, bondKey, boundsOfView, fragmentOf, grabbed, holeAngles, initialBoard, isClosed, planAdd, planDrop,
   possibleBonds, refuseBond, usedSites, viewOf, GRID, WORLD,
 } from "../utils/board";
 import { checkMolecule } from "../utils/checkMolecule";
@@ -128,6 +128,8 @@ export default function MoleculeBuilder({
   onProgress,
   onBuilt,
   onComplete,
+  free = false, // ohne Aufgabe: bauen, was man will, und im Raum ansehen
+  onShow, // (Molekül) → Hinweis, warum es noch nicht geht, oder nichts
 }) {
   const { question, palette_atoms, target_atoms } = challenge ?? {};
   const preplaced = challenge?.preplaced_atoms ?? NO_ATOMS;
@@ -144,7 +146,7 @@ export default function MoleculeBuilder({
     return { atoms, parts: atoms.length + bonds };
   }, [challenge, model, target_atoms]);
   const palette = useMemo(() => paletteFor(palette_atoms, target.atoms), [palette_atoms, target.atoms]);
-  const orders = ORDERS.filter(({ value }) => value < 3 || challenge?.target_smiles?.includes("#"));
+  const orders = ORDERS.filter(({ value }) => free || value < 3 || challenge?.target_smiles?.includes("#"));
 
   // --- Zustand ------------------------------------------------------------
   const [state, dispatch] = useReducer(boardReducer, null, () => initialBoard({ preplaced, draft }));
@@ -161,7 +163,7 @@ export default function MoleculeBuilder({
   const [checking, setChecking] = useState(false);
   const solved = Boolean(result?.correct);
 
-  const size = useBoardSize(frame, Math.max(1, Math.sqrt(target.atoms.length / 10)));
+  const size = useBoardSize(frame, free ? 1.35 : Math.max(1, Math.sqrt(target.atoms.length / 10)));
   const scale = size?.scale ?? 1;
   const view = useMemo(() => (size ? viewOf(size) : { x: 0, y: 0, ...WORLD }), [size]);
   const bounds = useMemo(() => boundsOfView(view), [view]);
@@ -362,6 +364,7 @@ export default function MoleculeBuilder({
       change({ type: "undo" });
     }
     if (event.key === "Escape" && (bondMode || picked)) {
+      event.stopPropagation(); // Erst die Auswahl aufheben, dann einen Dialog darum herum schließen.
       setBondMode(false);
       setPicked(null);
     }
@@ -371,18 +374,12 @@ export default function MoleculeBuilder({
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const judge = useEvent(() => {
-    const outcome = checkMolecule(state, challenge);
-    setChecking(false);
-    setBondMode(false);
-    hush();
-    setResult((last) => ({ ...outcome, turn: (last?.turn ?? 0) + 1 }));
-    if (!outcome.correct) return;
+  /** Was auf der Fläche liegt, in Fensterpixeln: So kann es in der nächsten Ansicht am selben Fleck liegen. */
+  const snapshot = () => {
     const index = new Map(atoms.map((atom, i) => [atom.id, i]));
-    // In Fensterpixeln: So liegt das Molekül in der nächsten Ansicht am selben Fleck.
     const box = canvas.current.getBoundingClientRect();
     const unit = box.width ? box.width / view.width : 1;
-    onBuilt?.({
+    return {
       unit,
       atoms: atoms.map(({ type, symbol, x, y }) => ({
         type,
@@ -391,7 +388,21 @@ export default function MoleculeBuilder({
         y: box.top + (y - view.y) * unit,
       })),
       bonds: bonds.map((bond) => ({ a: index.get(bond.atom1), b: index.get(bond.atom2), order: bond.order ?? 1 })),
-    });
+    };
+  };
+  const show = () => {
+    const problem = onShow(snapshot());
+    if (problem) setNotice((last) => ({ text: problem, id: null, turn: last.turn + 1 }));
+  };
+
+  const judge = useEvent(() => {
+    const outcome = checkMolecule(state, challenge);
+    setChecking(false);
+    setBondMode(false);
+    hush();
+    setResult((last) => ({ ...outcome, turn: (last?.turn ?? 0) + 1 }));
+    if (!outcome.correct) return;
+    onBuilt?.(snapshot());
     onComplete?.(xpReward);
   });
 
@@ -429,6 +440,7 @@ export default function MoleculeBuilder({
   else if (solved) coach = "";
   else if (atoms.length === 0) coach = "Tippe unten auf ein Atom.";
   else if (offers.length) coach = offers.length > 1 ? "Tippe auf die orangen Linien." : "Tippe auf die orange Linie.";
+  else if (free) coach = closed || fragmentOf(atoms[0].id, bonds).size === atoms.length ? "Fehlende Wasserstoffe kommen in 3D von selbst dazu." : "Noch sind nicht alle Atome verbunden.";
   else if (closed) coach = "Fertig? Dann lass es prüfen.";
   else if (needsOrder > 1 && joined.length > 0 && joined.every((bond) => bond.order === 1) && !missing.some(({ type }) => type !== "hydrogen"))
     coach = pickedBond
@@ -443,16 +455,17 @@ export default function MoleculeBuilder({
   const jolt = notice.turn % 2 ? "shake" : "shake-again";
 
   return (
-    <div className="builder mx-auto grid w-full max-w-[60rem] gap-y-4 px-5 sm:px-8" onKeyDown={keyBoard}>
-      <div>
+    <div className={`builder mx-auto grid w-full gap-y-4 ${free ? "is-free" : "max-w-[60rem] px-5 sm:px-8"}`} onKeyDown={keyBoard}>
+      {!free && <div>
         <h1 className="title sm:text-[1.75rem] sm:tracking-[-0.01em]">
           {task.title}
           {task.formula && <span className="ml-3 whitespace-nowrap font-[650] text-mute">{task.formula}</span>}
         </h1>
         <p className="mt-1 text-mute sm:text-lead">{task.detail}</p>
-      </div>
+      </div>}
 
-      <div className="board recess relative" style={{ viewTransitionName: "molecule" }}>
+      {/* Der freie Baukasten kann über einer Lektion liegen; jeden Namen darf es nur einmal geben. */}
+      <div className="board recess relative" style={free ? undefined : { viewTransitionName: "molecule" }}>
         {/* Sagt immer, was als Nächstes geht. Feste Höhe, damit die Atome liegen bleiben. */}
         <div role="status" className="board-status pointer-events-none relative z-20 h-14 shrink-0 pl-5 pr-28 pt-4 font-[600] leading-5 sm:h-16 sm:pl-6 sm:pt-5">
           {solved ? (
@@ -585,6 +598,7 @@ export default function MoleculeBuilder({
           <Tray
             items={palette}
             scale={scale}
+            plain={free}
             onAdd={add}
             onCarry={(item, event) => setCarry({ item, point: toWorld(event) })}
             onDrop={(item, event) => {
@@ -646,6 +660,12 @@ export default function MoleculeBuilder({
         </div>
       </div>
 
+      {free ? (
+        <button type="button" className={`btn btn-lg w-full sm:w-auto sm:justify-self-end ${atoms.length ? "btn-core" : "btn-foam"}`} onClick={show}>
+          <Icon name="rotate" />
+          In 3D ansehen
+        </button>
+      ) : (
       <div className="builder-foot">
         <Help challenge={challenge} onReadManual={onReadManual} />
         {onward ? (
@@ -665,6 +685,7 @@ export default function MoleculeBuilder({
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }

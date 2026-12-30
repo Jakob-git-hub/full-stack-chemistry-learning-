@@ -55,7 +55,7 @@ function useSize(box) {
   return size;
 }
 
-function ModelStage({ model, challenge, name, built = null, missing = null, named = true, sound, landed, onLand }) {
+function ModelStage({ model, challenge, name, built = null, missing = null, named = true, stay = false, sound, landed, onLand }) {
   const id = `stage${useId().replace(/\W/g, "")}`;
   const box = useRef(null);
   const svg = useRef(null);
@@ -151,14 +151,14 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
     if (!grip) return;
     hand.current = null;
     setHeld(false);
-    if (still) return show.current.rest();
+    if (still) return stay ? undefined : show.current.rest();
     const recent = grip.trail.filter(({ t }) => event.timeStamp - t < 90);
     const sum = (key) => recent.reduce((total, step) => total + step[key], 0);
     const time = Math.max(16, recent.length ? event.timeStamp - recent[0].t : 16);
     const [dx, dy] = [sum("dx"), sum("dy")];
     const tap = grip.moved < 0.03;
     if (!tap) learned();
-    return show.current.release({ axis: [dy || 1e-6, dx, 0], speed: Math.min(0.02, Math.hypot(dx, dy) / time), tap });
+    return show.current.release({ axis: [dy || 1e-6, dx, 0], speed: Math.min(0.02, Math.hypot(dx, dy) / time), tap, stay });
   };
 
   const key = (event) => {
@@ -259,7 +259,7 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
           </g>
         </svg>
       ) : (
-        <CutOut challenge={challenge} state="done" width={720} height={560} maxScale={1.7} depth={17} />
+        challenge && <CutOut challenge={challenge} state="done" width={720} height={560} maxScale={1.7} depth={17} />
       )}
       {place && !known && (
         <p className={`stage-hint ${landed ? "is-on" : ""}`} aria-hidden="true">
@@ -273,9 +273,10 @@ function ModelStage({ model, challenge, name, built = null, missing = null, name
 /**
  * Bühne nach der Lektion: Das eigene flache Molekül klappt in seine wahre Form
  * auf, dreht sich und fällt in sein Fach. Danach kann man es herausheben und
- * drehen; losgelassen fällt es zurück. onLand meldet den Aufschlag.
+ * drehen; losgelassen fällt es zurück, mit stay erst beim Antippen. onLand
+ * meldet den Aufschlag. model geht vor challenge.
  */
 export default function MoleculeStage(props) {
-  const model = modelForChallenge(props.challenge);
+  const model = props.model ?? modelForChallenge(props.challenge);
   return model ? <ModelStage {...props} model={model} /> : <ShapeStage {...props} />;
 }
