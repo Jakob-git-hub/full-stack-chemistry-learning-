@@ -112,7 +112,7 @@ const MOBILE = [
   { target: "profile", label: "Profil", icon: "user" },
 ];
 
-function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
+function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLookup }) {
   const { logout } = useAuth();
   const [theme, setTheme] = useTheme();
   const dark = theme === "dark";
@@ -134,6 +134,11 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
               {label}
             </MenuRow>
           ))}
+          {onLookup && (
+            <MenuRow icon={<Icon name="book" />} onClick={() => { close({ restoreFocus: true }); onLookup(); }}>
+              Nachschlagen
+            </MenuRow>
+          )}
           <MenuRow icon={<Icon name={dark ? "sun" : "moon"} />} onClick={() => setTheme(dark ? "light" : "dark")}>
             {dark ? "Helles Design" : "Dunkles Design"}
           </MenuRow>
@@ -159,7 +164,7 @@ const PLACES = [
   { target: "profile", label: "Profil" },
 ];
 
-export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin }) {
+export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin, onLookup }) {
   useEffect(() => {
     tintBrowser(Boolean(show));
     return () => tintBrowser(false);
@@ -188,6 +193,11 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
             {label}
           </button>
         ))}
+        {onLookup && (
+          <button type="button" className="btn-quiet px-4" aria-haspopup="dialog" onClick={onLookup}>
+            Nachschlagen
+          </button>
+        )}
       </nav>
 
       {profile && !show && <Stats streak={streakOf(profile)} hearts={profile.hearts} />}
@@ -203,7 +213,7 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         )}
       </div>
       <div className="md:hidden">
-        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} />
+        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} onLookup={onLookup} />
       </div>
     </header>
   );

@@ -153,4 +153,25 @@ describe("App", () => {
       await screen.findByRole("button", { name: /Hellmodus aktivieren/ })
     ).toBeInTheDocument();
   });
-})
+
+  it("öffnet das Nachschlagewerk mitten in der Lektion, ohne den Aufbau zu verlieren", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    expect(screen.queryByRole("button", { name: "Nachschlagen" })).not.toBeInTheDocument(); // nicht auf der Startseite
+    fireEvent.click(await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Losbauen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kohlenstoff hinzufügen" }));
+    const atoms = () => screen.getAllByRole("button", { name: /^Kohlenstoff, \d von 4/ });
+    await waitFor(() => expect(atoms().length).toBeGreaterThan(0));
+    const built = atoms();
+    const progress = screen.getByRole("progressbar").getAttribute("aria-valuenow");
+
+    fireEvent.click(screen.getByRole("button", { name: "Nachschlagen" }));
+    const dialog = await screen.findByRole("dialog", { name: "Periodensystem" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(atoms()).toEqual(built);
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", progress);
+    expect(screen.getByText("3 von 3 Herzen")).toBeInTheDocument();
+  });
+});

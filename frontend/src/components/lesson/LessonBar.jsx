@@ -14,7 +14,7 @@ function useLosses(hearts) {
   return losses;
 }
 
-export default function LessonBar({ value, hearts, onBack, onPause }) {
+export default function LessonBar({ value, hearts, onBack, onPause, onLookup }) {
   const losses = useLosses(hearts);
   return (
     <header
@@ -25,10 +25,15 @@ export default function LessonBar({ value, hearts, onBack, onPause }) {
         <Icon name="close" size={24} />
       </button>
       <Groove value={value} minimum={0.05} label="Fortschritt der Lektion" />
-      <div className="flex items-center gap-3 justify-self-end sm:gap-6">
-        <span key={losses} className={losses ? "shake" : ""}>
+      <div className="flex items-center justify-self-end sm:gap-3">
+        <span key={losses} className={`mr-1 ${losses ? "shake" : ""}`}>
           <Stats hearts={hearts} />
         </span>
+        {onLookup && (
+          <button type="button" className="btn-quiet" title="Nachschlagen" aria-label="Nachschlagen" aria-haspopup="dialog" onClick={onLookup}>
+            <Icon name="book" size={22} />
+          </button>
+        )}
         <button type="button" className="btn-quiet -mr-2.5" title="Pause" aria-label="Pause" onClick={onPause}>
           <Icon name="pause" size={22} />
         </button>
