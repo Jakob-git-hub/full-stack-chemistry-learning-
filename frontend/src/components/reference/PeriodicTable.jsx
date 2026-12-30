@@ -52,7 +52,7 @@ function Details({ element }) {
           <span className="text-[2rem] font-[800] leading-none">{symbol}</span>
         </span>
         <div className="min-w-0">
-          <h3 className="title">{name}</h3>
+          <h2 className="title">{name}</h2>
           <p className="text-caption text-mute">
             {CLASSES[kind]}, {group ? `Gruppe ${group}, ` : ""}Periode {period}
           </p>
@@ -96,7 +96,7 @@ function Legend({ colour, kinds }) {
 
 /**
  * Das Periodensystem zum Nachschlagen. selected ist die Ordnungszahl des
- * gewählten Elements; sie liegt beim Aufrufer, damit sie das Schließen überlebt.
+ * gewählten Elements; sie liegt beim Aufrufer, damit sie den Seitenwechsel überlebt.
  */
 export default function PeriodicTable({ selected, onSelect }) {
   const wide = useMedia("(min-width: 1024px)");

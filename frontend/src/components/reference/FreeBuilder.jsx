@@ -14,7 +14,7 @@ function Model({ built, found, sound, onBack }) {
     <div className="free-model">
       <MoleculeStage model={model} built={built} name={name ?? formula} named={false} stay sound={sound} landed={landed} onLand={() => setLanded(true)} />
       <div className="free-facts">
-        <h3 className="title hyphens-auto">{name ?? formula}</h3>
+        <h2 className="title hyphens-auto">{name ?? formula}</h2>
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2.5">
           {name && (
             <div>
@@ -42,7 +42,7 @@ function Model({ built, found, sound, onBack }) {
 
 /**
  * Molekülbaukasten ohne Aufgabe: frei bauen, dann im Raum ansehen. Was auf der
- * Fläche liegt (draft), hält der Aufrufer, damit es das Schließen überlebt.
+ * Fläche liegt (draft), hält der Aufrufer, damit es den Seitenwechsel überlebt.
  */
 export default function FreeBuilder({ draft, sound, onDraft }) {
   const [shown, setShown] = useState(null); // { built, found }

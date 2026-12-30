@@ -1858,7 +1858,7 @@
   :root {
     --el-l: 0.885;
     --el-c: 0.062;
-    --el-low: 0.95 0.02 240;
+    --el-low: 0.93 0.03 240;
     --el-high: 0.68 0.13 240;
     --el-none: var(--foam-in);
   }
@@ -1887,25 +1887,14 @@
   [data-kind="actinoid"] { --hue: 345; --el-c: 0.095; }
   [data-kind="unknown"] { --tint: oklch(var(--el-none)); }
 
-  .reference-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.75rem 1rem;
+  /* Der Seitenrand, den Tafel und Angaben auf schmalen Bildschirmen mitnutzen. */
+  .reference {
+    --gutter: 1.25rem;
   }
 
-  /* Auf dem Telefon, auch quer, stehen die Reiter in einer eigenen Zeile. */
-  @media (max-width: 767px) {
-    .reference-head > [role="tablist"] {
-      grid-row: 2;
-      grid-column: 1 / -1;
-    }
-  }
-
-  @media (min-width: 768px) {
-    .reference-head {
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      column-gap: 1.5rem;
+  @media (min-width: 640px) {
+    .reference {
+      --gutter: 2rem;
     }
   }
 
@@ -1946,8 +1935,8 @@
 
   /* Auf schmalen Bildschirmen schiebt man die ganze Tafel seitlich. */
   .element-scroll.is-wide {
-    margin-inline: -1rem;
-    padding: 4px 1rem;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 4px var(--gutter);
     position: relative;
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -2011,7 +2000,7 @@
 
   .element[aria-pressed="true"] {
     opacity: 1;
-    box-shadow: 0 0 0 2px oklch(var(--paper)), 0 0 0 4px oklch(var(--ink));
+    box-shadow: 0 0 0 2px oklch(var(--foam)), 0 0 0 4px oklch(var(--ink));
     z-index: 1;
   }
 
@@ -2098,9 +2087,9 @@
       position: sticky;
       top: 0;
       z-index: 3;
-      margin-inline: -1rem;
-      padding: 0.75rem 1rem;
-      background: oklch(var(--paper));
+      margin-inline: calc(var(--gutter) * -1);
+      padding: 0.75rem var(--gutter);
+      background: oklch(var(--foam));
     }
 
     .element-panel::after {
@@ -2108,7 +2097,7 @@
       position: absolute;
       inset: 100% 0 auto;
       height: 0.75rem;
-      background: linear-gradient(oklch(var(--paper)), oklch(var(--paper) / 0));
+      background: linear-gradient(oklch(var(--foam)), oklch(var(--foam) / 0));
       pointer-events: none;
     }
   }

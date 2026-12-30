@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
@@ -34,6 +34,7 @@ const VIEWS = {
   "lesson-in-progress": LessonInProgress,
   "lesson-result": LessonResult,
   profile: Profile,
+  reference: Reference,
   auth: AuthForm,
   "password-reset": PasswordReset,
 };
@@ -62,7 +63,7 @@ function InnerAppContent() {
   const [lessons, setLessons] = useState(BASE_LESSONS);
   const [lessonsLoading, setLessonsLoading] = useState(true);
   const [lessonsFailed, setLessonsFailed] = useState(false);
-  const [view, setView] = useState(recoveryLink ? "password-reset" : "skilltree"); // dazu lesson-in-progress | lesson-result | profile | auth
+  const [view, setView] = useState(recoveryLink ? "password-reset" : "skilltree"); // dazu lesson-in-progress | lesson-result | profile | reference | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
   const [lessonAttempt, setLessonAttempt] = useState(0);
@@ -72,7 +73,10 @@ function InnerAppContent() {
   const [profileTab, setProfileTab] = useState({ tab: undefined, visit: 0 });
   const [authMode, setAuthMode] = useState("login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
-  const [lookup, setLookup] = useState(null); // Nachschlagen: null (noch nie) | open | closed | failed
+  // Nachschlagen: was dort offen liegt. Hier statt auf der Seite, damit es den Wechsel überlebt.
+  const [lookup, setLookup] = useState({ tab: "elements", element: 6, draft: null }); // 6: Um Kohlenstoff geht es meistens.
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const [lessonWaits, setLessonWaits] = useState(false); // aus der Lektion heraus nachgeschlagen
   const [showAdmin, setShowAdmin] = useState(false);
   const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
 
@@ -83,6 +87,7 @@ function InnerAppContent() {
   const main = useRef(null);
   const clock = useRef({ started: 0, pausedAt: 0, paused: 0 });
   const built = useRef(null);
+  const lessonScroll = useRef(0);
 
   // -------------------------------------------------------------------------
   // Ansicht wechseln
@@ -111,9 +116,14 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
+    const place = { profile: "Profil", reference: "Nachschlagen", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
+
+  // Zurück in der Lektion steht die Seite wieder dort, wo man sie verlassen hat.
+  useLayoutEffect(() => {
+    if (view === "lesson-in-progress") document.documentElement.scrollTop = lessonScroll.current;
+  }, [view]);
 
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
@@ -196,6 +206,7 @@ function InnerAppContent() {
     tracking?.track("lesson_started", { props: { lessonId: lesson.id, category: lesson.category } });
     clock.current = { started: Date.now(), pausedAt: 0, paused: 0 };
     built.current = null;
+    lessonScroll.current = 0;
     go("lesson-in-progress", () => {
       setStarted(true);
       setActiveLesson(lesson);
@@ -221,6 +232,7 @@ function InnerAppContent() {
   const navigate = (target) => {
     if (target === "skilltree") goToSkillTree();
     else if (target === "admin") setShowAdmin(true);
+    else if (target === "reference") openLookup();
     else goToProfile(target === "profile" ? undefined : target);
   };
 
@@ -267,10 +279,26 @@ function InnerAppContent() {
     return saveResult({ xpReward, score, heartsRemaining, repeated, timeSpent: secondsOn(clock.current) });
   };
 
-  // Erst laden, dann öffnen: Scheitert das ohne Netz, läuft die Lektion ungestört weiter.
-  const openLookup = () => {
-    setLookup((last) => (last === "failed" ? null : last));
-    return Reference.preload().then(() => setLookup("open"), () => setLookup("failed"));
+  // Erst laden, dann wechseln: Scheitert das ohne Netz, läuft die Lektion ungestört weiter.
+  const openLookup = async () => {
+    setLookupFailed(false);
+    try {
+      await Reference.preload();
+    } catch {
+      setLookupFailed(true);
+      return;
+    }
+    const fromLesson = view === "lesson-in-progress";
+    if (fromLesson) {
+      pauseClock();
+      lessonScroll.current = document.documentElement.scrollTop;
+    }
+    go("reference", () => setLessonWaits((waits) => fromLesson || (waits && view === "reference")));
+  };
+
+  const backToLesson = () => {
+    resumeClock();
+    go("lesson-in-progress");
   };
 
   const goToLogin = () => go("auth", () => setAuthMode("login"));
@@ -321,7 +349,6 @@ function InnerAppContent() {
           show={landing}
           onNavigate={navigate}
           onLogin={goToLogin}
-          onLookup={landing ? undefined : openLookup}
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
@@ -350,20 +377,30 @@ function InnerAppContent() {
               onRetry={loadLessons}
             />
           )}
-          {view === "lesson-in-progress" && activeLesson && (
-            <LessonInProgress
-              key={`${activeLesson.id}-${lessonAttempt}`}
-              lesson={activeLesson}
-              alreadyDone={completedIds.has(activeLesson.id)}
-              error={lessonError}
-              onBuilt={(molecule) => {
-                built.current = molecule;
-              }}
-              onComplete={handleChallengeComplete}
-              onPause={pauseClock}
-              onResume={resumeClock}
-              onLookup={openLookup}
-              onBack={goToSkillTree}
+          {/* Beim Nachschlagen bleibt die Lektion eingehängt und wartet: Aufbau, Schritt und Fortschritt stehen. */}
+          {activeLesson && (view === "lesson-in-progress" || (view === "reference" && lessonWaits)) && (
+            <div key={`${activeLesson.id}-${lessonAttempt}`} hidden={view !== "lesson-in-progress"}>
+              <LessonInProgress
+                lesson={activeLesson}
+                alreadyDone={completedIds.has(activeLesson.id)}
+                error={lessonError}
+                onBuilt={(molecule) => {
+                  built.current = molecule;
+                }}
+                onComplete={handleChallengeComplete}
+                onPause={pauseClock}
+                onResume={resumeClock}
+                onLookup={openLookup}
+                onBack={goToSkillTree}
+              />
+            </div>
+          )}
+          {view === "reference" && (
+            <Reference
+              state={lookup}
+              sound={profile?.settings?.sound ?? true}
+              onChange={(change) => setLookup((last) => ({ ...last, ...change }))}
+              onBackToLesson={lessonWaits && activeLesson ? backToLesson : undefined}
             />
           )}
           {view === "lesson-result" && activeLesson && lessonResult && (
@@ -403,16 +440,11 @@ function InnerAppContent() {
         </Suspense>
       </main>
       {view !== "lesson-in-progress" && <Footer />}
-      {(lookup === "open" || lookup === "closed") && (
-        <Suspense fallback={null}>
-          <Reference open={lookup === "open"} sound={profile?.settings?.sound ?? true} onClose={() => setLookup("closed")} />
-        </Suspense>
-      )}
-      {lookup === "failed" && (
+      {lookupFailed && (
         <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
           <p className="font-[600]">Das Nachschlagewerk konnte nicht geladen werden.</p>
           <div className="flex gap-1">
-            <button type="button" className="btn-quiet" onClick={() => setLookup(null)}>Schließen</button>
+            <button type="button" className="btn-quiet" onClick={() => setLookupFailed(false)}>Schließen</button>
             <button type="button" className="btn btn-foam" onClick={openLookup}>Erneut versuchen</button>
           </div>
         </div>

@@ -1,7 +1,14 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import Reference from "./Reference";
+
+/** Hält wie App.jsx, was offen liegt. */
+function Page() {
+  const [state, setState] = useState({ tab: "elements", element: 6, draft: null });
+  return <Reference state={state} onChange={(change) => setState((last) => ({ ...last, ...change }))} />;
+}
 
 /** Tut so, als wäre der Bildschirm schmal: Keine Medienabfrage passt. */
 const narrow = () => {
@@ -17,7 +24,7 @@ describe("Nachschlagen: Periodensystem", () => {
   });
 
   it("zeigt alle Elemente und die Angaben zum gewählten", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     expect(screen.getAllByRole("button", { name: /Ordnungszahl/ })).toHaveLength(118);
     fireEvent.click(cell("Chlor"));
     expect(cell("Chlor")).toHaveAttribute("aria-pressed", "true");
@@ -29,7 +36,7 @@ describe("Nachschlagen: Periodensystem", () => {
   });
 
   it("wählt beim Suchen das passende Element und sagt, wenn es keins gibt", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     search("eis");
     expect(cell("Eisen")).toHaveAttribute("aria-pressed", "true");
     expect(cell("Chlor")).toHaveAttribute("data-faded");
@@ -38,7 +45,7 @@ describe("Nachschlagen: Periodensystem", () => {
   });
 
   it("wandert mit den Pfeiltasten und überspringt Lücken", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     fireEvent.click(cell("Wasserstoff"));
     fireEvent.keyDown(cell("Wasserstoff"), { key: "ArrowRight" });
     expect(cell("Helium")).toHaveFocus();
@@ -50,19 +57,11 @@ describe("Nachschlagen: Periodensystem", () => {
 
   it("zeigt schmal nur die Hauptgruppen, bis jemand ein anderes Element sucht", () => {
     narrow();
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     expect(screen.getAllByRole("button", { name: /Ordnungszahl/ })).toHaveLength(50);
     search("Fe");
     expect(cell("Eisen")).toHaveAttribute("aria-pressed", "true");
     expect(within(screen.getByRole("group", { name: "Zeigen" })).getByRole("button", { name: "Alle Elemente" })).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("behält das gewählte Element über das Schließen hinweg", () => {
-    const { rerender } = render(<Reference open onClose={() => {}} />);
-    fireEvent.click(cell("Gold"));
-    rerender(<Reference open={false} onClose={() => {}} />);
-    rerender(<Reference open onClose={() => {}} />);
-    expect(screen.getAllByRole("heading", { name: "Gold" }).length).toBeGreaterThan(0);
   });
 });
 
@@ -73,7 +72,7 @@ describe("Nachschlagen: Molekülbaukasten", () => {
   const atoms = () => screen.getAllByRole("button", { name: /Bindungsstellen besetzt/ });
 
   it("zeigt ein frei gebautes Molekül im Raum und kommt zur Zeichnung zurück", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     openBuilder();
     add("Kohlenstoff");
     add("Sauerstoff");
@@ -88,14 +87,14 @@ describe("Nachschlagen: Molekülbaukasten", () => {
   });
 
   it("erklärt, warum es noch nichts zu zeigen gibt", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     openBuilder();
     show();
     expect(screen.getByRole("status")).toHaveTextContent("Die Fläche ist noch leer.");
   });
 
   it("behält die Zeichnung beim Wechsel des Reiters", () => {
-    render(<Reference open onClose={() => {}} />);
+    render(<Page />);
     openBuilder();
     add("Stickstoff");
     fireEvent.click(screen.getByRole("tab", { name: "Periodensystem" }));

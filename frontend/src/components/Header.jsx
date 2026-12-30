@@ -106,13 +106,14 @@ function AccountMenu({ user, isAdmin, onNavigate }) {
 
 const MOBILE = [
   { target: "skilltree", label: "Lernpfad", icon: "bond" },
+  { target: "reference", label: "Nachschlagen", icon: "book" },
   { target: "history", label: "Verlauf", icon: "history" },
   { target: "badges", label: "Erfolge", icon: "award" },
   { target: "settings", label: "Einstellungen", icon: "settings" },
   { target: "profile", label: "Profil", icon: "user" },
 ];
 
-function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLookup }) {
+function MobileMenu({ user, isAdmin, onNavigate, onLogin }) {
   const { logout } = useAuth();
   const [theme, setTheme] = useTheme();
   const dark = theme === "dark";
@@ -134,11 +135,6 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLookup }) {
               {label}
             </MenuRow>
           ))}
-          {onLookup && (
-            <MenuRow icon={<Icon name="book" />} onClick={() => { close({ restoreFocus: true }); onLookup(); }}>
-              Nachschlagen
-            </MenuRow>
-          )}
           <MenuRow icon={<Icon name={dark ? "sun" : "moon"} />} onClick={() => setTheme(dark ? "light" : "dark")}>
             {dark ? "Helles Design" : "Dunkles Design"}
           </MenuRow>
@@ -161,10 +157,11 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLookup }) {
 
 const PLACES = [
   { target: "skilltree", label: "Lernpfad" },
+  { target: "reference", label: "Nachschlagen" },
   { target: "profile", label: "Profil" },
 ];
 
-export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin, onLookup }) {
+export default function Header({ view, user, isAdmin, show = false, onNavigate, onLogin }) {
   useEffect(() => {
     tintBrowser(Boolean(show));
     return () => tintBrowser(false);
@@ -193,11 +190,6 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
             {label}
           </button>
         ))}
-        {onLookup && (
-          <button type="button" className="btn-quiet px-4" aria-haspopup="dialog" onClick={onLookup}>
-            Nachschlagen
-          </button>
-        )}
       </nav>
 
       {profile && !show && <Stats streak={streakOf(profile)} hearts={profile.hearts} />}
@@ -213,7 +205,7 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         )}
       </div>
       <div className="md:hidden">
-        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} onLookup={onLookup} />
+        <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} />
       </div>
     </header>
   );
