@@ -1,6 +1,6 @@
 # Olympiade-Training: Aufgabensammlung und Probeklausur
 
-Stand: 2026-12-30 · Status: zur Freigabe
+Stand: 2026-12-30 · Status: freigegeben von jakob (Karte, 2026-12-30)
 
 ## Wozu
 
