@@ -30,6 +30,7 @@ export const deleteProblem = (id) => requestAdminEndpoint(one(id), { method: "DE
  */
 export function olympiadFor(userId) {
   const attempt = (id) => `/olympiad/attempts/${encodeURIComponent(id)}`;
+  const exam = (id) => `/olympiad/exams/${encodeURIComponent(id)}`;
   return {
     owner: userId,
     /** Veröffentlichte Aufgaben ohne Inhalt */
@@ -40,11 +41,17 @@ export function olympiadFor(userId) {
     attempts: () => request(userId, "GET", "/olympiad/attempts"),
     /** Beginnt eine Aufgabe oder setzt den offenen Versuch fort */
     start: (problemId) => request(userId, "POST", "/olympiad/attempts", { problem_id: problemId }),
+    /** Beginnt eine Probeklausur oder setzt die laufende fort: Versuch mit problems und secondsLeft */
+    startExam: () => request(userId, "POST", "/olympiad/exams"),
+    /** Eine Klausur mit ihren Aufgaben, ohne Lösungen */
+    exam: (id) => request(userId, "GET", exam(id)),
+    /** Bricht eine laufende Klausur ab und löscht ihre Antworten */
+    cancelExam: (id) => request(userId, "DELETE", exam(id)),
     /** answers: { [Teilaufgabe]: Antwort }, auch nur die geänderten */
     save: (id, problemId, answers) => request(userId, "PATCH", attempt(id), { answers: { [problemId]: answers } }),
     /** Gibt ab. Bei einem schon abgegebenen Versuch: Ergebnis und Lösungen noch einmal */
     submit: (id) => request(userId, "POST", `${attempt(id)}/submit`),
-    /** Selbst vergebene Punkte; ersetzt alle früheren */
+    /** Selbst vergebene Punkte; ersetzt alle früheren dieser Aufgabe */
     rate: (id, problemId, { points, checked }) =>
       request(userId, "PUT", `${attempt(id)}/result`, { self_points: { [problemId]: points }, checked: { [problemId]: checked } }),
   };

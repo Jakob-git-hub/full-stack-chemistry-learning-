@@ -48,8 +48,11 @@ function ownRatings(result) {
 
 const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([other]) => other !== key));
 
-/** Nach der Abgabe: oben die Punkte, darunter je Teilaufgabe eigene Antwort, Lösung und Lösungsweg. */
-export default function Review({ source, problem, attempt, fresh, onAgain, onBack }) {
+/**
+ * Nach der Abgabe: oben die Punkte, darunter je Teilaufgabe eigene Antwort, Lösung und Lösungsweg.
+ * In der Auswertung einer Klausur fehlt onAgain, und onRated meldet jeden neuen Stand.
+ */
+export default function Review({ source, problem, attempt, fresh, onAgain, onRated, onBack, backLabel = "Zur Übersicht" }) {
   const { parts } = problem.content;
   const { part, index, last, go, column, heading: partHeading } = usePart(parts);
   const answers = attempt.answers[problem.id] ?? {};
@@ -83,6 +86,7 @@ export default function Review({ source, problem, attempt, fresh, onAgain, onBac
       try {
         const saved = await source.rate(attempt.id, problem.id, next);
         if (current === turn.current) setResult(saved.result[problem.id]);
+        onRated?.(saved);
       } catch (err) {
         console.warn("Eigene Punkte konnten nicht gespeichert werden:", err?.message);
         if (current === turn.current) setFailed(true);
@@ -118,10 +122,12 @@ export default function Review({ source, problem, attempt, fresh, onAgain, onBac
           <p className="mt-3 text-mute">
             {[fresh && attempt.xpEarned > 0 && `+${attempt.xpEarned} XP`, own > 0 && `davon ${decimal(own)} selbst bewertet`].filter(Boolean).join(" · ") || "Vergleiche deine Antworten mit der Lösung."}
           </p>
-          <button type="button" className="btn btn-foam mt-6 w-full sm:w-auto" onClick={onAgain}>
-            <Icon name="repeat" />
-            Noch mal lösen
-          </button>
+          {onAgain && (
+            <button type="button" className="btn btn-foam mt-6 w-full sm:w-auto" onClick={onAgain}>
+              <Icon name="repeat" />
+              Noch mal lösen
+            </button>
+          )}
         </div>
         <CutOut {...slotOf(problem)} state="done" width={360} height={240} maxScale={0.95} depth={7} className="max-md:hidden" />
       </div>
@@ -179,7 +185,7 @@ export default function Review({ source, problem, attempt, fresh, onAgain, onBac
           </section>
           <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
             {last ? (
-              <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={onBack}>Zur Übersicht</button>
+              <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={onBack}>{backLabel}</button>
             ) : (
               <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={() => go(index + 1)}>
                 Weiter zu {parts[index + 1].id})

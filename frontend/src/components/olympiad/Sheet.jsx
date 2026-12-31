@@ -6,13 +6,13 @@ import Icon from "../kit/Icon";
  * Das Aufgabenblatt mit allen Angaben, auf Papier. Auf dem Desktop steht es fest
  * neben der Teilaufgabe, auf dem Telefon lässt sich der Text zuklappen.
  */
-export default function Sheet({ problem, titled = false, folded = false }) {
+export default function Sheet({ problem, titled = false, folded = false, headingRef }) {
   const [open, setOpen] = useState(!folded);
   return (
     <div className="problem-sheet paper">
       {titled ? (
         <>
-          <h1 className="display hyphens-auto [--display:clamp(1.625rem,2.8vw,2.25rem)] [overflow-wrap:anywhere]">{problem.title}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="display outline-none focus-visible:outline-none hyphens-auto [--display:clamp(1.625rem,2.8vw,2.25rem)] [overflow-wrap:anywhere]">{problem.title}</h1>
           <p className="mt-2 text-caption text-mute">{factsOf(problem)}</p>
         </>
       ) : (

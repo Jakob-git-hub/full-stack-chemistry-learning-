@@ -3,7 +3,7 @@
 // Browser und geht kurz danach an den Server. Ohne Netz bleibt sie liegen und
 // wird nachgereicht: von allein, sobald es wieder geht, oder beim nächsten Öffnen.
 // ---------------------------------------------------------------------------
-const KEY = "chemvibe_olympiad_unsent"; // { [Account]: { [Aufgabe]: { attemptId, parts } } }
+const KEY = "chemvibe_olympiad_unsent"; // { [Account]: { [Ort]: { attemptId, parts } } }, Ort: Aufgabe, in der Klausur „exam/Aufgabe“
 const SAVE_AFTER = 1000;
 const RETRY_AFTER = 15000;
 
@@ -40,15 +40,16 @@ export function forgetUnsent(owner) {
 const entries = Object.entries;
 const isEmpty = (object) => Object.keys(object).length === 0;
 /** Der Server hat die Anfrage verstanden und abgelehnt: Noch einmal dasselbe zu schicken hilft nicht. */
-const isRefusal = ({ status }) => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+export const isRefusal = ({ status }) => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 
 /**
  * source     olympiadFor(userId) oder die Demo
+ * place      wo die Antworten im Browser liegen; in der Klausur nicht dort, wo die Übung liegt
  * attemptId  offener Versuch; fehlt er, beginnt ihn die erste Antwort
  * unsent     Antworten, die beim letzten Mal liegen geblieben sind
  * onStatus   ("saving" | "saved" | "offline" | "refused", Fehler)
  */
-export function createAnswerSaver({ source, problemId, attemptId = null, unsent = {}, onStatus }) {
+export function createAnswerSaver({ source, problemId, place = problemId, attemptId = null, unsent = {}, onStatus }) {
   let id = attemptId;
   let waiting = unsent;
   let running = null;
@@ -64,14 +65,14 @@ export function createAnswerSaver({ source, problemId, attemptId = null, unsent 
   async function send() {
     if (id === null) {
       ({ id } = await source.start(problemId));
-      change(source.owner, problemId, (draft) => draft && { ...draft, attemptId: id });
+      change(source.owner, place, (draft) => draft && { ...draft, attemptId: id });
     }
     while (!isEmpty(waiting)) {
       const batch = waiting;
       await source.save(id, problemId, batch);
       waiting = Object.fromEntries(entries(waiting).filter(([part, answer]) => answer !== batch[part]));
       // Nur entfernen, was angekommen ist: In einem zweiten Tab kann schon Neueres liegen.
-      change(source.owner, problemId, (draft) => draft && {
+      change(source.owner, place, (draft) => draft && {
         ...draft,
         parts: Object.fromEntries(entries(draft.parts).filter(([part, answer]) => JSON.stringify(answer) !== JSON.stringify(batch[part]))),
       });
@@ -104,7 +105,7 @@ export function createAnswerSaver({ source, problemId, attemptId = null, unsent 
   return {
     set(part, answer) {
       waiting = { ...waiting, [part]: answer };
-      change(source.owner, problemId, (draft) => ({ attemptId: id, parts: { ...(draft?.attemptId === id ? draft.parts : {}), ...waiting } }));
+      change(source.owner, place, (draft) => ({ attemptId: id, parts: { ...(draft?.attemptId === id ? draft.parts : {}), ...waiting } }));
       tell("saving");
       later(SAVE_AFTER);
     },

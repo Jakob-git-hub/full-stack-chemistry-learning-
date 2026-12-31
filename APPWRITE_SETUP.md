@@ -99,7 +99,7 @@ deletes these rows too, so both fail with 502 while this table is missing.
 | Attribute ID | Type | Size/Options | Required | Description |
 |--------------|------|--------------|----------|-------------|
 | `user_id` | `varchar` | 36 | ✅ | |
-| `kind` | `varchar` | 16 | ✅ | `practice` (later also `exam`) |
+| `kind` | `varchar` | 16 | ✅ | `practice` or `exam` (8 problems, 180 minutes) |
 | `problem_ids` | `text` | - | ✅ | JSON array |
 | `answers` | `mediumtext` | - | ✅ | JSON: problem → part → answer |
 | `started_at` | DateTime | - | ✅ | |
