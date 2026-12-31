@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAnswerSaver, readUnsent } from "./olympiadAnswers";
+import { createAnswerSaver, forgetUnsent, readUnsent } from "./olympiadAnswers";
 
 const offline = () => new TypeError("Failed to fetch");
 const refused = (status) => Object.assign(new Error("nein"), { status });
@@ -98,5 +98,15 @@ describe("Antworten sichern", () => {
     open();
     saver.set("a", { text: "1" });
     expect(readUnsent("jemand", "g1")).toBeNull();
+  });
+
+  it("vergisst nach dem Zurücksetzen nur die eigenen Antworten", () => {
+    open();
+    saver.set("a", { text: "1" });
+    saver.close();
+    forgetUnsent("jemand");
+    expect(readUnsent("u", "g1")).not.toBeNull();
+    forgetUnsent("u");
+    expect(readUnsent("u", "g1")).toBeNull();
   });
 });

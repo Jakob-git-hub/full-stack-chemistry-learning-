@@ -5,7 +5,10 @@ import useEvent from "../../utils/useEvent";
 import Dialog from "../kit/Dialog";
 import { FormError } from "../kit/Fields";
 import Icon from "../kit/Icon";
+import PartHead from "./PartHead";
 import PartInput from "./PartInput";
+import PartStrip, { usePart } from "./PartStrip";
+import Sheet from "./Sheet";
 
 const STATUS = {
   saving: "Wird gespeichert …",
@@ -13,18 +16,14 @@ const STATUS = {
   offline: "Keine Verbindung. Deine Antworten liegen in diesem Browser und werden nachgereicht.",
 };
 
-const jumpTo = (id) => {
-  const part = document.getElementById(`part-${id}`);
-  part?.scrollIntoView({ block: "start" });
-  part?.focus({ preventScroll: true });
-};
-
 /**
- * Eine Aufgabe lösen. Alle Teilaufgaben sind frei erreichbar, Rückmeldung gibt es erst nach der Abgabe.
+ * Eine Aufgabe lösen. Links das Blatt mit den Angaben, rechts eine Teilaufgabe nach der
+ * anderen. Über die Leiste ist jede erreichbar, Rückmeldung gibt es erst nach der Abgabe.
  * begun  { attemptId, answers, unsent } aus dem letzten Besuch
  */
 export default function Solver({ source, problem, begun, sound, onHandedIn, onReload }) {
-  const { intro, parts } = problem.content;
+  const { parts } = problem.content;
+  const { part, index, last, go, column, heading } = usePart(parts);
   const [answers, setAnswers] = useState(begun.answers);
   const [status, setStatus] = useState({});
   const [asking, setAsking] = useState(false);
@@ -54,6 +53,13 @@ export default function Solver({ source, problem, begun, sound, onHandedIn, onRe
   const gaps = parts.filter((part) => part.type !== "self" && !isAnswered(part, answers[part.id]));
   const unreadable = parts.filter((part) => isUnreadable(part, answers[part.id]));
 
+  // Aus der Rückfrage geht es dorthin, wo noch etwas fehlt.
+  const keepSolving = () => {
+    setAsking(false);
+    const missing = gaps[0] ?? unreadable[0];
+    if (missing) go(parts.indexOf(missing));
+  };
+
   const handIn = async () => {
     setAsking(false);
     setBusy(true);
@@ -70,47 +76,45 @@ export default function Solver({ source, problem, begun, sound, onHandedIn, onRe
   return (
     <>
       <div className="problem-grid">
-        <div className="problem-intro">
-          <p className="max-w-prose whitespace-pre-line text-lead">{intro}</p>
-        </div>
-        <div className="min-w-0">
-          <nav aria-label="Teilaufgaben" className="problem-nav">
-            {parts.map((part) => {
-              const done = isAnswered(part, answers[part.id]);
-              return (
-                <button key={part.id} type="button" className="btn-quiet" aria-label={`Teilaufgabe ${part.id}${done ? ", beantwortet" : ""}`} onClick={() => jumpTo(part.id)}>
-                  {part.id})
-                  {done && <Icon name="check" size={16} strokeWidth={3} className="-ml-1 text-ok" />}
-                </button>
-              );
+        <Sheet problem={problem} titled />
+        <div ref={column} className="problem-column">
+          <PartStrip
+            index={index}
+            onGo={go}
+            items={parts.map((item) => {
+              const done = isAnswered(item, answers[item.id]);
+              return { id: item.id, state: done ? "filled" : "open", says: done ? "beantwortet" : "offen" };
             })}
-          </nav>
-          <p role="status" className={`min-h-[1.25rem] text-caption ${status.kind === "offline" ? "font-[600]" : "text-mute"}`}>{STATUS[status.kind]}</p>
-          {status.kind === "refused" && (
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <FormError>{status.err?.message}</FormError>
-              <button type="button" className="btn-quiet" onClick={onReload}>Neu laden</button>
+          />
+          <section key={part.id} aria-labelledby="part-title" className="part-body">
+            <PartHead part={part} note={pointsOf(part.points)} headingRef={heading} />
+            <div className="mt-6">
+              <PartInput part={part} answer={answers[part.id]} sound={sound} onAnswer={(value) => answer(part.id, value)} />
             </div>
-          )}
-          {parts.map((part) => (
-            <section key={part.id} id={`part-${part.id}`} tabIndex={-1} aria-labelledby={`part-${part.id}-title`} className="problem-part">
-              <div className="flex items-baseline justify-between gap-4">
-                <h2 id={`part-${part.id}-title`} className="title">{part.id})</h2>
-                <p className="figures text-mute">{pointsOf(part.points)}</p>
-              </div>
-              <p className="mt-2 max-w-prose whitespace-pre-line">{part.prompt}</p>
-              <div className="mt-5">
-                <PartInput part={part} answer={answers[part.id]} sound={sound} onAnswer={(value) => answer(part.id, value)} />
-              </div>
-              {part.carry && <p className="mt-4 text-mute">{part.carry}</p>}
-            </section>
-          ))}
-          <div className="problem-part grid justify-items-start gap-4">
+            {part.carry && <p className="mt-4 text-mute">{part.carry}</p>}
+          </section>
+          <div className="mt-8 grid gap-4">
             <FormError>{error}</FormError>
-            <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={busy} onClick={() => (gaps.length || unreadable.length ? setAsking(true) : handIn())}>
-              {busy ? "Wird abgegeben …" : error ? "Erneut abgeben" : "Abgeben"}
-            </button>
-            <p className="text-caption text-mute">Danach siehst du Punkte und Lösungen. Ändern kannst du dann nichts mehr, aber die Aufgabe noch mal lösen.</p>
+            {status.kind === "refused" && (
+              <div className="flex flex-wrap items-center gap-3">
+                <FormError>{status.err?.message}</FormError>
+                <button type="button" className="btn btn-foam" onClick={onReload}>Neu laden</button>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              {last ? (
+                <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={busy} onClick={() => (gaps.length || unreadable.length ? setAsking(true) : handIn())}>
+                  {busy ? "Wird abgegeben …" : error ? "Erneut abgeben" : "Aufgabe abgeben"}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={() => go(index + 1)}>
+                  Weiter zu {parts[index + 1].id})
+                  <Icon name="arrow-right" />
+                </button>
+              )}
+              <p role="status" className={`min-h-[1.25rem] min-w-0 flex-1 basis-56 text-caption ${status.kind === "offline" ? "font-[600]" : "text-mute"}`}>{STATUS[status.kind]}</p>
+            </div>
+            {last && <p className="max-w-prose text-caption text-mute">Nach der Abgabe siehst du Punkte und Lösungen. Ändern kannst du dann nichts mehr, aber die Aufgabe noch mal lösen.</p>}
           </div>
         </div>
       </div>
@@ -121,7 +125,7 @@ export default function Solver({ source, problem, begun, sound, onHandedIn, onRe
         {unreadable.length > 0 && <p className="mt-3">Nicht lesbar: {unreadable.map(({ id }) => `${id})`).join(", ")}. Dafür gibt es so keine Punkte.</p>}
         <div className="mt-7 flex flex-wrap justify-end gap-2">
           <button type="button" className="btn-quiet" onClick={handIn}>Trotzdem abgeben</button>
-          <button type="button" data-autofocus className="btn btn-foam" onClick={() => setAsking(false)}>Weiter lösen</button>
+          <button type="button" data-autofocus className="btn btn-foam" onClick={keepSolving}>Weiter lösen</button>
         </div>
       </Dialog>
     </>

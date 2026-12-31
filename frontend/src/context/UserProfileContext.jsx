@@ -3,7 +3,8 @@ import { Query } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { createDefaultProfile, mapProfileDocument } from "../services/profileData";
 import * as profileApi from "../services/profileApi";
-import { clearDemoAttempts } from "../services/olympiadDemo";
+import { clearDemoAttempts, olympiadDemo } from "../services/olympiadDemo";
+import { forgetUnsent } from "../utils/olympiadAnswers";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 import { answeredToday } from "../utils/daily";
 import { categoryKey } from "../utils/labels";
@@ -341,6 +342,7 @@ export function UserProfileProvider({ children, user }) {
       clearDemoAttempts();
       saveLocal(FRESH_PROGRESS);
     }
+    forgetUnsent(isAppwriteConfigured() ? userId : olympiadDemo.owner);
   }, [profile, userId, saveLocal, applyDocument]);
 
   // -------------------------------------------------------------------------

@@ -1,10 +1,11 @@
 import { decimal, pointsOf } from "../../utils/olympiad";
 import { prettyEquation } from "../../utils/grading/equation";
 import CutOut from "../kit/CutOut";
+import Hole from "../kit/Hole";
 import Icon from "../kit/Icon";
 
 const drawing = (target_smiles) => (
-  <CutOut challenge={{ type: "molecule_builder", target_smiles }} state="done" bare letters width={360} height={170} maxScale={0.8} className="max-w-sm" />
+  <CutOut challenge={{ type: "molecule_builder", target_smiles }} state="done" bare letters width={360} height={170} maxScale={0.8} className="max-w-[17rem]" />
 );
 
 /** Eine Schreibweise groß, die anderen darunter. */
@@ -32,12 +33,15 @@ export default function Solution({ part, solution, chosen = [], raw = false }) {
         <ul className="grid gap-2">
           {part.options.map(({ id, text }) => {
             const right = solution.correct.includes(id);
+            const mine = chosen.includes(id);
             return (
-              <li key={id} className={`flex items-center gap-3 rounded-inner bg-foam-in px-4 py-2.5 ${right ? "font-[650] text-ok" : ""}`}>
-                <span className="min-w-0">{text}</span>
-                {chosen.includes(id) && <span className="ml-auto shrink-0 text-caption font-[400] text-mute">deine Wahl</span>}
-                {right && <Icon name="check" className={chosen.includes(id) ? "" : "ml-auto"} strokeWidth={3} />}
-                {right && <span className="sr-only">richtig</span>}
+              <li key={id} className={`flex min-h-[3.25rem] items-center gap-3 rounded-[18px] bg-foam-in py-2 pl-3 pr-5 ${right ? "font-[650] text-ok" : ""}`}>
+                <Hole ball={mine && (right ? "x" : "c")} className="h-7 w-7" />
+                <span className="min-w-0 grow">{text}</span>
+                {mine && <span className="shrink-0 text-caption font-[400] text-mute">deine Wahl</span>}
+                {right && <Icon name="check" strokeWidth={3} />}
+                {mine && !right && <Icon name="close" strokeWidth={3} className="text-bad" />}
+                {(right || mine) && <span className="sr-only">{right ? "richtig" : "falsch"}</span>}
               </li>
             );
           })}

@@ -32,6 +32,10 @@ function change(owner, problemId, update) {
 /** Was von dieser Aufgabe noch nicht beim Server ist: { attemptId, parts }, sonst null. */
 export const readUnsent = (owner, problemId) => readAll()[owner]?.[problemId] ?? null;
 export const dropUnsent = (owner, problemId) => change(owner, problemId, () => null);
+/** Fortschritt zurückgesetzt: Auch was noch hier liegt, wird vergessen. */
+export function forgetUnsent(owner) {
+  Object.keys(readAll()[owner] ?? {}).forEach((problemId) => dropUnsent(owner, problemId));
+}
 
 const entries = Object.entries;
 const isEmpty = (object) => Object.keys(object).length === 0;

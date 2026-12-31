@@ -3,11 +3,9 @@ import { FREE_PALETTE } from "../../utils/freeMolecule";
 import { parseEquation, parseNumber } from "../../utils/grading";
 import { prettyEquation } from "../../utils/grading/equation";
 import { Field } from "../kit/Fields";
-import Icon from "../kit/Icon";
 import Choices from "../lesson/Choices";
 import MoleculeBuilder from "../MoleculeBuilder";
 import Checks from "./Checks";
-import Drawing from "./Drawing";
 
 const PLAIN = { autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false };
 
@@ -69,27 +67,11 @@ const slim = ({ atoms, bonds }) => ({
 });
 
 function StructureInput({ part, answer, sound, onAnswer }) {
-  const [open, setOpen] = useState(false);
   const [task] = useState(() => ({ palette_atoms: part.palette?.map((type) => ({ type })) ?? FREE_PALETTE }));
-  const built = answer?.atoms?.length > 0;
-  if (open) {
-    return (
-      <div className="problem-builder">
-        <MoleculeBuilder challenge={task} free draft={built ? answer : null} sound={sound} onChange={(molecule) => onAnswer(slim(molecule))} />
-        <button type="button" className="btn btn-foam mt-3 w-full sm:w-auto" onClick={() => setOpen(false)}>
-          <Icon name="check" />
-          Fertig gebaut
-        </button>
-      </div>
-    );
-  }
+  const [draft] = useState(answer?.atoms?.length ? answer : null); // der Baukasten hält seinen Stand selbst
   return (
-    <div className="grid justify-items-start gap-4">
-      {built && <Drawing {...answer} />}
-      <button type="button" className="btn btn-foam" onClick={() => setOpen(true)}>
-        <Icon name="bond" />
-        {built ? "Struktur ändern" : "Struktur bauen"}
-      </button>
+    <div className="problem-builder">
+      <MoleculeBuilder challenge={task} free draft={draft} sound={sound} onChange={(molecule) => onAnswer(slim(molecule))} />
     </div>
   );
 }

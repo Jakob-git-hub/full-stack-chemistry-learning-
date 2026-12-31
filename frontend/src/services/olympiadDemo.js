@@ -14,17 +14,19 @@ const ID = DEMO_PROBLEM.id;
 let memory = null; // falls der Browser nichts speichert
 
 function read() {
+  if (memory) return memory; // neuer als das, was sich zuletzt noch speichern ließ
   try {
     const stored = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(stored) ? stored : memory ?? [];
+    return Array.isArray(stored) ? stored : [];
   } catch {
-    return memory ?? [];
+    return [];
   }
 }
 
 function write(attempts) {
   try {
     localStorage.setItem(KEY, JSON.stringify(attempts));
+    memory = null;
   } catch {
     memory = attempts;
   }

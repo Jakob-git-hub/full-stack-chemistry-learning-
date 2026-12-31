@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { factsOf, outOf, progressOf } from "../../utils/olympiad";
+import { factsOf, nextProblem, outOf, progressOf, slotOf } from "../../utils/olympiad";
 import { dropUnsent, readUnsent } from "../../utils/olympiadAnswers";
+import CutOut from "../kit/CutOut";
 import { FormError } from "../kit/Fields";
+import Groove from "../kit/Groove";
 import Icon from "../kit/Icon";
 import Review from "./Review";
 import Solver from "./Solver";
@@ -46,36 +48,66 @@ function Failure({ text, onRetry }) {
   );
 }
 
-function Intro({ children }) {
+/** Kopf der Übersicht: links, worum es geht, rechts das Fach der nächsten Aufgabe. */
+function Hero({ slot, state = "next", children }) {
   return (
-    <header className="pt-4 md:pt-8">
-      <h1 className={TITLE}>Olympiade</h1>
-      <p className="mt-2 max-w-[56ch] text-lead text-mute">
-        Übe für die 2. Runde der Chemie-Olympiade: lange Aufgaben mit mehreren Teilen, wie in der Klausur. Punkte und Lösungen siehst du nach der Abgabe.
-      </p>
-      {children}
-    </header>
+    <div className="problem-hero">
+      <div className="min-w-0">
+        <h1 className={TITLE}>Olympiade</h1>
+        <p className="mt-3 max-w-[46ch] text-lead text-mute">
+          Übe für die 2. Runde der Chemie-Olympiade: lange Aufgaben mit mehreren Teilen, wie in der Klausur. Punkte und Lösungen siehst du nach der Abgabe.
+        </p>
+        {children}
+      </div>
+      {slot && <CutOut {...slot} state={state} width={460} height={340} maxScale={1.25} depth={9} className="problem-hero-slot" />}
+    </div>
   );
 }
 
 function Guest({ onRegister, onLogin }) {
   return (
     <div className={PAGE}>
-      <Intro>
-        <p className="mt-4 max-w-[56ch]">Zum Lösen brauchst du einen kostenlosen Account. Darin speichern wir deine Antworten und Punkte.</p>
+      <Hero slot={slotOf({ topics: ["o-aromaten"] })}>
+        <p className="mt-8 max-w-[46ch]">Zum Lösen brauchst du einen kostenlosen Account. Darin speichern wir deine Antworten und Punkte.</p>
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
           <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" onClick={onRegister}>Account erstellen</button>
           <button type="button" className="btn-quiet w-full sm:w-auto" onClick={onLogin}>Anmelden</button>
         </div>
-      </Intro>
+      </Hero>
     </div>
   );
 }
 
-function statusOf(problem, attempts) {
+/** Die Aufgabe, mit der es weitergeht. */
+function Next({ row: { problem, open, best }, onOpen }) {
+  const solved = !open && best !== null;
+  return (
+    <section aria-labelledby="next-problem" className="mt-9">
+      <p className="figures font-[650] text-mute">{open ? "Angefangen" : solved ? `Hier geht noch mehr: ${outOf(best, problem.points)}` : "Als Nächstes"}</p>
+      <h2 id="next-problem" className="title mt-1 hyphens-auto [overflow-wrap:anywhere]">{problem.title}</h2>
+      <p className="mt-1 text-mute">{factsOf(problem)}</p>
+      <button type="button" className="btn btn-lg btn-core mt-6 w-full sm:w-auto" onClick={() => onOpen(problem.id)}>
+        {open ? "Weiterlösen" : solved ? "Ergebnis ansehen" : "Aufgabe lösen"}
+        <Icon name="arrow-right" />
+      </button>
+    </section>
+  );
+}
+
+/** Fach einer Aufgabe. Wer sie abgegeben hat, findet das Modell darin und darunter seine Punkte als Rille. */
+function ProblemSlot({ problem, attempts, onOpen }) {
   const { open, best } = progressOf(problem.id, attempts);
-  if (open) return "angefangen";
-  return best === null ? "noch offen" : outOf(best, problem.points);
+  return (
+    <li>
+      <button type="button" className="slot block w-full rounded-panel text-left" onClick={() => onOpen(problem.id)}>
+        <CutOut {...slotOf(problem)} state={best === null ? "later" : "done"} width={250} height={176} maxScale={0.66} depth={5} align="start" className="max-w-[20rem]" />
+        <span className="name mt-4 block hyphens-auto leading-6 [overflow-wrap:anywhere] sm:text-lead">{problem.title}</span>
+        <span className="mt-1 block text-caption text-mute">{factsOf(problem)}</span>
+        <span className={`figures mt-1 block text-caption ${open || best !== null ? "font-[650]" : "text-mute"}`}>{open ? "angefangen" : best === null ? "noch offen" : outOf(best, problem.points)}</span>
+      </button>
+      {best !== null && <Groove value={best / problem.points} label={`Punkte: ${problem.title}`} className="mt-2.5 max-w-[12rem]" />}
+    </li>
+  );
 }
 
 function ProblemList({ source, onOpen }) {
@@ -84,32 +116,29 @@ function ProblemList({ source, onOpen }) {
     return { problems, attempts };
   }, [source]);
   const { data, failed, reload } = useLoaded(load);
+  const next = data && nextProblem(data.problems, data.attempts);
+  const others = next ? data.problems.filter(({ id }) => id !== next.problem.id) : [];
+  const solved = data?.problems.filter(({ id }) => progressOf(id, data.attempts).best !== null).length;
   return (
     <div className={PAGE}>
-      <Intro />
-      <section aria-labelledby="practice-title" className="mt-10 max-w-3xl">
-        <h2 id="practice-title" className="title">Einzeln üben</h2>
-        <p className="mt-1 text-mute">Ab der Hälfte der automatisch bewerteten Punkte gibt es einmalig 50 XP je Aufgabe.</p>
+      <Hero slot={next && slotOf(next.problem)} state={next?.best === null || next?.open ? "next" : "done"}>
         {failed && <Failure text="Die Aufgaben konnten nicht geladen werden." onRetry={reload} />}
         {!data && !failed && <p className="late mt-8 text-mute" role="status">Aufgaben werden geladen …</p>}
-        {data?.problems.length === 0 && <p className="mt-8">Die ersten Aufgaben sind in Arbeit. Schau bald wieder vorbei.</p>}
-        {data?.problems.length > 0 && (
-          <ul className="mt-6 border-b border-ink/10">
-            {data.problems.map((problem) => (
-              <li key={problem.id} className="border-t border-ink/10">
-                <button type="button" className="problem-row" onClick={() => onOpen(problem.id)}>
-                  <span className="min-w-0 grow">
-                    <span className="name block text-lead [overflow-wrap:anywhere]">{problem.title}</span>
-                    <span className="block text-caption text-mute">{factsOf(problem)}</span>
-                    <span className="figures mt-1 block font-[650]">{statusOf(problem, data.attempts)}</span>
-                  </span>
-                  <Icon name="arrow-right" />
-                </button>
-              </li>
-            ))}
+        {data && !next && <p className="mt-8">Die ersten Aufgaben sind in Arbeit. Schau bald wieder vorbei.</p>}
+        {next && <Next row={next} onOpen={onOpen} />}
+        {next && <p className="mt-5 max-w-[46ch] text-caption text-mute">Ab der Hälfte der automatisch bewerteten Punkte gibt es einmalig 50 XP je Aufgabe.</p>}
+      </Hero>
+      {others.length > 0 && (
+        <section aria-labelledby="more-problems" className="mt-14">
+          <div className="flex items-baseline justify-between gap-6">
+            <h2 id="more-problems" className="title">Weitere Aufgaben</h2>
+            <p className="figures shrink-0 text-mute">{solved} von {data.problems.length} gelöst</p>
+          </div>
+          <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-3 md:gap-x-10 lg:grid-cols-4 lg:gap-y-12">
+            {others.map((problem) => <ProblemSlot key={problem.id} problem={problem} attempts={data.attempts} onOpen={onOpen} />)}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
@@ -148,10 +177,6 @@ function ProblemPage({ source, id, sound, onBack, onHandedIn }) {
       {!data && !failed && <p className="late mt-8 text-mute" role="status">Aufgabe wird geladen …</p>}
       {data && (
         <>
-          <header className="mb-8 mt-2">
-            <h1 className="display hyphens-auto [--display:clamp(1.75rem,5vw,2.5rem)]">{problem.title}</h1>
-            <p className="mt-2 text-mute">{factsOf(problem)}</p>
-          </header>
           {now.attempt ? (
             <Review
               key={now.attempt.id}

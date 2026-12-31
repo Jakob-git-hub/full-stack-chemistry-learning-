@@ -8,14 +8,23 @@ import { olympiadDemo } from "../../services/olympiadDemo";
 import { selfCheck } from "../../utils/grading";
 
 const ID = DEMO_PROBLEM.id;
-const part = (id) => screen.getByRole("region", { name: `${id})` });
+/** Wechselt über die Leiste zu einer Teilaufgabe. */
+const part = (id) => {
+  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Teilaufgabe ${id},`) }));
+  return screen.getByRole("region", { name: `Teil ${id})` });
+};
 const type = (id, label, value) => fireEvent.change(within(part(id)).getByLabelText(label), { target: { value } });
+const ready = () => screen.findByRole("navigation", { name: "Teilaufgaben" });
+const pressHandIn = () => {
+  part("g");
+  fireEvent.click(screen.getByRole("button", { name: "Aufgabe abgeben" }));
+};
 const show = (props) => {
   const handlers = { onOpen: vi.fn(), onBack: vi.fn(), onHandedIn: vi.fn(), onRegister: vi.fn(), onLogin: vi.fn() };
   return { ...handlers, ...render(<Olympiad source={olympiadDemo} problemId={null} {...handlers} {...props} />) };
 };
 const solve = async () => {
-  await screen.findByRole("button", { name: "Abgeben" });
+  await ready();
   type("b", "Deine Gleichung", "CH3COOH + NaOH -> CH3COONa + H2O");
   type("c", "Deine Zahl", "0,84");
   type("d", "Deine Zahl", "4,99");
@@ -23,7 +32,7 @@ const solve = async () => {
   fireEvent.click(within(part("e")).getByRole("checkbox", { name: /Phenolphthalein/ }));
 };
 const handIn = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Abgeben" }));
+  pressHandIn();
   fireEvent.click(await screen.findByRole("button", { name: "Trotzdem abgeben" }));
   return screen.findByRole("heading", { name: /von 16 Punkte/ });
 };
@@ -51,20 +60,34 @@ describe("Olympiade", () => {
 
   it("zeigt in der Liste, wie weit man ist", async () => {
     const { onOpen, unmount } = show();
-    const row = await screen.findByRole("button", { name: /Wie sauer ist Essig/ });
-    expect(row).toHaveTextContent("Analytik und Spektroskopie · 16 Punkte · 20 Minuten");
-    expect(row).toHaveTextContent("noch offen");
-    fireEvent.click(row);
+    const next = await screen.findByRole("region", { name: "Wie sauer ist Essig?" });
+    expect(next).toHaveTextContent("Als Nächstes");
+    expect(next).toHaveTextContent("Analytik und Spektroskopie · 16 Punkte · 20 Minuten");
+    fireEvent.click(within(next).getByRole("button", { name: "Aufgabe lösen" }));
     expect(onOpen).toHaveBeenCalledWith(ID);
     unmount();
 
     const { id } = await olympiadDemo.start(ID);
     const second = show();
-    expect(await screen.findByText("angefangen")).toBeInTheDocument();
+    expect(await screen.findByText("Angefangen")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Weiterlösen" })).toBeInTheDocument();
     second.unmount();
     await olympiadDemo.submit(id);
     show();
-    expect(await screen.findByText("0 von 16 Punkten")).toBeInTheDocument();
+    expect(await screen.findByText(/0 von 16 Punkten/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ergebnis ansehen" })).toBeInTheDocument();
+  });
+
+  it("stellt die nächste Aufgabe nach vorn und die übrigen in Fächer", async () => {
+    const problems = ["Eins", "Zwei", "Drei"].map((title, i) => ({ ...DEMO_PROBLEM, id: `p${i}`, title }));
+    const attempts = [{ id: "v", kind: "practice", problemIds: ["p0"], submittedAt: "2026-12-31", points: 12 }];
+    const { onOpen } = show({ source: { ...olympiadDemo, problems: async () => problems, attempts: async () => attempts } });
+    expect(await screen.findByRole("region", { name: "Zwei" })).toBeInTheDocument();
+    const others = screen.getByRole("region", { name: "Weitere Aufgaben" });
+    expect(others).toHaveTextContent("1 von 3 gelöst");
+    expect(within(others).getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(within(others).getByRole("button", { name: /Eins.*12 von 16 Punkten/ }));
+    expect(onOpen).toHaveBeenCalledWith("p0");
   });
 
   it("bietet nach einem Ladefehler einen neuen Versuch an", async () => {
@@ -79,19 +102,21 @@ describe("Olympiade", () => {
     await solve();
     expect(screen.queryByText(/Lösungsweg/)).not.toBeInTheDocument();
     expect(within(part("b")).getByText("CH₃COOH + NaOH → CH₃COONa + H₂O")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Abgeben" }));
+    pressHandIn();
     expect(await screen.findByText("Noch offen: a)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Weiter lösen" }));
+    // Von der Rückfrage geht es direkt zur ersten Lücke.
+    expect(screen.getByRole("region", { name: "Teil a)" })).toBeInTheDocument();
     expect(screen.queryByText(/Lösungsweg/)).not.toBeInTheDocument();
   });
 
   it("weist auf unlesbare Zahlen hin", async () => {
     show({ problemId: ID });
-    await screen.findByRole("button", { name: "Abgeben" });
+    await ready();
     type("c", "Deine Zahl", "viel");
     fireEvent.blur(within(part("c")).getByLabelText("Deine Zahl"));
     expect(within(part("c")).getByText(/nicht lesbar/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Abgeben" }));
+    pressHandIn();
     expect(await screen.findByText(/Nicht lesbar: c\)/)).toBeInTheDocument();
   });
 
@@ -103,9 +128,11 @@ describe("Olympiade", () => {
     expect(onHandedIn).toHaveBeenCalledWith(expect.objectContaining({ xpEarned: 50 }));
     expect(screen.getByText(/\+50 XP/)).toBeInTheDocument();
     expect(within(part("f")).getByText("Nicht richtig")).toBeInTheDocument();
-    expect(within(part("a")).queryByRole("button", { name: "Meine Antwort stimmt" })).not.toBeInTheDocument();
+    part("a");
+    expect(screen.queryByRole("button", { name: "Meine Antwort stimmt" })).not.toBeInTheDocument();
 
-    fireEvent.click(within(part("f")).getByRole("button", { name: "Meine Antwort stimmt" }));
+    part("f");
+    fireEvent.click(screen.getByRole("button", { name: "Meine Antwort stimmt" }));
     fireEvent.click(within(part("g")).getByRole("checkbox", { name: /Acetat ist eine Base/ }));
     expect(screen.getByRole("heading", { name: "11 von 16 Punkten" })).toBeInTheDocument();
     expect(screen.getByText(/davon 2 selbst bewertet/)).toBeInTheDocument();
@@ -116,7 +143,8 @@ describe("Olympiade", () => {
     show({ problemId: ID });
     expect(await screen.findByRole("heading", { name: "11 von 16 Punkten" })).toBeInTheDocument();
     expect(within(part("g")).getByRole("checkbox", { name: /Acetat ist eine Base/ })).toBeChecked();
-    fireEvent.click(within(part("f")).getByRole("button", { name: "Doch nicht richtig" }));
+    part("f");
+    fireEvent.click(screen.getByRole("button", { name: "Doch nicht richtig" }));
     expect(screen.getByRole("heading", { name: "10 von 16 Punkten" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Noch mal lösen" }));
@@ -126,7 +154,7 @@ describe("Olympiade", () => {
   it("macht dort weiter, wo man aufgehört hat, auch mit nicht gesendeten Antworten", async () => {
     const save = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     const first = show({ problemId: ID, source: { ...olympiadDemo, save } });
-    await screen.findByRole("button", { name: "Abgeben" });
+    await ready();
     type("c", "Deine Zahl", "0,5");
     first.unmount();
     await waitFor(() => expect(save).toHaveBeenCalled());
@@ -141,7 +169,7 @@ describe("Olympiade", () => {
     const submit = vi.fn().mockRejectedValue(new Error("weg"));
     show({ problemId: ID, source: { ...olympiadDemo, submit } });
     await solve();
-    fireEvent.click(screen.getByRole("button", { name: "Abgeben" }));
+    pressHandIn();
     fireEvent.click(await screen.findByRole("button", { name: "Trotzdem abgeben" }));
     expect(await screen.findByText(/Deine Antworten sind noch da/)).toBeInTheDocument();
     expect(within(part("c")).getByLabelText("Deine Zahl")).toHaveValue("0,84");
@@ -149,11 +177,15 @@ describe("Olympiade", () => {
 
   it("baut Strukturen im Molekülbaukasten, ohne sie zu benennen", async () => {
     show({ problemId: ID });
-    await screen.findByRole("button", { name: "Abgeben" });
-    fireEvent.click(within(part("a")).getByRole("button", { name: "Struktur bauen" }));
+    await ready();
     expect(within(part("a")).queryByRole("button", { name: "In 3D ansehen" })).not.toBeInTheDocument();
     fireEvent.click(within(part("a")).getByRole("button", { name: /Kohlenstoff/ }));
-    fireEvent.click(within(part("a")).getByRole("button", { name: "Fertig gebaut" }));
-    expect(within(part("a")).getByRole("img", { name: "Deine Struktur: 1 Kohlenstoff" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Teilaufgabe a, beantwortet" })).toBeInTheDocument();
+    // Auch nach einem Wechsel liegt das Atom noch da.
+    part("b");
+    part("a");
+    await waitFor(async () => expect((await olympiadDemo.attempts()).length).toBe(1), { timeout: 3000 });
+    const { answers } = await olympiadDemo.start(ID);
+    expect(answers[ID].a.atoms).toHaveLength(1);
   });
 });
