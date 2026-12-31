@@ -18,6 +18,7 @@ describe("LearningPath", () => {
     path({ completed: BASE_LESSONS.map(({ id }) => ({ lessonId: id })), onRegister: vi.fn(), onLogin: vi.fn() });
     expect(screen.getByRole("heading", { name: "Der Anfang sitzt" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Account erstellen" })).toHaveLength(1);
+    expect(screen.getByText("Carbonylchemie")).toBeInTheDocument();
   });
 
   it("wirbt nicht für einen Account, wenn schon einer da ist", () => {

@@ -54,8 +54,8 @@ function progressOf(draft, lesson) {
   return `Du bist bei Schritt ${(draft.sectionIndex ?? 0) + 1} von ${buildSections(lesson).length}.`;
 }
 
-/** Für Gäste das Ende des Pfads: was noch kommt und wie es weitergeht. */
-function MoreLessons({ shown, onRegister, onLogin }) {
+/** Für Gäste das Ende des Pfads: was noch kommt. Die Knöpfe entfallen, wenn der Account schon oben auf der Seite steht. */
+function MoreLessons({ shown, buttons, onRegister, onLogin }) {
   const more = CURRICULUM_CHAPTERS.filter(({ key }) => !shown.has(key));
   return (
     <section aria-labelledby="more-title" className="paper mt-14 rounded-panel px-6 py-8 sm:px-10 sm:py-10">
@@ -71,10 +71,12 @@ function MoreLessons({ shown, onRegister, onLogin }) {
           </li>
         ))}
       </ul>
-      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" className="btn btn-foam w-full sm:w-auto" onClick={onRegister}>Account erstellen</button>
-        <button type="button" className="btn-quiet w-full sm:w-auto" onClick={onLogin}>Anmelden</button>
-      </div>
+      {buttons && (
+        <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" className="btn btn-foam w-full sm:w-auto" onClick={onRegister}>Account erstellen</button>
+          <button type="button" className="btn-quiet w-full sm:w-auto" onClick={onLogin}>Anmelden</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -264,7 +266,7 @@ export default function LearningPath({
         })}
       </div>
 
-      {onRegister && next && <MoreLessons shown={new Set(chapters.map(({ key }) => key))} onRegister={onRegister} onLogin={onLogin} />}
+      {onRegister && <MoreLessons shown={new Set(chapters.map(({ key }) => key))} buttons={Boolean(next)} onRegister={onRegister} onLogin={onLogin} />}
 
       {failed && (
         <div role="status" className="mt-14 flex flex-wrap items-center gap-x-6 gap-y-3">
