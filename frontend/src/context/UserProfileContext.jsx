@@ -1,11 +1,14 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { Query } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
-import { createDefaultProfile, mapProfileDocument } from "../services/profileData";
+import { cleanLessons, createDefaultProfile, mapProfileDocument } from "../services/profileData";
 import * as profileApi from "../services/profileApi";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 import { answeredToday } from "../utils/daily";
+import { clearDraft } from "../utils/draft";
 import { categoryKey } from "../utils/labels";
+import { isSignedOut, isTemporary } from "../utils/network";
+import { dropUnsaved, heartsNow, keepUnsaved, readUnsaved } from "../utils/unsaved";
 
 // ---------------------------------------------------------------------------
 // User Profile Context - speichert XP, Streak, Hearts, Level, Erfolge, Lernverlauf
@@ -145,6 +148,10 @@ export function UserProfileProvider({ children, user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const userId = user?.$id;
+  // Geschafft, aber noch nicht im Account: siehe utils/unsaved.js
+  const [unsaved, setUnsaved] = useState([]);
+  const loadedFor = useRef(undefined); // wessen Profil dasteht; null für Gäste
+  const loads = useRef(0);
   // Was Gäste vor der Anmeldung geschafft haben. Nur im Arbeitsspeicher: Ohne Account
   // speichert die App nichts, nach dem Schließen des Tabs ist es weg.
   const guestLessons = useRef(new Map());
@@ -158,7 +165,8 @@ export function UserProfileProvider({ children, user }) {
       const raw = localStorage.getItem(DEMO_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return { ...defaultProfile(), ...parsed };
+        const known = Object.entries(parsed ?? {}).filter(([, value]) => value != null);
+        return { ...defaultProfile(), ...Object.fromEntries(known), completedLessons: cleanLessons(parsed?.completedLessons) };
       }
     } catch (err) {
       console.warn("Konnte Demo-Profil nicht aus localStorage lesen:", err);
@@ -181,7 +189,7 @@ export function UserProfileProvider({ children, user }) {
     const waiting = [...guestLessons.current.values()];
     guestLessons.current.clear();
     setGuestCompleted([]);
-    const known = new Set(completed.map((e) => (typeof e === "string" ? e : e.lessonId)));
+    const known = new Set(completed.map((e) => e.lessonId));
     let saved = false;
     for (const lesson of waiting) {
       if (known.has(lesson.lessonId)) continue;
@@ -197,6 +205,28 @@ export function UserProfileProvider({ children, user }) {
     return saved;
   }, []);
 
+  /** Holt nach, was ohne Netz oder nach Ablauf der Sitzung liegen geblieben ist. */
+  const deliverUnsaved = useCallback(async (id, completed) => {
+    let saved = false;
+    for (const item of readUnsaved(id)) {
+      const { lesson, finishedAt } = item;
+      const done = completed.find((e) => e.lessonId === lesson.lessonId);
+      try {
+        // Kam nur die Antwort nicht an, steht die Lektion längst im Account.
+        if (!done || Date.parse(done.completedAt) < Date.parse(finishedAt)) {
+          await completeLessonOnServer({ ...lesson, heartsRemaining: heartsNow(item) });
+          saved = true;
+        }
+      } catch (err) {
+        console.warn("Lektion konnte nicht nachgetragen werden:", err?.message);
+        if (isTemporary(err) || isSignedOut(err)) break; // Beim nächsten Laden wieder.
+      }
+      dropUnsaved(id, lesson.lessonId);
+      clearDraft(lesson.lessonId);
+    }
+    return saved;
+  }, []);
+
   // -------------------------------------------------------------------------
   // Profil laden oder erstellen
   // -------------------------------------------------------------------------
@@ -205,17 +235,28 @@ export function UserProfileProvider({ children, user }) {
     if (!isAppwriteConfigured()) {
       setProfile(loadDemoProfile());
       setLoading(false);
-      return;
+      return true;
     }
 
+    const load = ++loads.current;
+    const current = () => load === loads.current; // sonst hat sich inzwischen jemand ab- oder angemeldet
     if (!user) {
+      loadedFor.current = null;
       setProfile(null);
+      setUnsaved([]);
+      setError(null);
       setLoading(false);
-      return;
+      return true;
     }
 
     try {
-      setLoading(true);
+      // Nur beim ersten Mal: Wer mitten in einer Lektion ist, soll vom Auffrischen nichts merken.
+      if (loadedFor.current !== user.$id) {
+        loadedFor.current = undefined;
+        setProfile(null);
+        setLoading(true);
+      }
+      setUnsaved(readUnsaved(user.$id));
       const read = async () => {
         const response = await databases.listDocuments(
           APPWRITE_CONFIG.DATABASE_ID,
@@ -226,23 +267,28 @@ export function UserProfileProvider({ children, user }) {
         return mapProfileDocument(doc, defaultProfile());
       };
       const loaded = await read();
+      if (!current()) return false;
+      loadedFor.current = user.$id;
       setProfile(loaded);
-      if (await adoptGuestLessons(loaded.completedLessons ?? [])) setProfile(await read());
       setError(null);
+      const adopted = await adoptGuestLessons(loaded.completedLessons);
+      const delivered = await deliverUnsaved(user.$id, loaded.completedLessons);
+      if (adopted || delivered) {
+        const fresh = await read();
+        if (current()) setProfile(fresh);
+      }
+      if (current()) setUnsaved(readUnsaved(user.$id));
+      return true;
     } catch (err) {
       console.error("Fehler beim Laden des Profils:", err);
-      setError("Profil konnte nicht geladen werden");
-      // Letzten bekannten Zustand beibehalten statt auf Defaults zurückzusetzen,
-      // damit Fortschritt (XP, Herzen, Streak, abgeschlossene Lektionen) bei
-      // einem vorübergehenden Appwrite-Fehler nicht verloren geht.
-      setProfile((prev) =>
-        prev ??
-        (isAppwriteConfigured() ? defaultProfile() : loadDemoProfile())
-      );
+      // Ein schon geladenes Profil bleibt stehen. Gibt es keines, bleibt es leer: Ein Profil
+      // mit 0 XP sähe aus, als wäre der ganze Fortschritt weg.
+      if (current()) setError(isSignedOut(err) ? "signed-out" : "unreachable");
+      return false;
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [user, loadDemoProfile, adoptGuestLessons]);
+  }, [user, loadDemoProfile, adoptGuestLessons, deliverUnsaved]);
 
   useEffect(() => {
     const timer = setTimeout(() => loadProfile(), 0);
@@ -335,8 +381,11 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   const resetProgress = useCallback(async () => {
     if (!profile) return;
-    if (isAppwriteConfigured()) applyDocument(await profileApi.resetProgress(userId));
-    else saveLocal(FRESH_PROGRESS);
+    if (isAppwriteConfigured()) {
+      applyDocument(await profileApi.resetProgress(userId));
+      dropUnsaved(userId);
+      setUnsaved([]);
+    } else saveLocal(FRESH_PROGRESS);
   }, [profile, userId, saveLocal, applyDocument]);
 
   // -------------------------------------------------------------------------
@@ -368,16 +417,30 @@ export function UserProfileProvider({ children, user }) {
       if (isAppwriteConfigured()) {
         // Sonst zählt das Backend denselben Fehler zweimal: heartsRemaining enthält ihn schon.
         await pendingLosses.current;
-        const result = await completeLessonOnServer({
-          lessonId,
-          xpReward,
-          score,
-          heartsRemaining,
-          lessonTitle,
-          lessonCategory,
-          timeSpentSeconds: timeSpent,
-        });
-        await loadProfile();
+        const lesson = { lessonId, xpReward, score, heartsRemaining, lessonTitle, lessonCategory, timeSpentSeconds: timeSpent };
+        let result;
+        try {
+          result = await completeLessonOnServer(lesson);
+        } catch (err) {
+          if (isTemporary(err) || isSignedOut(err)) {
+            keepUnsaved(userId, lesson);
+            setUnsaved(readUnsaved(userId));
+          }
+          throw err;
+        }
+        dropUnsaved(userId, lessonId);
+        if (!(await loadProfile())) {
+          // Gespeichert ist es. Nur das Auffrischen ging schief, also die Antwort übernehmen.
+          setProfile((prev) => prev && {
+            ...prev,
+            xp: result.xp ?? prev.xp,
+            level: result.level ?? prev.level,
+            streak: result.streak ?? prev.streak,
+            completedLessons: result.lessonEntry
+              ? [...prev.completedLessons.filter((e) => e.lessonId !== lessonId), result.lessonEntry]
+              : prev.completedLessons,
+          });
+        }
         return {
           newXp: result.xp,
           newLevel: result.level,
@@ -520,6 +583,7 @@ export function UserProfileProvider({ children, user }) {
   const value = {
     profile,
     guestCompleted,
+    unsaved,
     loading,
     error,
     loseHeart,

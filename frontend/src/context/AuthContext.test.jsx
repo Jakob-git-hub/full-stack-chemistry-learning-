@@ -225,6 +225,47 @@ describe("AuthContext (Appwrite konfiguriert)", () => {
     });
   });
 
+  it("hält niemanden für abgemeldet, nur weil das Netz fehlt", async () => {
+    mockAccountGet.mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const Status = () => <span data-testid="unreachable">{String(useAuth().unreachable)}</span>;
+    render(<Wrapper><AuthConsumer /><Status /></Wrapper>);
+    await waitFor(() => expect(screen.getByTestId("unreachable")).toHaveTextContent("true"));
+    mockAccountGet.mockResolvedValue({ $id: "user-1", name: "Alice" });
+    fireEvent.click(screen.getByTestId("btn-checksession"));
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("Alice"));
+    expect(screen.getByTestId("unreachable")).toHaveTextContent("false");
+    vi.restoreAllMocks();
+  });
+
+  it("bleibt angemeldet, wenn das Abmelden den Server nicht erreicht", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<Wrapper><AuthConsumer /></Wrapper>);
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("Alice"));
+    mockAccountDeleteSession.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByTestId("btn-logout"));
+    await waitFor(() => expect(log).toHaveBeenCalled());
+    expect(screen.getByTestId("user")).toHaveTextContent("Alice");
+    mockAccountDeleteSession.mockRejectedValueOnce(Object.assign(new Error("missing scope"), { code: 401 }));
+    fireEvent.click(screen.getByTestId("btn-logout"));
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("none"));
+    log.mockRestore();
+  });
+
+  it("beendet eine Registrierung, die beim ersten Mal halb durchkam", async () => {
+    mockAccountGet.mockRejectedValueOnce(Object.assign(new Error("guest"), { code: 401 }));
+    mockAccountCreate.mockRejectedValue(Object.assign(new Error("exists"), { type: "user_already_exists", code: 409 }));
+    render(<Wrapper><AuthConsumer /></Wrapper>);
+    await waitFor(() => expect(screen.getByTestId("loading")).toHaveTextContent("false"));
+    fireEvent.click(screen.getByTestId("btn-register"));
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("Alice"));
+
+    // Gehört die Adresse jemand anderem, bleibt es bei der Meldung dazu.
+    mockAccountCreateEmailPasswordSession.mockRejectedValue(Object.assign(new Error("wrong"), { type: "user_invalid_credentials", code: 401 }));
+    fireEvent.click(screen.getByTestId("btn-register"));
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("exists"));
+  });
+
   it("prüft die Session und setzt loading auf false", async () => {
     render(
       <Wrapper>

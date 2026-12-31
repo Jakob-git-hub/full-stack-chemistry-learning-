@@ -1,4 +1,5 @@
 import { Account } from "appwrite";
+import { withTimeout } from "../utils/network";
 import { client } from "./appwrite";
 import { createDefaultProfile } from "./profileData";
 
@@ -6,6 +7,9 @@ const BACKEND_API_URL = (
   import.meta.env.VITE_BACKEND_API_URL ||
   "https://chem-learner-02d4ba9375c6.herokuapp.com"
 ).replace(/\/+$/, "");
+
+// Heroku bricht nach 30 s ab. Bis dahin kann es dauern, wenn der Server erst aufwacht.
+const BACKEND_TIMEOUT = 35000;
 
 const COMPLETED_LESSONS_KEY = "chemvibe_completed_lessons";
 
@@ -77,20 +81,17 @@ function writeCompletedLessons(entries) {
 
 export async function requestAdminEndpoint(path, options = {}, jwt = null) {
   const token = jwt ?? (await new Account(client).createJWT()).jwt;
-  const response = await fetch(`${BACKEND_API_URL}${path}`, {
-    ...options,
-    headers: {
-      ...options.headers,
-      "X-Appwrite-JWT": token,
-    },
-  });
-
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    result = null;
-  }
+  const load = async () => {
+    const answer = await fetch(`${BACKEND_API_URL}${path}`, {
+      ...options,
+      headers: {
+        ...options.headers,
+        "X-Appwrite-JWT": token,
+      },
+    });
+    return { response: answer, result: await answer.json().catch(() => null) };
+  };
+  const { response, result } = await withTimeout(load(), BACKEND_TIMEOUT);
 
   if (!response.ok) {
     const error = new Error(

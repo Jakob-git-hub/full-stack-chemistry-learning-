@@ -3,23 +3,24 @@ import { modelForChallenge } from "../../utils/moleculeModel";
 import { retroTask } from "../../utils/tasks";
 import CutOut from "../kit/CutOut";
 import Choices from "./Choices";
-import { TRY_AGAIN } from "./Quiz";
+import { TRY_AGAIN, useWork } from "./Quiz";
 import TaskFoot from "./TaskFoot";
 
 /** Vom Zielmolekül rückwärts: je Schritt die Reaktion finden, die dorthin führt. */
-export default function Retro({ challenge, onward, onComplete, onLoseHeart, onProgress, xpReward, help }) {
+export default function Retro({ challenge, onward, onComplete, onLoseHeart, onProgress, xpReward, help, work, onWork }) {
   const { target, steps, options, materials } = useMemo(() => retroTask(challenge), [challenge]);
-  const [index, setIndex] = useState(0);
-  const [choice, setChoice] = useState("");
-  const [feedback, setFeedback] = useState(null);
-  const [wrong, setWrong] = useState([]);
-  const [finished, setFinished] = useState(false);
+  const [index, setIndex] = useState(() => (steps[work?.index] ? work.index : 0));
+  const [choice, setChoice] = useState(work?.choice ?? "");
+  const [feedback, setFeedback] = useState(() => (work?.right ? { good: true, turn: 1, text: `Richtig! ${steps[index].content}` } : null));
+  const [wrong, setWrong] = useState(work?.wrong ?? []);
+  const [finished, setFinished] = useState(false); // fehlt im Stand: Wer hier neu lädt, drückt den letzten Knopf noch einmal
   const heading = useRef(null);
 
   const step = steps[index];
   const before = steps[index - 1];
   const last = index === steps.length - 1;
   const solved = Boolean(feedback?.good);
+  useWork({ index, choice, wrong, right: solved }, onWork);
   const smiles = index ? before.smiles : target;
   const drawing = smiles && { target_smiles: smiles };
 
@@ -68,7 +69,7 @@ export default function Retro({ challenge, onward, onComplete, onLoseHeart, onPr
       </div>
       <div>
         <h2 ref={heading} tabIndex={-1} className="mb-4 outline-none">
-          <span className="figures block text-caption text-mute">Schritt {index + 1} von {steps.length}</span>
+          <span key={index} className="figures block text-caption text-mute">Schritt {index + 1} von {steps.length}</span>
           <span className="name mt-0.5 block text-lead">Welche Reaktion führt zu diesem Molekül?</span>
         </h2>
         <Choices key={index} options={options} value={choice} verdict={feedback && (solved ? "right" : "wrong")} wrong={wrong} rows onChoose={choose} />

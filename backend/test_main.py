@@ -2395,6 +2395,33 @@ def _profile_with_hearts(**overrides):
     return profile
 
 
+@pytest.mark.parametrize(("days_ago", "kept"), [(0, 30), (1, 0)])
+def test_complete_lesson_again_keeps_xp_of_today(appwrite_db, days_ago, kept):
+    """Ging nur die Antwort verloren, darf der zweite Versuch die XP im Eintrag nicht auf 0 setzen."""
+    done = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    entry = {"lessonId": "lesson-1", "completedAt": done.isoformat(), "xpEarned": 30}
+    appwrite_db.list_documents.return_value = {
+        "documents": [
+            _profile_with_hearts(xp=30, completed_lessons=json.dumps([entry]))
+        ]
+    }
+    response = client.post(
+        "/lessons/complete",
+        json={
+            "lesson_id": "lesson-1",
+            "lesson_title": "SN2-Reaktion",
+            "lesson_category": "Organik",
+            "hearts_remaining": 3,
+            "score": 100,
+            "xp_reward": 30,
+        },
+        headers=APPWRITE_ADMIN_HEADERS,
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["xp"] == 30
+    assert response.json()["lessonEntry"]["xpEarned"] == kept
+
+
 def test_complete_lesson_keeps_zero_hearts(appwrite_db):
     """#168: 0 verbleibende Herzen werden nicht zu 3 umgewandelt."""
     appwrite_db.list_documents.return_value = {

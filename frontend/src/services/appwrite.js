@@ -1,5 +1,6 @@
 import { Analytics, Client, Databases, ID, Query, Tracking } from "appwrite";
 import { readLessonData } from "../utils/lessonData";
+import { withTimeout } from "../utils/network";
 
 // ---------------------------------------------------------------------------
 // Appwrite Web SDK Konfiguration
@@ -26,6 +27,11 @@ if (projectId) {
 
 // Bestimmt die Sprache der E-Mails, die Appwrite verschickt.
 client.setLocale("de");
+
+// Das SDK wartet sonst ewig, wenn das Netz hängt, und mit ihm die ganze App.
+const APPWRITE_TIMEOUT = 20000;
+const call = client.call?.bind(client);
+if (call) client.call = (...args) => withTimeout(call(...args), APPWRITE_TIMEOUT);
 
 const databases = new Databases(client);
 

@@ -1,3 +1,5 @@
+import { isConnectionError } from "./network";
+
 // Appwrite antwortet auf Englisch. Die häufigen Fälle sagen wir auf Deutsch und mit Ausweg.
 const KNOWN = {
   user_invalid_credentials: "E-Mail oder Passwort stimmt nicht.",
@@ -14,7 +16,7 @@ const KNOWN = {
 
 export function explainAuthError(err, fallback) {
   if (KNOWN[err?.type]) return KNOWN[err.type];
-  if (/failed to fetch|load failed|networkerror/i.test(err?.message ?? "")) return "Keine Verbindung zum Server. Prüfe dein Internet und versuche es noch mal.";
+  if (isConnectionError(err)) return "Keine Verbindung zum Server. Prüfe dein Internet und versuche es noch mal.";
   // Was Appwrite sonst meldet, ist englisch und technisch.
   if (err?.type || err?.code >= 500) return fallback;
   return err?.message || fallback;

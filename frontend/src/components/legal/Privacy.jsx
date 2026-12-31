@@ -57,7 +57,9 @@ export default function Privacy() {
         <p>ChemVibe legt in deinem Browser nur ab, was die App für ihre Funktionen braucht:</p>
         <List>
           <li>ob du das helle oder dunkle Design nutzt</li>
-          <li>eine angefangene Lektion, damit du weiterbauen kannst</li>
+          <li>eine angefangene Lektion, damit du weiterlernen kannst</li>
+          <li>abgeschlossene Lektionen, die ohne Verbindung nicht gespeichert werden konnten, zusammen mit deiner Account-Kennung, bis sie nachgetragen sind</li>
+          <li>beim Anmelden und Registrieren die eingetippte E-Mail-Adresse und den Namen, nie das Passwort, bis du angemeldet bist oder den Tab schließt</li>
           <li>ob du schon einmal ein Modell gedreht hast, damit der Hinweis dazu nicht wiederkommt</li>
           <li>nach dem Anmelden eine Sitzungskennung von Appwrite, als Cookie oder im lokalen Speicher, damit du angemeldet bleibst</li>
         </List>

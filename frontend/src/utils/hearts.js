@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useReconnect } from "./network";
 import useEvent from "./useEvent";
 
 export const MAX_HEARTS = 3;
@@ -30,6 +31,10 @@ export function useHeartRefill(profile, refill) {
     const id = setTimeout(run, Math.max(0, due - Date.now()) + 50);
     return () => clearTimeout(id);
   }, [due, run]);
+  // Ohne Netz ging der Versuch ins Leere, und due ändert sich dadurch nicht.
+  useReconnect(() => {
+    if (due !== null && due <= Date.now()) run();
+  });
 }
 
 /** Minuten bis zum nächsten Herz, zählt mit. */

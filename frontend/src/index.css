@@ -298,6 +298,16 @@
     scale: 0.97;
   }
 
+  /* Stark vergrößerte Schrift oder Seite: lieber umbrechen als über den Rand laufen. */
+  @media (max-width: 19.5em) {
+    .btn {
+      min-width: 0;
+      padding-inline: 14px;
+      white-space: normal;
+      overflow-wrap: break-word;
+    }
+  }
+
   .btn-lg {
     min-height: 52px;
     padding: 13px 28px;
@@ -699,6 +709,7 @@
   .lesson-read {
     display: grid;
     gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "shape" "text" "parts" "foot";
   }
 

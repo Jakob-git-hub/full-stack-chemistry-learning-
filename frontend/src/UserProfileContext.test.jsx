@@ -531,6 +531,36 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(mockCompleteLessonOnServer).not.toHaveBeenCalled();
   });
 
+  it("zeigt ohne Verbindung kein leeres Profil", async () => {
+    databases.listDocuments.mockRejectedValue(new TypeError("Failed to fetch"));
+    const Status = () => {
+      const { profile, error } = useUserProfile();
+      return <span data-testid="status">{profile ? "Profil" : error}</span>;
+    };
+    render(<Wrapper><Status /></Wrapper>);
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("unreachable"));
+  });
+
+  it("trägt eine Lektion nach, die ohne Netz fertig wurde", async () => {
+    localStorage.clear();
+    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    mockCompleteLessonOnServer.mockReset().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({});
+    const Finish = () => {
+      const { completeLesson, unsaved } = useUserProfile();
+      return <button onClick={() => completeLesson("lesson-9", 30, 100, 2).catch(() => {})}>offen: {unsaved.length}</button>;
+    };
+    const { unmount } = render(<Wrapper><Finish /></Wrapper>);
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(screen.getByRole("button")).toHaveTextContent("offen: 1"));
+    unmount();
+
+    render(<Wrapper><Finish /></Wrapper>);
+    await waitFor(() => expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(2));
+    expect(mockCompleteLessonOnServer).toHaveBeenLastCalledWith(expect.objectContaining({ lessonId: "lesson-9", heartsRemaining: 2 }));
+    await waitFor(() => expect(localStorage.getItem("chemvibe_unsaved_lessons")).toBeNull());
+  });
+
   it("reicht einen Serverfehler beim Lektionsabschluss an den Aufrufer weiter (kein stiller Erfolg)", async () => {
     databases.listDocuments.mockResolvedValueOnce({
       documents: [

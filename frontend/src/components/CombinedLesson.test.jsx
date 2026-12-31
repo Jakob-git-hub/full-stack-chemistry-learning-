@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import doc from "../test-fixtures/combinedLesson.json";
@@ -24,6 +24,8 @@ const CLASSES = { Ethanol: "Alkohole", Methanol: "Alkohole", Essigsäure: "Carbo
 const SIDES = { Essigsäure: "Edukte", Ethanol: "Edukte", Ethylacetat: "Produkte", Wasser: "Produkte" };
 
 describe("Lektion, wie das Backend sie speichert", () => {
+  beforeEach(() => localStorage.clear()); // Der Stand einer Aufgabe übersteht das Schließen
+
   it("lässt sich mit allen vier Übungen bis zum Ende spielen", async () => {
     const onComplete = vi.fn();
     render(<LessonInProgress lesson={lesson} onComplete={onComplete} />);
@@ -71,6 +73,26 @@ describe("Lektion, wie das Backend sie speichert", () => {
     expect(screen.getByText("Zwei?")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "A" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Antwort prüfen" })).toBeDisabled();
+  });
+
+  it("steht nach dem Neuladen wieder da, wo man war", () => {
+    const quiz = { type: "quiz", question: "Frage?", options: [{ id: "a", text: "A" }, { id: "b", text: "B" }, { id: "c", text: "C" }], correct: "a" };
+    const one = { id: "neu", title: "Neu", sections: [{ type: "challenge", id: "eins", challenge: quiz }] };
+    const open = () => render(<LessonInProgress lesson={one} onComplete={vi.fn()} />);
+    let page = open();
+    pick("B");
+    press("Antwort prüfen");
+    page.unmount();
+
+    page = open();
+    expect(screen.getByRole("radio", { name: /B.*falsch/ })).toBeInTheDocument();
+    pick("A");
+    press("Antwort prüfen");
+    page.unmount();
+
+    open();
+    expect(screen.getByRole("status")).toHaveTextContent("Richtig!");
+    expect(screen.getByRole("button", { name: "Lektion abschließen" })).toBeEnabled();
   });
 
   describe("letzte Aufgabe mit Erklärung", () => {

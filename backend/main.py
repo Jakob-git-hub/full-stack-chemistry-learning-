@@ -2639,13 +2639,25 @@ async def complete_lesson(
             elif new_hearts < stored_hearts:
                 last_heart_regen = last_heart_regen or now.isoformat()
 
+            # Ging nur die Antwort verloren, versucht es die App noch einmal: Die XP
+            # von heute bleiben dann im Eintrag stehen, statt auf 0 zu fallen.
+            earned = reward or next(
+                (
+                    existing.get("xpEarned") or 0
+                    for existing in normalized_completed
+                    if existing.get("lessonId") == request.lesson_id
+                    and str(existing.get("completedAt") or "")[:10] == today
+                ),
+                0,
+            )
+
             entry = {
                 "lessonId": request.lesson_id,
                 "title": request.lesson_title,
                 "category": request.lesson_category,
                 "completedAt": now.isoformat(),
                 "score": 100,
-                "xpEarned": reward,
+                "xpEarned": earned,
                 "heartsRemaining": new_hearts,
                 "timeSpentSeconds": request.time_spent_seconds,
             }

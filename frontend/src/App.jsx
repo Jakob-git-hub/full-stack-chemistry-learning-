@@ -8,6 +8,7 @@ import { dailyTask } from "./utils/daily";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
+import { isConnectionError, isSignedOut, useReconnect } from "./utils/network";
 import legalPath from "./utils/legalPath";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
@@ -16,6 +17,7 @@ import { applyTheme, readTheme } from "./utils/theme";
 import useEvent from "./utils/useEvent";
 import useToday from "./utils/useToday";
 import { createViewHistory } from "./utils/viewHistory";
+import { OfflineNotice, Toast, Unreachable } from "./components/Connection";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Header from "./components/Header";
 import LearningPath from "./components/LearningPath";
@@ -50,8 +52,17 @@ const secondsOn = ({ started, paused }) => (started ? Math.round((Date.now() - s
 applyTheme(readTheme());
 
 function InnerApp() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, unreachable, checkSession, continueAsGuest } = useAuth();
   if (authLoading) return <LoadingScreen message="Prüfe Anmeldung …" />;
+  if (unreachable && !user) {
+    return (
+      <Unreachable
+        text="ChemVibe erreicht den Server gerade nicht. Dein Fortschritt ist sicher. Sobald die Verbindung zurück ist, geht es weiter."
+        onRetry={checkSession}
+        other={{ label: "Ohne Anmeldung weiter", go: continueAsGuest }}
+      />
+    );
+  }
   return (
     <UserProfileProvider user={user}>
       <InnerAppContent />
@@ -60,8 +71,8 @@ function InnerApp() {
 }
 
 function InnerAppContent() {
-  const { user, logout, checkSession } = useAuth();
-  const { profile, guestCompleted, loading: profileLoading, completeLesson, answerDaily, getAchievements, regenerateHearts } = useUserProfile();
+  const { user, logout, forgetSession } = useAuth();
+  const { profile, guestCompleted, unsaved = [], loading: profileLoading, error: profileError, refresh, completeLesson, answerDaily, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
@@ -73,7 +84,8 @@ function InnerAppContent() {
   const [resume, setResume] = useState(opened?.view === "lesson-in-progress" ? opened.lessonId : null);
   const [view, setView] = useState(() => {
     if (recoveryLink) return "password-reset";
-    return ["profile", "reference"].includes(opened?.view) ? opened.view : "skilltree";
+    const kept = ["profile", "reference", ...(user ? [] : ["auth", "password-reset"])];
+    return kept.includes(opened?.view) ? opened.view : "skilltree";
   }); // dazu lesson-in-progress | lesson-result | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
@@ -82,11 +94,11 @@ function InnerAppContent() {
   const [lessonError, setLessonError] = useState(null);
   const [arrivedId, setArrivedId] = useState(null);
   const [profileTab, setProfileTab] = useState({ tab: opened?.tab, visit: 0 });
-  const [authMode, setAuthMode] = useState("login"); // login | register
+  const [authMode, setAuthMode] = useState(opened?.mode ?? "login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
   // Nachschlagen: was dort offen liegt. Hier statt auf der Seite, damit es den Wechsel überlebt.
   const [lookup, setLookup] = useState({ tab: "elements", element: 6, draft: null }); // 6: Um Kohlenstoff geht es meistens.
-  const [lookupFailed, setLookupFailed] = useState(false);
+  const [notice, setNotice] = useState(null); // { text, retry }: was gerade nicht ging
   const [lessonWaits, setLessonWaits] = useState(false); // aus der Lektion heraus nachgeschlagen
   const [showAdmin, setShowAdmin] = useState(false);
   const [sessionIsAdmin, setSessionIsAdmin] = useState(false);
@@ -143,7 +155,7 @@ function InnerAppContent() {
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
     const id = setTimeout(() => {
-      [LessonInProgress, LessonResult, Profile, Reference].forEach((View) => View.preload().catch(() => {}));
+      [LessonInProgress, LessonResult, Profile, Reference, AuthForm, PasswordReset].forEach((View) => View.preload().catch(() => {}));
     }, 600);
     return () => clearTimeout(id);
   }, []);
@@ -170,7 +182,10 @@ function InnerAppContent() {
   // -------------------------------------------------------------------------
   // Lektionen: der Basispfad steht sofort, veröffentlichte kommen dazu
   // -------------------------------------------------------------------------
+  const lessonLoads = useRef(0);
   const loadLessons = useCallback(async () => {
+    const load = ++lessonLoads.current;
+    const current = () => load === lessonLoads.current;
     const online = Boolean(client?.config?.project);
     setLessonsLoading(true);
     setLessonsFailed(false);
@@ -181,14 +196,14 @@ function InnerAppContent() {
         return;
       }
       const published = (await fetchPublishedLessons()) || [];
+      if (!current()) return;
       const baseIds = new Set(BASE_LESSONS.map((lesson) => lesson.id));
       setLessons([...BASE_LESSONS, ...published.filter((lesson) => !baseIds.has(lesson.id))]);
     } catch (err) {
-      console.warn("Appwrite nicht verfügbar, verwende Demo-Daten:", err.message);
-      setLessons(BASE_LESSONS);
-      setLessonsFailed(online);
+      console.warn("Veröffentlichte Lektionen nicht verfügbar:", err.message);
+      if (current()) setLessonsFailed(online); // Was schon geladen war, bleibt stehen.
     } finally {
-      setLessonsLoading(false);
+      if (current()) setLessonsLoading(false);
     }
   }, [user]);
 
@@ -198,7 +213,14 @@ function InnerAppContent() {
   }, [loadLessons]);
 
   // Gäste sehen, was sie in dieser Sitzung geschafft haben.
-  const completed = profile?.completedLessons ?? guestCompleted;
+  // Was noch auf das Netz wartet, zählt für den Weg schon mit.
+  const completed = useMemo(() => {
+    if (!profile) return guestCompleted;
+    const done = new Set(profile.completedLessons?.map((entry) => entry.lessonId));
+    const waiting = unsaved.filter(({ lesson }) => !done.has(lesson.lessonId));
+    if (!waiting.length) return profile.completedLessons;
+    return [...(profile.completedLessons ?? []), ...waiting.map(({ lesson, finishedAt }) => ({ lessonId: lesson.lessonId, completedAt: finishedAt }))];
+  }, [profile, guestCompleted, unsaved]);
   const completedIds = useMemo(
     () => new Set((completed ?? []).map((entry) => (typeof entry === "string" ? entry : entry.lessonId))),
     [completed]
@@ -272,6 +294,12 @@ function InnerAppContent() {
     time.pausedAt = 0;
   };
 
+  // Die Sitzung ist abgelaufen. Was noch nicht gespeichert ist, holt die Anmeldung nach.
+  const signInAgain = () => {
+    forgetSession();
+    goToLogin();
+  };
+
   const saveResult = async (result) => {
     const { id, title, category } = activeLesson;
     const { xpReward, score, heartsRemaining, timeSpent, repeated } = result;
@@ -284,8 +312,13 @@ function InnerAppContent() {
     } catch (err) {
       console.error("Fehler beim Abschluss der Lektion:", err);
       if (move !== moves.current) return; // Wer schon weitergegangen ist, findet die Lektion offen im Lernpfad.
+      const signedOut = isSignedOut(err);
+      let message = "Die Lektion konnte nicht gespeichert werden.";
+      if (signedOut) message = "Du bist nicht mehr angemeldet. Melde dich an, dann speichern wir die Lektion.";
+      else if (isConnectionError(err)) message = "Keine Verbindung. Die Lektion wird gespeichert, sobald du wieder online bist.";
       setLessonError({
-        message: "Die Lektion konnte nicht gespeichert werden.",
+        message,
+        signIn: signedOut ? signInAgain : undefined,
         retry: () => {
           setLessonError(null);
           return saveResult(result);
@@ -314,11 +347,11 @@ function InnerAppContent() {
   // Wer beim Laden schon woanders hingegangen ist, bleibt dort.
   const openLookup = async () => {
     const move = moves.current;
-    setLookupFailed(false);
+    setNotice(null);
     try {
       await Reference.preload();
     } catch {
-      if (move === moves.current) setLookupFailed(true);
+      if (move === moves.current) setNotice({ text: "Das Nachschlagewerk konnte nicht geladen werden.", retry: openLookup });
       return;
     }
     if (move !== moves.current) return;
@@ -335,12 +368,18 @@ function InnerAppContent() {
     go("lesson-in-progress", undefined, undefined, { lessonId: activeLesson.id });
   };
 
-  const goToLogin = () => go("auth", () => setAuthMode("login"));
-  const goToRegister = () => go("auth", () => setAuthMode("register"));
+  const goToLogin = () => go("auth", () => setAuthMode("login"), undefined, { mode: "login" });
+  const goToRegister = () => go("auth", () => setAuthMode("register"), undefined, { mode: "register" });
   const goToPasswordReset = (email = "") => go("password-reset", () => setRecovery({ link: null, email }));
 
   const handleLogout = async () => {
-    await logout();
+    setNotice(null);
+    try {
+      await logout();
+    } catch {
+      setNotice({ text: "Abmelden geht nur mit Verbindung. Du bist noch angemeldet.", retry: handleLogout });
+      return;
+    }
     goToSkillTree();
   };
 
@@ -353,7 +392,7 @@ function InnerAppContent() {
     } else if (entry.view === "lesson-in-progress" && lesson) openLesson(lesson, null);
     else if (entry.view === "profile") goToProfile(entry.tab, null);
     else if (entry.view === "reference") go("reference", () => setLessonWaits(false), undefined, null);
-    else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, undefined, undefined, null);
+    else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, () => entry.mode && setAuthMode(entry.mode), undefined, null);
     else goToSkillTree(null);
   });
   useEffect(() => viewHistory.listen(showEntry), [viewHistory, showEntry]);
@@ -377,16 +416,36 @@ function InnerAppContent() {
 
   // Der Account ist weg: Die Sitzungsprüfung meldet ab, danach beginnt alles wie beim ersten Besuch.
   const handleAccountDeleted = async () => {
-    await checkSession();
+    forgetSession();
     go("skilltree", () => setStarted(false));
   };
 
   const handleAuthSuccess = (action) => {
-    if (action === "switch") setAuthMode((mode) => (mode === "login" ? "register" : "login"));
-    else go("skilltree");
+    if (action === "switch") {
+      const mode = authMode === "login" ? "register" : "login";
+      viewHistory.visit({ view: "auth", mode });
+      setAuthMode(mode);
+    } else go("skilltree");
   };
 
+  // Das Netz ist zurück: nachholen, was vorhin nicht ging. Eine wartende Lektion speichert sich selbst.
+  useReconnect(() => {
+    if (lessonsFailed) loadLessons();
+    if (user && !lessonError) refresh?.();
+  });
+
   if (profileLoading) return <LoadingScreen message="Lade Profil …" />;
+  if (user && !profile && profileError) {
+    const signedOut = profileError === "signed-out";
+    return (
+      <Unreachable
+        title={signedOut ? "Du bist nicht mehr angemeldet" : undefined}
+        text={signedOut ? "Melde dich neu an, dann ist dein Fortschritt wieder da." : "Dein Profil lässt sich gerade nicht laden. Dein Fortschritt ist sicher."}
+        onRetry={refresh}
+        other={signedOut ? { label: "Anmelden", go: signInAgain } : { label: "Abmelden", go: () => logout().catch(() => {}) }}
+      />
+    );
+  }
   if (resume) return <LoadingScreen message="Lade Lektion …" />;
 
   // Die Startseite sehen nur Neue. Wer schon gelernt hat, landet direkt im Pfad.
@@ -415,6 +474,7 @@ function InnerAppContent() {
 
   return (
     <>
+      <OfflineNotice saves={Boolean(user)} />
       {/* In der Lektion übernimmt deren eigene Leiste: Fortschritt, Herzen, Pause. */}
       {view !== "lesson-in-progress" && (
         <Header
@@ -428,6 +488,7 @@ function InnerAppContent() {
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
+        <ErrorBoundary inside resetKey={`${view} ${lessonAttempt} ${profileTab.visit}`}>
         <Suspense fallback={<LoadingScreen message="Lade Ansicht …" />}>
           {landing && (
             <Landing
@@ -519,16 +580,11 @@ function InnerAppContent() {
             />
           )}
         </Suspense>
+        </ErrorBoundary>
       </main>
       {view !== "lesson-in-progress" && <Footer />}
-      {lookupFailed && (
-        <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
-          <p className="font-[600]">Das Nachschlagewerk konnte nicht geladen werden.</p>
-          <div className="flex gap-1">
-            <button type="button" className="btn-quiet" onClick={() => setLookupFailed(false)}>Schließen</button>
-            <button type="button" className="btn btn-foam" onClick={openLookup}>Erneut versuchen</button>
-          </div>
-        </div>
+      {notice && (
+        <Toast onClose={() => setNotice(null)} action={{ label: "Erneut versuchen", go: notice.retry }}>{notice.text}</Toast>
       )}
     </>
   );

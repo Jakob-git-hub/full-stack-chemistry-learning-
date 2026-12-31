@@ -3,7 +3,9 @@ import { useUserProfile } from "../context/UserProfileContext";
 import { readDraft, writeDraft, clearDraft } from "../utils/draft";
 import { isBuild, kindOf, lessonName, taskOf } from "../utils/labels";
 import { viewTransition } from "../utils/motion";
+import { useReconnect } from "../utils/network";
 import { activityName, buildSections, explains, headingOf, onwardLabel } from "../utils/sections";
+import { Toast } from "./Connection";
 import LessonActivity from "./LessonActivity";
 import CutOut from "./kit/CutOut";
 import Dialog from "./kit/Dialog";
@@ -114,6 +116,7 @@ export default function LessonInProgress({
   const goTo = (target) => {
     if (target > index) advance(1);
     keepStep(target);
+    setDraft(null);
     viewTransition(() => {
       setIndex(target);
       setSolved(null);
@@ -146,10 +149,12 @@ export default function LessonInProgress({
     }
   };
 
+  const keepWork = (work) => writeDraft({ lessonId: lesson.id, sectionIndex: index, atoms: [], bonds: [], work, savedAt: Date.now() });
+
   // Nach der letzten Aufgabe geht es zum Ergebnis, sonst zum nächsten Schritt.
   // Steht unter der Lösung eine Erklärung, geht es erst auf Knopfdruck weiter.
   const next = sections[index + 1];
-  const [solved, setSolved] = useState(null); // was die gelöste Aufgabe gemeldet hat
+  const [solved, setSolved] = useState(() => (draft?.work?.solved ? [30] : null)); // was die gelöste Aufgabe gemeldet hat
   const finish = async (xpReward, score, heartsRemaining) => {
     if (saving) return;
     setSaving(true);
@@ -161,6 +166,9 @@ export default function LessonInProgress({
     await error.retry();
     setSaving(false);
   };
+  useReconnect(() => {
+    if (error && !error.signIn && !saving) retry();
+  });
   const complete = (...result) => {
     advance(1);
     if (next || explains(section)) {
@@ -213,6 +221,8 @@ export default function LessonInProgress({
             onLeave={onBack}
             title={lesson.title}
             draft={index === draftAt && draft?.atoms.length ? draft : null}
+            work={index === draftAt ? draft?.work : undefined}
+            onWork={keepWork}
             sound={profile?.settings?.sound ?? true}
             onReadManual={readManual}
             help={
@@ -235,12 +245,12 @@ export default function LessonInProgress({
       </div>
 
       {error && (
-        <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
-          <p className="font-[600]">{error.message}</p>
-          <button type="button" className="btn btn-core" onClick={retry}>
-            Erneut speichern
-          </button>
-        </div>
+        <Toast
+          onClose={{ label: "Zum Lernpfad", go: onBack }}
+          action={error.signIn ? { label: "Anmelden", main: true, go: error.signIn } : { label: "Erneut speichern", main: true, go: retry }}
+        >
+          {error.message}
+        </Toast>
       )}
 
       <Dialog open={paused} onClose={resume} labelledBy="pause-title" className="max-w-md p-6 sm:p-8">

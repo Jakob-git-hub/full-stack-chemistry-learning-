@@ -119,6 +119,9 @@ export default function LearningPath({
           onStart={() => start(next)}
         />
       )}
+      {intro && !next && failed && (
+        <Next title="Hier fehlen noch Lektionen" text="Sie ließen sich nicht laden. Prüfe deine Verbindung." action="Erneut laden" onStart={onRetry} />
+      )}
       {intro && !next && onRegister && (
         <Next
           title="Der Anfang sitzt"
@@ -127,7 +130,7 @@ export default function LearningPath({
           onStart={onRegister}
         />
       )}
-      {intro && !next && !onRegister && oldest && (
+      {intro && !next && !failed && !onRegister && oldest && (
         <Next
           title="Alles gebaut"
           text={`Am längsten her ist ${lessonName(oldest.lesson)}${oldest.when ? `, ${oldest.when}` : ""}. Sitzt es noch?`}

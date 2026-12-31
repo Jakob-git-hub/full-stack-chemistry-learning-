@@ -1,17 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { client } from "../services/appwrite";
 import { explainAuthError } from "../utils/authErrors";
 import { Field, FormError, PasswordField } from "./kit/Fields";
 
-const EMPTY = { email: "", password: "", name: "" };
+// Wer kurz in die Passwort-App wechselt, soll nicht von vorn tippen: Manche Telefone laden die
+// Seite danach neu. Das Passwort wird nie gemerkt, der Rest nur, bis der Tab zugeht.
+const KEY = "chemvibe_auth_form";
+function readForm() {
+  try {
+    const { email, name } = JSON.parse(sessionStorage.getItem(KEY)) ?? {};
+    return { email: String(email ?? ""), name: String(name ?? ""), password: "" };
+  } catch {
+    return { email: "", name: "", password: "" };
+  }
+}
+function keepForm({ email, name }) {
+  try {
+    if (email || name) sessionStorage.setItem(KEY, JSON.stringify({ email, name }));
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    // Dann eben nicht
+  }
+}
 
 /** Anmelden und Registrieren. Den Wechsel dazwischen übernimmt die App über onSuccess("switch"). */
 export default function AuthForm({ mode = "login", onSuccess, onForgot }) {
   const { login, register } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(readForm);
+  useEffect(() => keepForm(form), [form]);
   const joining = mode === "register";
   const demo = !client?.config?.project;
 
@@ -36,6 +55,7 @@ export default function AuthForm({ mode = "login", onSuccess, onForgot }) {
     try {
       if (joining) await register(form.email, form.password, form.name);
       else await login(form.email, form.password);
+      keepForm({});
       onSuccess?.();
     } catch (err) {
       setError(explainAuthError(err, "Das hat nicht geklappt. Versuche es noch mal."));
@@ -61,7 +81,7 @@ export default function AuthForm({ mode = "login", onSuccess, onForgot }) {
           {...field("password")}
         />
         <FormError>{error}</FormError>
-        <button type="submit" disabled={busy} className="btn btn-lg btn-core mt-1 w-full">
+        <button key={`${mode}-submit`} type="submit" disabled={busy} className="btn btn-lg btn-core mt-1 w-full">
           {joining ? (busy ? "Erstelle Account …" : "Account erstellen") : busy ? "Melde an …" : "Anmelden"}
         </button>
         {joining && (

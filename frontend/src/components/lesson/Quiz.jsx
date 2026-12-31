@@ -1,16 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import useEvent from "../../utils/useEvent";
 import Choices from "./Choices";
 import TaskFoot from "./TaskFoot";
 
 export const TRY_AGAIN = "Noch nicht richtig. Wähle eine andere Antwort und versuche es erneut.";
 
+/** Meldet den Stand einer Aufgabe, sobald er sich ändert, aber nicht schon beim Öffnen. */
+export function useWork(work, onWork) {
+  const text = JSON.stringify(work);
+  const [opened] = useState(text);
+  const report = useEvent(() => onWork?.(work));
+  useEffect(() => {
+    if (text !== opened) report();
+  }, [text, opened, report]);
+}
+
 /** Eine Frage, eine Antwort. figure steht daneben, wenn es etwas zu deuten gibt. */
-export default function Quiz({ challenge, figure, onward, onComplete, onLoseHeart, onProgress, xpReward, help }) {
+export default function Quiz({ challenge, figure, onward, onComplete, onLoseHeart, onProgress, xpReward, help, work, onWork }) {
   const solution = challenge?.correct_option_id ?? challenge?.correct;
-  const [choice, setChoice] = useState("");
-  const [feedback, setFeedback] = useState(null); // { good, text, turn }
-  const [wrong, setWrong] = useState([]);
+  const right = `Richtig! ${challenge?.explanation || ""}`;
+  const [choice, setChoice] = useState(work?.choice ?? "");
+  const [feedback, setFeedback] = useState(work?.solved ? { good: true, text: right, turn: 1 } : null); // { good, text, turn }
+  const [wrong, setWrong] = useState(work?.wrong ?? []);
   const done = Boolean(feedback?.good);
+  useWork({ choice, wrong, solved: done }, onWork);
 
   const choose = (id) => {
     setChoice(id);
@@ -21,7 +34,7 @@ export default function Quiz({ challenge, figure, onward, onComplete, onLoseHear
   const check = async () => {
     if (!choice || done || wrong.includes(choice)) return;
     const good = choice === solution;
-    setFeedback((last) => ({ good, turn: (last?.turn ?? 0) + 1, text: good ? `Richtig! ${challenge?.explanation || ""}` : TRY_AGAIN }));
+    setFeedback((last) => ({ good, turn: (last?.turn ?? 0) + 1, text: good ? right : TRY_AGAIN }));
     if (good) {
       onProgress?.(1);
       onComplete?.(xpReward);

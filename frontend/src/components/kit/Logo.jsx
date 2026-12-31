@@ -23,7 +23,7 @@ export default function Logo() {
   return (
     <span className="flex items-center gap-2.5">
       <Mark />
-      <span className="text-lead font-[850] max-[359px]:text-[0.9375rem] tracking-[-0.01em] [font-stretch:118%]">ChemVibe</span>
+      <span className="text-lead font-[850] max-[280px]:sr-only max-[359px]:text-[0.9375rem] tracking-[-0.01em] [font-stretch:118%]">ChemVibe</span>
     </span>
   );
 }
