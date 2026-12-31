@@ -83,6 +83,9 @@ The standalone spider can also push items to `POST /scraped-data`.
   records it in `utils/viewHistory.js`, so the browser's back button and a reload stay inside the app. The hardcoded
   `BASE_LESSONS` are in `data/baseLessons.js` and are always shown ahead of
   published lessons.
+- The learning path is grouped into chapters (`utils/path.js`, chapters in `data/curriculum.js`): by the lesson's
+  `topic`, otherwise by its category; an unknown category becomes a chapter of its own at the end. Every curriculum
+  topic must be in exactly one chapter. With more than 12 lessons the chapters fold.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built

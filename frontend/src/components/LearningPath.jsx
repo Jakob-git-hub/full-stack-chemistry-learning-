@@ -93,7 +93,6 @@ function ChapterHead({ chapter, done, total, open, foldable, panelId, onToggle }
     <span className="figures flex shrink-0 items-center gap-1.5 text-mute">
       {complete && <Icon name="check" size={18} className="text-ok" />}
       {done} von {total}
-      {foldable && <Icon name="chevron" className={`transition-[rotate] duration-200 ${open ? "" : "-rotate-90"}`} />}
     </span>
   );
   if (!foldable) {
@@ -110,14 +109,18 @@ function ChapterHead({ chapter, done, total, open, foldable, panelId, onToggle }
   return (
     <h3>
       <button type="button" className="chapter-head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
-        <span className="w-[72px] shrink-0 sm:w-[88px]">
+        {/* Auf dem Telefon braucht der Name die Breite: ohne Bild, der Stand darunter. */}
+        <span className="hidden w-[88px] shrink-0 sm:block">
           <CutOut challenge={taskOf(chapter.lessons[0])} state={complete ? "done" : "later"} width={88} height={64} maxScale={0.25} depth={4} />
         </span>
-        <span className="min-w-0 grow">
-          <span className="title block hyphens-auto">{chapter.title}</span>
-          {chapter.about && <span className="mt-1 block text-mute">{chapter.about}</span>}
+        <span className="flex min-w-0 grow flex-col gap-x-6 gap-y-1.5 sm:flex-row sm:items-center sm:justify-between">
+          <span className="min-w-0">
+            <span className="title block hyphens-auto max-sm:text-[1.25rem]">{chapter.title}</span>
+            {chapter.about && <span className="mt-1 block text-mute">{chapter.about}</span>}
+          </span>
+          {count}
         </span>
-        {count}
+        <Icon name="chevron" className={`text-mute transition-[rotate] duration-200 ${open ? "" : "-rotate-90"}`} />
       </button>
     </h3>
   );
