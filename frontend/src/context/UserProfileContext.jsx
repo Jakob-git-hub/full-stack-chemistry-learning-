@@ -8,7 +8,7 @@ import { answeredToday } from "../utils/daily";
 import { clearDraft } from "../utils/draft";
 import { categoryKey } from "../utils/labels";
 import { isSignedOut, isTemporary } from "../utils/network";
-import { dropUnsaved, heartsNow, keepUnsaved, readUnsaved } from "../utils/unsaved";
+import { dropUnsaved, hasArrived, heartsNow, keepUnsaved, readUnsaved } from "../utils/unsaved";
 
 // ---------------------------------------------------------------------------
 // User Profile Context - speichert XP, Streak, Hearts, Level, Erfolge, Lernverlauf
@@ -209,11 +209,10 @@ export function UserProfileProvider({ children, user }) {
   const deliverUnsaved = useCallback(async (id, completed) => {
     let saved = false;
     for (const item of readUnsaved(id)) {
-      const { lesson, finishedAt } = item;
-      const done = completed.find((e) => e.lessonId === lesson.lessonId);
+      const { lesson } = item;
       try {
-        // Kam nur die Antwort nicht an, steht die Lektion längst im Account.
-        if (!done || Date.parse(done.completedAt) < Date.parse(finishedAt)) {
+        // Noch einmal gemeldet, verlöre ein Abschluss von gestern sein Datum und seine XP.
+        if (!hasArrived(item, completed)) {
           await completeLessonOnServer({ ...lesson, heartsRemaining: heartsNow(item) });
           saved = true;
         }
@@ -423,7 +422,7 @@ export function UserProfileProvider({ children, user }) {
           result = await completeLessonOnServer(lesson);
         } catch (err) {
           if (isTemporary(err) || isSignedOut(err)) {
-            keepUnsaved(userId, lesson);
+            keepUnsaved(userId, lesson, profile.completedLessons.find((e) => e.lessonId === lessonId)?.completedAt);
             setUnsaved(readUnsaved(userId));
           }
           throw err;

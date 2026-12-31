@@ -4,6 +4,7 @@ import { UserProfileProvider, useUserProfile } from "./context/UserProfileContex
 import { client, databases } from "./services/appwrite";
 import * as profileApi from "./services/profileApi";
 import { completeLesson as mockCompleteLessonOnServer } from "./services/lessonGenerator";
+import { keepUnsaved } from "./utils/unsaved";
 
 // ---------------------------------------------------------------------------
 // Test-Helfer: Komponente, die den Context konsumiert
@@ -559,6 +560,45 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     await waitFor(() => expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(2));
     expect(mockCompleteLessonOnServer).toHaveBeenLastCalledWith(expect.objectContaining({ lessonId: "lesson-9", heartsRemaining: 2 }));
     await waitFor(() => expect(localStorage.getItem("chemvibe_unsaved_lessons")).toBeNull());
+  });
+
+  it("meldet eine Lektion nicht noch einmal, wenn nur die Antwort verloren ging", async () => {
+    localStorage.clear();
+    const doc = (lessons) => ({ documents: [{ ...DOC, completed_lessons: JSON.stringify(lessons) }] });
+    const before = { lessonId: "lesson-9", completedAt: "2026-01-01T10:00:00+00:00", xpEarned: 30 };
+    const Finish = () => {
+      const { completeLesson, unsaved } = useUserProfile();
+      return <button onClick={() => completeLesson("lesson-9", 30, 100, 2).catch(() => {})}>offen: {unsaved.length}</button>;
+    };
+    // Erster Abschluss und Wiederholung. Der Server speichert immer vor dem Abbruch, also vor finishedAt.
+    for (const known of [[], [before]]) {
+      databases.listDocuments.mockResolvedValue(doc(known));
+      mockCompleteLessonOnServer.mockReset().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({});
+      const { unmount } = render(<Wrapper><Finish /></Wrapper>);
+      await waitForProfileLoad();
+      fireEvent.click(screen.getByRole("button"));
+      await waitFor(() => expect(screen.getByRole("button")).toHaveTextContent("offen: 1"));
+      unmount();
+
+      databases.listDocuments.mockResolvedValue(doc([{ ...before, completedAt: "2026-01-02T10:00:00+00:00" }]));
+      const again = render(<Wrapper><Finish /></Wrapper>);
+      await waitFor(() => expect(localStorage.getItem("chemvibe_unsaved_lessons")).toBeNull());
+      expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1);
+      again.unmount();
+    }
+  });
+
+  it("trägt eine Wiederholung nach, die den Server nie erreicht hat", async () => {
+    localStorage.clear();
+    const lesson = { lessonId: "lesson-9", heartsRemaining: 2 };
+    const completedAt = "2026-01-01T10:00:00+00:00";
+    keepUnsaved("user-1", lesson, completedAt);
+    databases.listDocuments.mockResolvedValue({
+      documents: [{ ...DOC, completed_lessons: JSON.stringify([{ lessonId: "lesson-9", completedAt }]) }],
+    });
+    mockCompleteLessonOnServer.mockReset().mockResolvedValue({});
+    render(<Wrapper><ContextConsumer /></Wrapper>);
+    await waitFor(() => expect(mockCompleteLessonOnServer).toHaveBeenCalledTimes(1));
   });
 
   it("reicht einen Serverfehler beim Lektionsabschluss an den Aufrufer weiter (kein stiller Erfolg)", async () => {

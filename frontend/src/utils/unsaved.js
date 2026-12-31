@@ -29,15 +29,25 @@ function writeAll(list) {
 
 export const readUnsaved = (userId) => readAll().filter((item) => item.userId === userId);
 
-export function keepUnsaved(userId, lesson, finishedAt = new Date().toISOString()) {
+/** knownAt: Abschluss derselben Lektion, der vor dem Versuch schon im Account stand. */
+export function keepUnsaved(userId, lesson, knownAt = null, finishedAt = new Date().toISOString()) {
   const others = readAll().filter((item) => item.userId !== userId || item.lesson.lessonId !== lesson.lessonId);
-  writeAll([...others, { userId, lesson, finishedAt }]);
+  writeAll([...others, { userId, lesson, knownAt, finishedAt }]);
 }
 
 /** Ohne lessonId alles, was zu diesem Account gehört. */
 export function dropUnsaved(userId, lessonId) {
   writeAll(readAll().filter((item) => item.userId !== userId || (lessonId && item.lesson.lessonId !== lessonId)));
 }
+
+/**
+ * Kam nur die Antwort nicht an, steht im Account ein anderer Abschluss als vor dem Versuch.
+ * Uhrzeiten taugen dafür nicht: Die Uhr des Geräts kann falsch gehen.
+ */
+export const hasArrived = ({ lesson, knownAt }, completed) => {
+  const done = completed.find((e) => e.lessonId === lesson.lessonId);
+  return Boolean(done) && (done.completedAt ?? null) !== (knownAt ?? null);
+};
 
 /** Seit dem Abschluss sind Herzen nachgewachsen. Der alte Stand nähme sie wieder weg. */
 export function heartsNow({ lesson, finishedAt }, now = Date.now()) {
