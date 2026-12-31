@@ -5,6 +5,9 @@ import CutOut from "../kit/CutOut";
 import { FormError } from "../kit/Fields";
 import Groove from "../kit/Groove";
 import Icon from "../kit/Icon";
+import ExamEntry, { RunningExam } from "./ExamEntry";
+import ExamResult from "./ExamResult";
+import ExamRun from "./ExamRun";
 import Review from "./Review";
 import Solver from "./Solver";
 
@@ -110,14 +113,16 @@ function ProblemSlot({ problem, attempts, onOpen }) {
   );
 }
 
-function ProblemList({ source, onOpen }) {
+function ProblemList({ source, onOpen, onExam }) {
   const load = useCallback(async () => {
     const [problems, attempts] = await Promise.all([source.problems(), source.attempts()]);
     return { problems, attempts };
   }, [source]);
   const { data, failed, reload } = useLoaded(load);
   const next = data && nextProblem(data.problems, data.attempts);
-  const others = next ? data.problems.filter(({ id }) => id !== next.problem.id) : [];
+  const exam = data?.attempts.find(({ kind, submittedAt }) => kind === "exam" && !submittedAt);
+  // Läuft eine Klausur, steht sie vorn und die nächste Aufgabe bei den übrigen.
+  const others = next ? data.problems.filter(({ id }) => exam || id !== next.problem.id) : [];
   const solved = data?.problems.filter(({ id }) => progressOf(id, data.attempts).best !== null).length;
   return (
     <div className={PAGE}>
@@ -125,13 +130,15 @@ function ProblemList({ source, onOpen }) {
         {failed && <Failure text="Die Aufgaben konnten nicht geladen werden." onRetry={reload} />}
         {!data && !failed && <p className="late mt-8 text-mute" role="status">Aufgaben werden geladen …</p>}
         {data && !next && <p className="mt-8">Die ersten Aufgaben sind in Arbeit. Schau bald wieder vorbei.</p>}
-        {next && <Next row={next} onOpen={onOpen} />}
-        {next && <p className="mt-5 max-w-[46ch] text-caption text-mute">Ab der Hälfte der automatisch bewerteten Punkte gibt es einmalig 50 XP je Aufgabe.</p>}
+        {exam && <RunningExam exam={exam} onOpen={onExam} />}
+        {next && !exam && <Next row={next} onOpen={onOpen} />}
+        {next && !exam && <p className="mt-5 max-w-[46ch] text-caption text-mute">Ab der Hälfte der automatisch bewerteten Punkte gibt es einmalig 50 XP je Aufgabe.</p>}
       </Hero>
+      {data?.problems.length > 0 && <ExamEntry source={source} problems={data.problems} attempts={data.attempts} onOpen={onExam} />}
       {others.length > 0 && (
         <section aria-labelledby="more-problems" className="mt-14">
           <div className="flex items-baseline justify-between gap-6">
-            <h2 id="more-problems" className="title">Weitere Aufgaben</h2>
+            <h2 id="more-problems" className="title">{exam ? "Einzelne Aufgaben" : "Weitere Aufgaben"}</h2>
             <p className="figures shrink-0 text-mute">{solved} von {data.problems.length} gelöst</p>
           </div>
           <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-9 md:grid-cols-3 md:gap-x-10 lg:grid-cols-4 lg:gap-y-12">
@@ -212,12 +219,102 @@ function ProblemPage({ source, id, sound, onBack, onHandedIn }) {
   );
 }
 
+/** Eine laufende Klausur mit allem, was gespeichert ist oder noch in diesem Browser liegt, sonst ihre Auswertung. */
+async function loadExam(source, id) {
+  const exam = await source.exam(id);
+  const unsent = {};
+  exam.problemIds.forEach((problemId) => {
+    const place = `exam/${problemId}`;
+    const draft = readUnsent(source.owner, place);
+    if (draft && (exam.submittedAt || draft.attemptId !== id)) dropUnsent(source.owner, place);
+    else if (draft) unsent[problemId] = draft.parts;
+  });
+  if (exam.submittedAt) return { attempt: await source.submit(id) };
+  const answers = Object.fromEntries(exam.problemIds.map((problemId) => [problemId, { ...exam.answers[problemId], ...unsent[problemId] }]));
+  return { begun: { exam, endsAt: Date.now() + exam.secondsLeft * 1000, answers, unsent } };
+}
+
+function ExamPage({ source, id, problemId, sound, lessons, onBack, onExam, onExamProblem, onLesson, onHandedIn, onRunning }) {
+  const load = useCallback(() => loadExam(source, id), [source, id]);
+  const { data, failed, reload } = useLoaded(load);
+  const [handedIn, setHandedIn] = useState(null);
+  const attempt = handedIn ?? data?.attempt;
+  const running = Boolean(data && !attempt);
+  useEffect(() => {
+    onRunning?.(running);
+    return () => onRunning?.(false);
+  }, [running, onRunning]);
+
+  if (running) {
+    return (
+      <div className={`${PAGE} exam`}>
+        <ExamRun
+          source={source}
+          begun={data.begun}
+          sound={sound}
+          onLeave={onBack}
+          onCancelled={onBack}
+          onReload={reload}
+          onHandedIn={(done) => {
+            data.begun.exam.problemIds.forEach((problem) => dropUnsent(source.owner, `exam/${problem}`));
+            setHandedIn(done);
+            onHandedIn(done);
+          }}
+        />
+      </div>
+    );
+  }
+  const problem = attempt?.problems.find((item) => item.id === problemId);
+  return (
+    <div className={PAGE}>
+      <button type="button" className="btn-quiet -ml-3" onClick={problem ? () => onExam(id) : onBack}>
+        <Icon name="arrow-left" />
+        {problem ? "Zur Auswertung" : "Zur Übersicht"}
+      </button>
+      {failed && <Failure text={failed.status === 404 ? "Diese Klausur gibt es nicht mehr." : "Die Klausur konnte nicht geladen werden."} onRetry={reload} />}
+      {!data && !failed && <p className="late mt-8 text-mute" role="status">Klausur wird geladen …</p>}
+      {problem && (
+        <Review
+          key={problem.id}
+          source={source}
+          problem={problem}
+          attempt={{ ...attempt, xpEarned: 0 }}
+          fresh
+          onRated={({ result, points }) => setHandedIn((last) => ({ ...(last ?? attempt), result, points }))}
+          onBack={() => onExam(id)}
+          backLabel="Zur Auswertung"
+        />
+      )}
+      {attempt && !problem && <ExamResult attempt={attempt} fresh={Boolean(handedIn)} lessons={lessons} onLesson={onLesson} onProblem={(next) => onExamProblem(id, next)} />}
+    </div>
+  );
+}
+
 /**
  * Olympiade: die Aufgabensammlung und eine Aufgabe daraus (problemId).
+ * Mit examId eine Probeklausur, nach der Abgabe auch eine Aufgabe darin.
  * source  olympiadFor(userId), olympiadDemo oder null für Gäste
  */
-export default function Olympiad({ source, problemId, sound = false, onOpen, onBack, onHandedIn, onRegister, onLogin }) {
+export default function Olympiad({ source, problemId, examId, sound = false, lessons = [], onOpen, onExam, onExamProblem, onLesson, onRunning, onBack, onHandedIn, onRegister, onLogin }) {
   if (!source) return <Guest onRegister={onRegister} onLogin={onLogin} />;
-  if (!problemId) return <ProblemList source={source} onOpen={onOpen} />;
+  if (examId) {
+    return (
+      <ExamPage
+        key={examId}
+        source={source}
+        id={examId}
+        problemId={problemId}
+        sound={sound}
+        lessons={lessons}
+        onBack={onBack}
+        onExam={onExam}
+        onExamProblem={onExamProblem}
+        onLesson={onLesson}
+        onHandedIn={onHandedIn}
+        onRunning={onRunning}
+      />
+    );
+  }
+  if (!problemId) return <ProblemList source={source} onOpen={onOpen} onExam={onExam} />;
   return <ProblemPage key={problemId} source={source} id={problemId} sound={sound} onBack={onBack} onHandedIn={onHandedIn} />;
 }

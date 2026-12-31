@@ -2336,6 +2336,209 @@
     }
   }
 
+  /* --- Probeklausur --------------------------------------------------------- */
+  .exam-entry {
+    display: grid;
+    gap: 2rem;
+    margin-top: 3.5rem;
+    padding: 1.5rem;
+    border-radius: 28px;
+  }
+
+  .exam-done {
+    display: block;
+    padding: 0.625rem 0.75rem 0.75rem;
+    margin-inline: -0.75rem;
+    width: calc(100% + 1.5rem);
+    border-radius: 14px;
+    text-align: left;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .exam-done:hover {
+      background: oklch(var(--foam));
+    }
+  }
+
+  .exam-bar {
+    position: sticky;
+    top: 0;
+    z-index: 36;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 4rem;
+    background: oklch(var(--foam));
+  }
+
+  .exam-leave {
+    margin-left: -0.75rem;
+  }
+
+  .exam-tools {
+    margin-left: auto;
+  }
+
+  .exam-problems {
+    margin-bottom: 1rem;
+  }
+
+  .exam .part-strip {
+    top: 4rem;
+  }
+
+  .exam .problem-column {
+    min-height: calc(100dvh - 11rem);
+    scroll-margin-top: 4rem;
+  }
+
+  .exam-over {
+    max-width: 40rem;
+    padding-top: 18dvh;
+  }
+
+  .exam-dialog {
+    display: flex;
+    flex-direction: column;
+    max-width: 68rem;
+    max-height: calc(100dvh - 2rem);
+    padding: 1rem 1.25rem 0;
+  }
+
+  .exam-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 1rem;
+  }
+
+  .exam-dialog-body {
+    min-height: 0;
+    flex: 1;
+    --gutter: 0px;
+    padding-block: 0.25rem 1.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (max-width: 359px) {
+    .exam-dialog {
+      padding-inline: 0.75rem;
+    }
+
+    .exam-dialog dt {
+      hyphens: auto;
+    }
+  }
+
+  /* Der Dialog ist aus Papier, der Verlauf unter den Angaben auch. */
+  .exam-dialog {
+    --foam: var(--paper);
+  }
+
+  .exam-dialog .tabs {
+    flex: 1;
+    max-width: 21rem;
+  }
+
+  .exam-dialog .element-scroll:not(.is-wide) {
+    margin-inline: 0;
+  }
+
+  .formulas {
+    columns: 20rem;
+    column-gap: 2.5rem;
+  }
+
+  .formula-group {
+    break-inside: avoid;
+    padding-bottom: 2rem;
+  }
+
+  .formula {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.75rem;
+    font-weight: 600;
+    line-height: 1.7;
+  }
+
+  .formula sub,
+  .formula sup {
+    font-size: 0.72em;
+    line-height: 0;
+  }
+
+  .fraction {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    margin-inline: 0.15em;
+    vertical-align: middle;
+    line-height: 1.35;
+  }
+
+  .fraction > span:last-child {
+    align-self: stretch;
+    border-top: 1.5px solid currentColor;
+    text-align: center;
+  }
+
+  @media (min-width: 768px) {
+    .exam-entry {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 3rem;
+      padding: 2rem 2.25rem;
+    }
+
+    .exam-dialog {
+      padding: 1.5rem 2rem 0;
+    }
+  }
+
+  /* Genug Platz: Die acht Aufgaben stehen in der Leiste zwischen Uhr und Formeln. */
+  @media (min-width: 1024px) {
+    .exam-bar {
+      height: 6rem;
+    }
+
+    .exam-problems {
+      position: sticky;
+      top: 0.5rem;
+      z-index: 37;
+      width: fit-content;
+      margin: -5.5rem auto 1rem;
+    }
+
+    .exam .part-strip {
+      top: 6rem;
+    }
+
+    .exam .problem-sheet {
+      top: 6.5rem;
+      max-height: calc(100dvh - 7.5rem);
+    }
+
+    .exam .problem-column {
+      min-height: 0;
+    }
+  }
+
+  /* Quer gehaltenes Telefon: nur die Uhr bleibt oben. */
+  @media (max-height: 480px) {
+    .exam-bar {
+      height: 3.25rem;
+    }
+
+    .exam .part-strip,
+    .exam-problems {
+      position: static;
+    }
+  }
+
   /* --- Freier Baukasten ---------------------------------------------------- */
   .builder.is-free {
     min-height: 0;

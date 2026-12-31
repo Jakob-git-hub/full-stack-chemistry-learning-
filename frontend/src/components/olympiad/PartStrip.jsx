@@ -5,11 +5,11 @@ import Icon from "../kit/Icon";
 const SIGNS = { right: "check", wrong: "close" };
 
 /**
- * Welche Teilaufgabe gerade dran ist. Nach einem Wechsel steht sie im Bild und
+ * Welche Teilaufgabe gerade dran ist, am Anfang die mit der Nummer start. Nach einem Wechsel steht sie im Bild und
  * hat den Fokus; column gehört an die Spalte, heading an ihre Überschrift.
  */
-export function usePart(parts) {
-  const [index, setIndex] = useState(0);
+export function usePart(parts, start = 0) {
+  const [index, setIndex] = useState(start);
   const [turn, setTurn] = useState(0);
   const column = useRef(null);
   const heading = useRef(null);
@@ -27,10 +27,10 @@ export function usePart(parts) {
 }
 
 /**
- * Leiste mit einem Loch je Teilaufgabe. Kugel drin: beantwortet. Orange: hier bist du.
+ * Die Löcher selbst, auch für die acht Aufgaben einer Klausur. Kugel drin: beantwortet. Orange: hier bist du.
  * items  [{ id, state, says }], state: open, filled, right, half, wrong oder empty
  */
-export default function PartStrip({ items, index, onGo }) {
+export function Keys({ items, index, onGo, label, each }) {
   const strip = useRef(null);
   useEffect(() => {
     // Auf schmalen Telefonen rutscht das aktuelle Loch in die Mitte der Leiste.
@@ -38,23 +38,30 @@ export default function PartStrip({ items, index, onGo }) {
     if (box && key) box.scrollLeft = key.offsetLeft - (box.clientWidth - key.offsetWidth) / 2;
   }, [index]);
   return (
+    <nav ref={strip} aria-label={label} className="part-keys recess">
+      {items.map(({ id, state, says }, i) => {
+        const good = state === "right" || state === "half";
+        const ball = good ? "x" : state === "filled" || state === "wrong" ? "c" : null;
+        return (
+          <button key={id} type="button" className="part-key" aria-current={i === index ? "step" : undefined} aria-label={`${each} ${id}, ${says}`} onClick={() => onGo(i)}>
+            <span className="relative grid place-items-center">
+              <Hole ball={ball} core={i === index && !ball} drop className="h-8 w-8" />
+              {SIGNS[state] && <Icon name={SIGNS[state]} size={18} strokeWidth={3.5} className="absolute text-[var(--on-dark)]" />}
+              {state === "half" && <span className="absolute text-body font-[800] text-[var(--on-dark)]">½</span>}
+            </span>
+            <span className="part-letter">{id}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Leiste mit einem Loch je Teilaufgabe. */
+export default function PartStrip(props) {
+  return (
     <div className="part-strip">
-      <nav ref={strip} aria-label="Teilaufgaben" className="part-keys recess">
-        {items.map(({ id, state, says }, i) => {
-          const good = state === "right" || state === "half";
-          const ball = good ? "x" : state === "filled" || state === "wrong" ? "c" : null;
-          return (
-            <button key={id} type="button" className="part-key" aria-current={i === index ? "step" : undefined} aria-label={`Teilaufgabe ${id}, ${says}`} onClick={() => onGo(i)}>
-              <span className="relative grid place-items-center">
-                <Hole ball={ball} core={i === index && !ball} drop className="h-8 w-8" />
-                {SIGNS[state] && <Icon name={SIGNS[state]} size={18} strokeWidth={3.5} className="absolute text-[var(--on-dark)]" />}
-                {state === "half" && <span className="absolute text-body font-[800] text-[var(--on-dark)]">½</span>}
-              </span>
-              <span className="part-letter">{id}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <Keys label="Teilaufgaben" each="Teilaufgabe" {...props} />
     </div>
   );
 }

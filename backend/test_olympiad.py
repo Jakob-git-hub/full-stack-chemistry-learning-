@@ -2,7 +2,7 @@
 
 import copy
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -259,6 +259,9 @@ def _hand_in(**answers):
         ("patch", "/olympiad/attempts/x", {"answers": {}}),
         ("post", "/olympiad/attempts/x/submit", None),
         ("put", "/olympiad/attempts/x/result", {"self_points": {}}),
+        ("post", "/olympiad/exams", None),
+        ("get", "/olympiad/exams/x", None),
+        ("delete", "/olympiad/exams/x", None),
     ],
 )
 def test_learners_need_a_session(db, method, path, body):
@@ -404,6 +407,104 @@ def test_own_points_must_fit_the_problem(db, problem, parts):
     done = _hand_in()
     assert _result(done["id"], **parts).status_code == 422
     assert db.rows[olympiad.ATTEMPTS][done["id"]]["points"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Probeklausur
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def collection(db):
+    """Genau eine Klausur, dazu eine dritte organische Aufgabe."""
+    areas = [area for area, count in olympiad.EXAM_MIX.items() for _ in range(count)] + ["organik"]
+    for i, area in enumerate(areas):
+        data = {**PROBLEM, "area": area, "order": i}
+        db.rows[olympiad.PROBLEMS][f"k{i}"] = {"$id": f"k{i}", **olympiad.read_problem(data), "status": "published"}
+    return areas
+
+
+def _exam():
+    return client.post("/olympiad/exams", headers=LEARNER)
+
+
+def _age(db, attempt_id, **age):
+    then = datetime.now(timezone.utc) - timedelta(**age)
+    db.rows[olympiad.ATTEMPTS][attempt_id]["started_at"] = then.isoformat()
+
+
+def test_exam_needs_the_whole_mix(db, collection):
+    db.rows[olympiad.PROBLEMS]["k0"]["status"] = "draft"
+    assert _exam().status_code == 409
+    assert db.rows[olympiad.ATTEMPTS] == {}
+
+
+def test_exam_starts_once_and_hides_solutions(db, collection):
+    response = _exam()
+    exam = response.json()
+    assert response.status_code == 200
+    assert [problem["area"] for problem in exam["problems"]] == collection[:8]
+    assert 10790 <= exam["secondsLeft"] <= 10800
+    assert "solution" not in response.text and "Atome zählen" not in response.text
+    assert _exam().json()["id"] == exam["id"]
+    assert client.get(f"/olympiad/exams/{exam['id']}", headers=LEARNER).json()["problems"] == exam["problems"]
+
+
+def test_exam_prefers_what_was_not_solved_yet(db, collection):
+    practice = client.post("/olympiad/attempts", json={"problem_id": "k5"}, headers=LEARNER).json()
+    assert client.get(f"/olympiad/exams/{practice['id']}", headers=LEARNER).status_code == 404
+    first = _exam().json()
+    assert "k5" not in first["problemIds"] and {"k6", "k8"} <= set(first["problemIds"])
+    _submit(first["id"])
+    assert "k5" in _exam().json()["problemIds"]
+
+
+def test_exam_answers_count_until_shortly_after_the_end(db, collection):
+    exam = _exam().json()
+    answers = {"k0": {"b": {"text": "0,25"}}}
+    _age(db, exam["id"], minutes=181)
+    saved = _save(exam["id"], answers)
+    assert saved.status_code == 200 and saved.json()["secondsLeft"] == 0
+    _age(db, exam["id"], minutes=183)
+    late = _save(exam["id"], {"k1": {"b": {"text": "0,25"}}})
+    assert late.status_code == 409 and "Zeit" in late.json()["detail"]
+    # Abgeben geht immer: Es zählt, was gespeichert ist.
+    done = _submit(exam["id"]).json()
+    assert (done["points"], done["maxPoints"]) == (3, 76)
+    assert "secondsLeft" not in done and len(done["problems"]) == 8
+
+
+def test_exam_pays_each_problem(db, collection):
+    exam = _exam().json()
+    right = {"a": {"text": "N2 + 3 H2 -> 2 NH3"}, "b": {"text": "0,25"}}
+    _save(exam["id"], {"k0": right, "k1": right})
+    assert _submit(exam["id"]).json()["xpEarned"] == 100
+
+
+def test_exam_survives_a_deleted_problem(db, collection):
+    exam = _exam().json()
+    del db.rows[olympiad.PROBLEMS]["k0"]
+    done = _submit(exam["id"]).json()
+    assert done["maxPoints"] == 66.5 and "k0" not in done["result"]
+
+
+def test_exam_problems_are_rated_one_by_one(db, collection):
+    exam = _exam().json()
+    _submit(exam["id"])
+    _result(exam["id"], "k0", d=2)
+    both = _result(exam["id"], "k1", d=1).json()
+    assert (both["points"], both["result"]["k0"]["d"]["points"]) == (3, 2)
+    assert _result(exam["id"], "k0").json()["points"] == 1
+
+
+def test_only_a_running_exam_can_be_cancelled(db, collection):
+    exam = _exam().json()
+    url = f"/olympiad/exams/{exam['id']}"
+    with patch("main.Account.get", return_value={"$id": "jemand"}):
+        assert client.delete(url, headers=LEARNER).status_code == 404
+    assert client.delete(url, headers=LEARNER).status_code == 200
+    assert db.rows[olympiad.ATTEMPTS] == {}
+    exam = _exam().json()
+    _submit(exam["id"])
+    assert client.delete(f"/olympiad/exams/{exam['id']}", headers=LEARNER).status_code == 409
 
 
 def test_more_than_a_page_of_attempts(db, problem):

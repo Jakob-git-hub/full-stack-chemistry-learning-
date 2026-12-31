@@ -6,6 +6,8 @@
 // die nächste Zurück-Taste verlässt die App wie gewohnt.
 // ---------------------------------------------------------------------------
 const HOME = "skilltree";
+// Der Knopf zur Seite darüber ist derselbe Schritt wie die Zurück-Taste.
+const ABOVE = { "olympiad-problem": "olympiad", "olympiad-exam": "olympiad", "olympiad-exam-problem": "olympiad-exam" };
 const isLesson = (entry) => entry?.view.startsWith("lesson");
 
 function readStack() {
@@ -43,7 +45,7 @@ export function createViewHistory(first = { view: HOME }) {
       }
       // „Zurück zur Lektion“ ist derselbe Schritt wie die Zurück-Taste.
       if (isLesson(entry) && !isLesson(top) && stack.at(-2)?.lessonId === entry.lessonId && isLesson(stack.at(-2))) return back(1);
-      if (top.view === "olympiad-problem" && entry.view === "olympiad" && stack.at(-2)?.view === "olympiad") return back(1);
+      if (ABOVE[top.view] === entry.view && stack.at(-2)?.view === entry.view) return back(1);
       // Lektion, Ergebnis und nächste Lektion sind ein Schritt: Zurück führt immer aus ihnen heraus.
       const same = top.view === entry.view || (isLesson(top) && isLesson(entry));
       stack = same ? [...stack.slice(0, -1), entry] : [...stack, entry];

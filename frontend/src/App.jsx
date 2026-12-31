@@ -45,6 +45,8 @@ const VIEWS = {
   reference: Reference,
   olympiad: Olympiad,
   "olympiad-problem": Olympiad,
+  "olympiad-exam": Olympiad,
+  "olympiad-exam-problem": Olympiad,
   auth: AuthForm,
   "password-reset": PasswordReset,
 };
@@ -79,7 +81,7 @@ function InnerAppContent() {
   const [resume, setResume] = useState(opened?.view === "lesson-in-progress" ? opened.lessonId : null);
   const [view, setView] = useState(() => {
     if (recoveryLink) return "password-reset";
-    return ["profile", "reference", "olympiad", "olympiad-problem"].includes(opened?.view) ? opened.view : "skilltree";
+    return ["profile", "reference", "olympiad", "olympiad-problem", "olympiad-exam", "olympiad-exam-problem"].includes(opened?.view) ? opened.view : "skilltree";
   }); // dazu lesson-in-progress | lesson-result | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
@@ -88,6 +90,8 @@ function InnerAppContent() {
   const [lessonError, setLessonError] = useState(null);
   const [arrivedId, setArrivedId] = useState(null);
   const [problemId, setProblemId] = useState(opened?.problemId ?? null); // offene Olympiade-Aufgabe
+  const [examId, setExamId] = useState(opened?.examId ?? null); // offene Probeklausur
+  const [examRunning, setExamRunning] = useState(false);
   const [profileTab, setProfileTab] = useState({ tab: opened?.tab, visit: 0 });
   const [authMode, setAuthMode] = useState("login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
@@ -138,7 +142,7 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
+    const place = { profile: "Profil", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", "olympiad-exam": "Probeklausur", "olympiad-exam-problem": "Probeklausur", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
 
@@ -263,8 +267,15 @@ function InnerAppContent() {
   const goToProfile = (tab, entry = { tab }) =>
     go("profile", () => setProfileTab(({ visit }) => ({ tab, visit: visit + 1 })), undefined, entry);
 
-  const goToOlympiad = (entry) => go("olympiad", () => setProblemId(null), undefined, entry);
-  const openProblem = (id, entry = { problemId: id }) => go("olympiad-problem", () => setProblemId(id), undefined, entry);
+  const showOlympiad = (target, ids, entry = ids) =>
+    go(target, () => {
+      setProblemId(ids.problemId ?? null);
+      setExamId(ids.examId ?? null);
+    }, undefined, entry);
+  const goToOlympiad = (entry) => showOlympiad("olympiad", {}, entry);
+  const openProblem = (id, entry) => showOlympiad("olympiad-problem", { problemId: id }, entry);
+  const openExam = (id, entry) => showOlympiad("olympiad-exam", { examId: id }, entry);
+  const openExamProblem = (exam, id, entry) => showOlympiad("olympiad-exam-problem", { examId: exam, problemId: id }, entry);
 
   const navigate = (target) => {
     if (target === "skilltree") goToSkillTree();
@@ -366,6 +377,8 @@ function InnerAppContent() {
     else if (entry.view === "reference") go("reference", () => setLessonWaits(false), undefined, null);
     else if (entry.view === "olympiad") goToOlympiad(null);
     else if (entry.view === "olympiad-problem") openProblem(entry.problemId, null);
+    else if (entry.view === "olympiad-exam") openExam(entry.examId, null);
+    else if (entry.view === "olympiad-exam-problem") openExamProblem(entry.examId, entry.problemId, null);
     else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, undefined, undefined, null);
     else goToSkillTree(null);
   });
@@ -431,10 +444,12 @@ function InnerAppContent() {
     );
   }
 
+  // In der Lektion und in der Klausur übernimmt deren eigene Leiste.
+  const focused = view === "lesson-in-progress" || (view === "olympiad-exam" && examRunning);
+
   return (
     <>
-      {/* In der Lektion übernimmt deren eigene Leiste: Fortschritt, Herzen, Pause. */}
-      {view !== "lesson-in-progress" && (
+      {!focused && (
         <Header
           view={view}
           user={user}
@@ -504,10 +519,16 @@ function InnerAppContent() {
           {view.startsWith("olympiad") && (
             <Olympiad
               source={olympiad}
-              problemId={view === "olympiad-problem" ? problemId : null}
+              problemId={problemId}
+              examId={examId}
+              lessons={lessons}
               sound={profile?.settings?.sound ?? true}
               onOpen={(id) => openProblem(id)}
               onBack={() => goToOlympiad()}
+              onExam={(id) => openExam(id)}
+              onExamProblem={(exam, id) => openExamProblem(exam, id)}
+              onLesson={selectLesson}
+              onRunning={setExamRunning}
               onHandedIn={recordProblem}
               onRegister={goToRegister}
               onLogin={goToLogin}
@@ -550,7 +571,7 @@ function InnerAppContent() {
           )}
         </Suspense>
       </main>
-      {view !== "lesson-in-progress" && <Footer />}
+      {!focused && <Footer />}
       {lookupFailed && (
         <div role="alert" className="paper fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-sheet py-3 pl-5 pr-3 shadow-dialog">
           <p className="font-[600]">Das Nachschlagewerk konnte nicht geladen werden.</p>
