@@ -105,6 +105,7 @@ function AccountMenu({ user, isAdmin, onNavigate, onLogout }) {
 // own: gibt es nur mit Profil. Gäste landeten sonst über vier Zeilen auf derselben Seite.
 const MOBILE = [
   { target: "skilltree", label: "Lernpfad", icon: "bond" },
+  { target: "olympiad", label: "Olympiade", icon: "flask" },
   { target: "reference", label: "Nachschlagen", icon: "book" },
   { target: "history", label: "Verlauf", icon: "history", own: true },
   { target: "badges", label: "Erfolge", icon: "award", own: true },
@@ -156,6 +157,7 @@ function MobileMenu({ user, isAdmin, onNavigate, onLogin, onLogout }) {
 
 const PLACES = [
   { target: "skilltree", label: "Lernpfad" },
+  { target: "olympiad", label: "Olympiade" },
   { target: "reference", label: "Nachschlagen" },
   { target: "profile", label: "Profil" },
 ];
@@ -177,13 +179,13 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         <Logo />
       </button>
 
-      <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 md:flex">
+      <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 lg:flex">
         {PLACES.map(({ target, label }) => (
           <button
             key={target}
             type="button"
             onClick={() => onNavigate(target)}
-            aria-current={view === target ? "page" : undefined}
+            aria-current={view === target || (target === "olympiad" && view === "olympiad-problem") ? "page" : undefined}
             className="btn-quiet relative px-4 after:absolute after:inset-x-4 after:bottom-1.5 after:h-[3px] after:rounded-full aria-[current=page]:after:bg-ink"
           >
             {label}
@@ -198,7 +200,7 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
         </button>
       )}
 
-      <div className="hidden items-center gap-2 md:flex">
+      <div className="hidden items-center gap-2 lg:flex">
         <ThemeToggle />
         {user ? (
           <AccountMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogout={onLogout} />
@@ -208,7 +210,7 @@ export default function Header({ view, user, isAdmin, show = false, onNavigate, 
           </button>
         )}
       </div>
-      <div className="md:hidden">
+      <div className="lg:hidden">
         <MobileMenu user={user} isAdmin={isAdmin} onNavigate={onNavigate} onLogin={onLogin} onLogout={onLogout} />
       </div>
     </header>

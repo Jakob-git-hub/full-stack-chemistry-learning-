@@ -47,6 +47,31 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("öffnet die Olympiade, löst die Demo-Aufgabe und schreibt XP gut", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Olympiade" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aufgabe lösen" }));
+    await screen.findByRole("navigation", { name: "Teilaufgaben" });
+    expect(within(nav).getByRole("button", { name: "Olympiade" })).toHaveAttribute("aria-current", "page");
+    const goTo = (id) => fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Teilaufgabe ${id},`) }));
+    goTo("c");
+    fireEvent.change(screen.getByLabelText("Deine Zahl"), { target: { value: "0,84" } });
+    goTo("d");
+    fireEvent.change(screen.getByLabelText("Deine Zahl"), { target: { value: "4,99" } });
+    goTo("f");
+    fireEvent.change(screen.getByLabelText("Deine Antwort"), { target: { value: "Ethylacetat" } });
+    goTo("g");
+    fireEvent.click(screen.getByRole("button", { name: "Aufgabe abgeben" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Trotzdem abgeben" }));
+    // 7 von 13 automatisch bewerteten Punkten
+    expect(await screen.findByText("+50 XP")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("chemvibe_demo_profile"))).toMatchObject({ xp: 50, streak: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Alle Aufgaben" }));
+    expect(await screen.findByText(/7 von 16 Punkten/)).toBeInTheDocument();
+  });
+
   it("shows the landing page to newcomers only and starts the first lesson from it", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);

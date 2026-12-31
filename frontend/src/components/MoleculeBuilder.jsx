@@ -129,7 +129,7 @@ export default function MoleculeBuilder({
   onBuilt,
   onComplete,
   free = false, // ohne Aufgabe: bauen, was man will, und im Raum ansehen
-  onShow, // (Molekül) → Hinweis, warum es noch nicht geht, oder nichts
+  onShow, // (Molekül) → Hinweis, warum es noch nicht geht, oder nichts; fehlt es, gibt es kein 3D
 }) {
   const { question, palette_atoms, target_atoms } = challenge ?? {};
   const preplaced = challenge?.preplaced_atoms ?? NO_ATOMS;
@@ -440,7 +440,7 @@ export default function MoleculeBuilder({
   else if (solved) coach = "";
   else if (atoms.length === 0) coach = "Tippe unten auf ein Atom.";
   else if (offers.length) coach = offers.length > 1 ? "Tippe auf die orangen Linien." : "Tippe auf die orange Linie.";
-  else if (free) coach = closed || fragmentOf(atoms[0].id, bonds).size === atoms.length ? "Fehlender Wasserstoff kommt in 3D dazu." : "Noch sind nicht alle Atome verbunden.";
+  else if (free) coach = closed || fragmentOf(atoms[0].id, bonds).size === atoms.length ? (onShow ? "Fehlender Wasserstoff kommt in 3D dazu." : "Wasserstoffe darfst du weglassen.") : "Noch sind nicht alle Atome verbunden.";
   else if (closed) coach = "Fertig? Dann lass es prüfen.";
   else if (needsOrder > 1 && joined.length > 0 && joined.every((bond) => bond.order === 1) && !missing.some(({ type }) => type !== "hydrogen"))
     coach = pickedBond
@@ -660,7 +660,7 @@ export default function MoleculeBuilder({
         </div>
       </div>
 
-      {free ? (
+      {free ? onShow && (
         <button type="button" className={`btn btn-lg w-full sm:w-auto sm:justify-self-end ${atoms.length ? "btn-core" : "btn-foam"}`} onClick={show}>
           <Icon name="rotate" />
           In 3D ansehen

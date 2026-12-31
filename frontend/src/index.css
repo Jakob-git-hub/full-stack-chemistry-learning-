@@ -2186,6 +2186,156 @@
     background: linear-gradient(90deg in oklch, oklch(var(--el-low)), oklch(var(--el-high)));
   }
 
+  /* --- Olympiade ------------------------------------------------------------ */
+  .problem-hero {
+    display: grid;
+    gap: 1rem;
+    padding-top: 1rem;
+  }
+
+  .problem-hero-slot {
+    max-width: 17rem;
+    grid-row: 1;
+    margin-inline: auto;
+  }
+
+  .problem-result {
+    display: grid;
+    gap: 1.5rem;
+    margin: 0.5rem 0 2rem;
+  }
+
+  @media (min-width: 768px) {
+    .problem-hero {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 3rem;
+      align-items: center;
+      padding-top: 2rem;
+    }
+
+    .problem-hero-slot {
+      max-width: 29rem;
+      grid-row: auto;
+      margin-inline: auto 0;
+    }
+
+    .problem-result {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+      gap: 3rem;
+      align-items: center;
+      margin-bottom: 3rem;
+    }
+  }
+
+  .problem-sheet {
+    min-width: 0;
+    margin-top: 0.5rem;
+    padding: 1.25rem 1.5rem;
+    border-radius: 24px;
+  }
+
+  /* Hoch genug, damit nach jedem Wechsel die Leiste oben steht und nicht das Blatt. */
+  .problem-column {
+    min-width: 0;
+    min-height: calc(100dvh - 7rem);
+    margin-top: 1rem;
+  }
+
+  /* Die Leiste bleibt erreichbar, egal wie lang die Teilaufgabe ist. */
+  .part-strip {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    padding-block: 0.5rem;
+    background: oklch(var(--foam));
+  }
+
+  .part-keys {
+    position: relative;
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    padding: 6px 8px;
+    border-radius: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .part-key {
+    display: grid;
+    flex: none;
+    justify-items: center;
+    gap: 5px;
+    width: 3.125rem;
+    padding: 6px 0 4px;
+    border-radius: 16px;
+    transition: background-color var(--press) ease;
+  }
+
+  .part-letter {
+    padding: 0 3px;
+    border-bottom: 3px solid transparent;
+    font-size: 0.875rem;
+    line-height: 1.125rem;
+    font-weight: 500;
+    color: oklch(var(--mute));
+  }
+
+  .part-key[aria-current] .part-letter {
+    border-color: oklch(var(--ink));
+    font-weight: 750;
+    color: oklch(var(--ink));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .part-key:hover {
+      background: oklch(var(--foam-deep));
+    }
+  }
+
+  .part-body {
+    margin-top: 1.25rem;
+  }
+
+  .problem-builder .builder.is-free {
+    height: clamp(24rem, 100dvh - 12rem, 32rem);
+  }
+
+  /* Das Blatt mit den Angaben steht neben der Teilaufgabe und bleibt dort. */
+  @media (min-width: 1024px) {
+    .problem-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      column-gap: 4rem;
+      align-items: start;
+    }
+
+    .problem-sheet {
+      position: sticky;
+      top: 1rem;
+      max-height: calc(100dvh - 2rem);
+      padding: 2.25rem 2.5rem 2.5rem;
+      overflow-y: auto;
+    }
+
+    .problem-column {
+      min-height: 0;
+      margin-top: 0;
+    }
+
+    /* Frage, Fläche und Knopf passen zusammen auf einen Bildschirm. */
+    .problem-builder .builder.is-free {
+      height: clamp(25rem, 100dvh - 27rem, 34rem);
+    }
+
+    /* Wenige Atome lassen Platz für „Verbinden“ in derselben Zeile. */
+    .problem-builder .tray-plain:not(:has(> :nth-child(7))) {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: 3.5rem;
+    }
+  }
+
   /* --- Freier Baukasten ---------------------------------------------------- */
   .builder.is-free {
     min-height: 0;

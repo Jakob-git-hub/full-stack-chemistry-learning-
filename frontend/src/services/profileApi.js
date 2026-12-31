@@ -19,7 +19,8 @@ async function jwtFor(userId) {
   return session.jwt;
 }
 
-async function request(userId, method, path, body) {
+/** Anfrage im Namen des angemeldeten Nutzers, auch für olympiadApi.js. */
+export async function request(userId, method, path, body) {
   const send = async () =>
     requestAdminEndpoint(
       path,

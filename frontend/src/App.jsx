@@ -4,6 +4,8 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { BASE_LESSONS } from "./data/baseLessons";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
+import { olympiadFor } from "./services/olympiadApi";
+import { olympiadDemo } from "./services/olympiadDemo";
 import { dailyTask } from "./utils/daily";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
@@ -33,6 +35,7 @@ const PasswordReset = lazyView(() => import("./components/PasswordReset"));
 const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
 const Reference = lazyView(() => import("./components/reference/Reference"));
+const Olympiad = lazyView(() => import("./components/olympiad/Olympiad"));
 const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
 
 const VIEWS = {
@@ -40,6 +43,8 @@ const VIEWS = {
   "lesson-result": LessonResult,
   profile: Profile,
   reference: Reference,
+  olympiad: Olympiad,
+  "olympiad-problem": Olympiad,
   auth: AuthForm,
   "password-reset": PasswordReset,
 };
@@ -62,7 +67,7 @@ function InnerApp() {
 
 function InnerAppContent() {
   const { user, logout, checkSession } = useAuth();
-  const { profile, guestCompleted, loading: profileLoading, completeLesson, answerDaily, getAchievements, regenerateHearts } = useUserProfile();
+  const { profile, guestCompleted, loading: profileLoading, completeLesson, answerDaily, recordProblem, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
@@ -74,7 +79,7 @@ function InnerAppContent() {
   const [resume, setResume] = useState(opened?.view === "lesson-in-progress" ? opened.lessonId : null);
   const [view, setView] = useState(() => {
     if (recoveryLink) return "password-reset";
-    return ["profile", "reference"].includes(opened?.view) ? opened.view : "skilltree";
+    return ["profile", "reference", "olympiad", "olympiad-problem"].includes(opened?.view) ? opened.view : "skilltree";
   }); // dazu lesson-in-progress | lesson-result | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
   const [activeLesson, setActiveLesson] = useState(null);
@@ -82,6 +87,7 @@ function InnerAppContent() {
   const [lessonResult, setLessonResult] = useState(null);
   const [lessonError, setLessonError] = useState(null);
   const [arrivedId, setArrivedId] = useState(null);
+  const [problemId, setProblemId] = useState(opened?.problemId ?? null); // offene Olympiade-Aufgabe
   const [profileTab, setProfileTab] = useState({ tab: opened?.tab, visit: 0 });
   const [authMode, setAuthMode] = useState("login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
@@ -132,7 +138,7 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", reference: "Nachschlagen", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
+    const place = { profile: "Profil", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
 
@@ -144,7 +150,7 @@ function InnerAppContent() {
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
     const id = setTimeout(() => {
-      [LessonInProgress, LessonResult, Profile, Reference].forEach((View) => View.preload().catch(() => {}));
+      [LessonInProgress, LessonResult, Profile, Reference, Olympiad].forEach((View) => View.preload().catch(() => {}));
     }, 600);
     return () => clearTimeout(id);
   }, []);
@@ -257,10 +263,14 @@ function InnerAppContent() {
   const goToProfile = (tab, entry = { tab }) =>
     go("profile", () => setProfileTab(({ visit }) => ({ tab, visit: visit + 1 })), undefined, entry);
 
+  const goToOlympiad = (entry) => go("olympiad", () => setProblemId(null), undefined, entry);
+  const openProblem = (id, entry = { problemId: id }) => go("olympiad-problem", () => setProblemId(id), undefined, entry);
+
   const navigate = (target) => {
     if (target === "skilltree") goToSkillTree();
     else if (target === "admin") setShowAdmin(true);
     else if (target === "reference") openLookup();
+    else if (target === "olympiad") goToOlympiad();
     else goToProfile(target === "profile" ? undefined : target);
   };
 
@@ -354,6 +364,8 @@ function InnerAppContent() {
     } else if (entry.view === "lesson-in-progress" && lesson) openLesson(lesson, null);
     else if (entry.view === "profile") goToProfile(entry.tab, null);
     else if (entry.view === "reference") go("reference", () => setLessonWaits(false), undefined, null);
+    else if (entry.view === "olympiad") goToOlympiad(null);
+    else if (entry.view === "olympiad-problem") openProblem(entry.problemId, null);
     else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, undefined, undefined, null);
     else goToSkillTree(null);
   });
@@ -386,6 +398,11 @@ function InnerAppContent() {
     if (action === "switch") setAuthMode((mode) => (mode === "login" ? "register" : "login"));
     else go("skilltree");
   };
+
+  // Olympiade-Aufgaben kommen vom Backend, in der Demo aus der App. Gäste haben keine Quelle.
+  const demo = !client?.config?.project;
+  const userId = user?.$id;
+  const olympiad = useMemo(() => (demo ? olympiadDemo : userId ? olympiadFor(userId) : null), [demo, userId]);
 
   if (profileLoading) return <LoadingScreen message="Lade Profil …" />;
   if (resume) return <LoadingScreen message="Lade Lektion …" />;
@@ -482,6 +499,18 @@ function InnerAppContent() {
               sound={profile?.settings?.sound ?? true}
               onChange={(change) => setLookup((last) => ({ ...last, ...change }))}
               onBackToLesson={lessonWaits && activeLesson ? backToLesson : undefined}
+            />
+          )}
+          {view.startsWith("olympiad") && (
+            <Olympiad
+              source={olympiad}
+              problemId={view === "olympiad-problem" ? problemId : null}
+              sound={profile?.settings?.sound ?? true}
+              onOpen={(id) => openProblem(id)}
+              onBack={() => goToOlympiad()}
+              onHandedIn={recordProblem}
+              onRegister={goToRegister}
+              onLogin={goToLogin}
             />
           )}
           {view === "lesson-result" && activeLesson && lessonResult && (
