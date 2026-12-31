@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import App from "./App";
@@ -28,6 +28,17 @@ vi.mock("./services/appwrite", () => ({
 import { fetchPublishedLessons, tracking } from "./services/appwrite";
 
 describe("App", () => {
+  // Den Code der Ansichten vorab übersetzen. Sonst zählt das auf einem langsamen Rechner
+  // zur Wartezeit von findBy (1 s), und ein Test scheitert, ohne dass etwas kaputt ist.
+  beforeAll(() =>
+    Promise.all([
+      import("./components/LessonInProgress"),
+      import("./components/LessonResult"),
+      import("./components/Profile"),
+      import("./components/reference/Reference"),
+      import("./components/olympiad/Olympiad"),
+    ]), 30000);
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
