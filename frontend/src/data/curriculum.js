@@ -9,6 +9,63 @@ export const CURRICULUM_AREAS = [
   { key: "anorganisch", label: "Anorganische Chemie" },
 ];
 
+// Kapitel des Lernpfads, in der Reihenfolge des Lehrplans. `category` nimmt die
+// Lektionen dieses Fachs auf, die zu keinem Thema gehören (siehe utils/path.js).
+export const CURRICULUM_CHAPTERS = [
+  {
+    key: "molekuele",
+    title: "Erste Moleküle",
+    about: "Einfache Moleküle Atom für Atom zusammenstecken.",
+    category: "Organic Chemistry",
+    topics: [],
+  },
+  {
+    key: "grundlagen",
+    title: "Grundlagen der Organik",
+    about: "Bindung, Namen, funktionelle Gruppen und der räumliche Bau.",
+    topics: ["o-bindung", "o-nomenklatur", "o-gruppen", "o-isomerie", "o-stereo", "o-effekte"],
+  },
+  {
+    key: "mechanismen",
+    title: "Reaktionsmechanismen",
+    about: "Substitution, Eliminierung, Addition und Aromaten.",
+    topics: ["o-radikal", "o-sn", "o-elim", "o-addition", "o-aromaten"],
+  },
+  {
+    key: "carbonyl",
+    title: "Carbonylchemie",
+    about: "Aldehyde, Ketone, Carbonsäuren und Enolate.",
+    topics: ["o-carbonyl", "o-metallorganisch", "o-saeurederivate", "o-enolat"],
+  },
+  {
+    key: "synthese",
+    title: "Synthese und Naturstoffe",
+    about: "Redox, Amine, Biomoleküle, Polymere und Retrosynthese.",
+    topics: ["o-redox", "o-amine", "o-perizyklisch", "o-biomolekuele", "o-polymere", "o-retro"],
+  },
+  {
+    key: "analytik",
+    title: "Analytik und Spektroskopie",
+    about: "Titration, IR, NMR und Massenspektrometrie.",
+    category: "Analytical",
+    topics: ["a-titration", "a-ir", "a-nmr", "a-ms"],
+  },
+  {
+    key: "physikalisch",
+    title: "Physikalische Chemie",
+    about: "Stoffmenge, Energie, Gleichgewicht, Tempo und Strom.",
+    category: "Physical Chemistry",
+    topics: ["p-stoechiometrie", "p-thermo", "p-gleichgewicht", "p-saeurebase", "p-kinetik", "p-elektrochemie"],
+  },
+  {
+    key: "anorganisch",
+    title: "Anorganische Chemie",
+    about: "Atombau, Molekülformen, Hauptgruppen und Komplexe.",
+    category: "Inorganic Chemistry",
+    topics: ["i-atombau", "i-bindung", "i-hauptgruppen", "i-komplexe"],
+  },
+];
+
 export const CURRICULUM = [
   {
     id: "o-bindung",

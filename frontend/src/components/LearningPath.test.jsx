@@ -30,4 +30,48 @@ describe("LearningPath", () => {
     expect(screen.getByText("Du bist bei Schritt 2 von 2.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Weiterlernen" })).toBeInTheDocument();
   });
+
+  describe("im langen Pfad", () => {
+    const lesson = (id, topic) => ({ id, title: id, topic, category: "Organische Chemie", theory: "Text.", challenge: { type: "quiz", question: "?", options: [{ id: "a", text: "A" }] } });
+    const topics = ["o-bindung", "o-nomenklatur", "o-gruppen", "o-isomerie", "o-stereo", "o-effekte", "o-radikal", "o-sn", "o-elim", "o-addition"];
+    const lessons = [...BASE_LESSONS, ...topics.map((topic) => lesson(`zu ${topic}`, topic))];
+    const done = (...ids) => ids.map((lessonId) => ({ lessonId }));
+    const chapter = (name) => screen.getByRole("button", { name });
+    const base = done("demo-1", "demo-2", "demo-3");
+
+    it("ist nur das Kapitel offen, in dem es weitergeht", () => {
+      path({ lessons, completed: base });
+      expect(chapter(/^Grundlagen der Organik/)).toHaveAttribute("aria-expanded", "true");
+      expect(chapter(/^Erste Moleküle.*3 von 3/)).toHaveAttribute("aria-expanded", "false");
+      expect(chapter(/^Reaktionsmechanismen.*0 von 4/)).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByRole("button", { name: "Lektion starten: zu o-bindung" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Lektion starten: zu o-sn" })).not.toBeInTheDocument();
+      expect(screen.getByText("3 von 13 Lektionen geschafft")).toBeInTheDocument();
+    });
+
+    it("öffnet und schließt Kapitel auf Wunsch", () => {
+      path({ lessons, completed: base });
+      fireEvent.click(chapter(/^Reaktionsmechanismen/));
+      expect(screen.getByRole("button", { name: "Lektion starten: zu o-sn" })).toBeInTheDocument();
+      fireEvent.click(chapter(/^Grundlagen der Organik/));
+      expect(screen.queryByRole("button", { name: "Lektion starten: zu o-bindung" })).not.toBeInTheDocument();
+    });
+
+    it("öffnet auch das Kapitel, aus dem man gerade kommt", () => {
+      path({ lessons, completed: base, arrivedId: "zu o-sn" });
+      expect(chapter(/^Reaktionsmechanismen/)).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("sagt, wo die nächste Lektion liegt und was man danach kann", () => {
+      path({ lessons, completed: [...base, ...done("zu o-bindung")] });
+      expect(screen.getByText("Grundlagen der Organik · Lektion 2 von 6")).toBeInTheDocument();
+      expect(screen.getByText("Aus einem Namen die Struktur zeichnen")).toBeInTheDocument();
+    });
+  });
+
+  it("zeigt Gästen, welche Kapitel mit Account dazukommen", () => {
+    path({ onRegister: vi.fn(), onLogin: vi.fn() });
+    expect(screen.getByText(/kommen 7 Kapitel dazu/)).toBeInTheDocument();
+    expect(screen.getByText("Carbonylchemie")).toBeInTheDocument();
+  });
 });
