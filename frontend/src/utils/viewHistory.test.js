@@ -36,6 +36,27 @@ describe("createViewHistory", () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
+  it("geht von einer Olympiade-Aufgabe einen Schritt zurück zur Übersicht", async () => {
+    nav.visit({ view: "olympiad" });
+    nav.visit({ view: "olympiad-problem", problemId: "g1" });
+    nav.visit({ view: "olympiad" });
+    await settle();
+    expect(views()).toEqual(["skilltree", "olympiad"]);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it("geht aus einer Klausuraufgabe zur Auswertung und von dort zur Übersicht", async () => {
+    nav.visit({ view: "olympiad" });
+    nav.visit({ view: "olympiad-exam", examId: "e1" });
+    nav.visit({ view: "olympiad-exam-problem", examId: "e1", problemId: "g1" });
+    nav.visit({ view: "olympiad-exam", examId: "e1" });
+    await settle();
+    expect(views()).toEqual(["skilltree", "olympiad", "olympiad-exam"]);
+    nav.visit({ view: "olympiad" });
+    await settle();
+    expect(views()).toEqual(["skilltree", "olympiad"]);
+  });
+
   it("geht vom Nachschlagen einen Schritt zurück in dieselbe Lektion", async () => {
     nav.visit(lesson("a"));
     nav.visit({ view: "reference" });

@@ -47,6 +47,8 @@ const PATHS = {
   trash: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.3 11v5M13.7 11v5" />,
   // Aufgeschlagenes Buch: nachschlagen
   book: <path d="M12 6.8C9.8 5.2 7 4.7 3.5 5v13.5c3.5-.3 6.3.2 8.5 1.8 2.2-1.6 5-2.1 8.5-1.8V5c-3.5-.3-6.3.2-8.5 1.8ZM12 6.8v13.5" />,
+  // Erlenmeyerkolben: Olympiade
+  flask: <path d="M9 3.5h6M10.3 3.5v6L5 18.6a1.3 1.3 0 0 0 1.1 1.9h11.8a1.3 1.3 0 0 0 1.1-1.9L13.7 9.5v-6M7.6 14.8h8.8" />,
   search: (
     <>
       <circle cx="10.8" cy="10.8" r="6.3" />

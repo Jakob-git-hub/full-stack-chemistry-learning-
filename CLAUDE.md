@@ -73,8 +73,15 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    `solution` only with the submission. The backend scores the stored answers (`backend/grading.py`) and pays 50 XP once per
    problem; points learners give themselves never pay XP. The same rules exist in the frontend (`utils/grading/`, for the
    admin preview and demo mode): change both, and add an example to `backend/grading_cases.json`, which tests both. Admins check and publish them in `admin/Problems.jsx`; a problem whose own
-   solution doesn't score full points can't be published. The learners' view doesn't exist yet
-   (plan: `docs/superpowers/plans/2026-12-30-olympiade-grundlage.md`).
+   solution doesn't score full points can't be published. Learners solve them, one part at a time, in `components/olympiad/` (main tab
+   "Olympiade"; slots by topic from `data/topicModels.js`; views `olympiad` and `olympiad-problem`): `utils/olympiadAnswers.js` autosaves and keeps unsent answers in the
+   browser; `services/olympiadDemo.js` is the same API for demo mode, with the one problem in `data/olympiadDemo.js`. Real
+   problems and their solutions never go into this public repo. The timed exam (`kind: "exam"`, 8 problems
+   picked by `EXAM_MIX`, 180 minutes on the server clock plus 2 minutes grace, one at a time) uses `/olympiad/exams` and the
+   same answers, hand-in and scoring; `EXAM_MIX` is mirrored in `utils/exam.js`. Views `olympiad-exam` and
+   `olympiad-exam-problem`, `ExamRun.jsx` hands in by itself when time is up. Its formula collection is `data/formulas.js`;
+   the free molecule builder stays out of the exam because it names molecules. Demo mode has too few problems for an exam
+   (design: `docs/superpowers/specs/2026-12-30-olympiade-training-design.md`).
 
 The standalone spider can also push items to `POST /scraped-data`.
 
@@ -91,6 +98,9 @@ The standalone spider can also push items to `POST /scraped-data`.
 - An unfinished lesson is one draft in `utils/draft.js`: the molecule, or `work` for the other tasks (`useWork`).
 - `utils/domGuard.js` keeps React alive when the browser translates the page. Text that changes in place
   needs a `key`, or the translated page keeps showing the old text.
+- The learning path is grouped into chapters (`utils/path.js`, chapters in `data/curriculum.js`): by the lesson's
+  `topic`, otherwise by its category; an unknown category becomes a chapter of its own at the end. Every curriculum
+  topic must be in exactly one chapter. With more than 12 lessons the chapters fold.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built

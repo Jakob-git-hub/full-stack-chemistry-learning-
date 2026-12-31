@@ -11,7 +11,7 @@ bringen keine XP.
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Optional, Union
 
 from appwrite.id import ID
@@ -28,6 +28,11 @@ ATTEMPTS = os.getenv("APPWRITE_ATTEMPTS_COLLECTION_ID", "attempts")
 PROBLEM_XP = 50
 PAGE = 100
 MAX_ANSWERS_CHARS = 200_000
+
+# Probeklausur wie in der 2. Runde. Reihenfolge und Mischung stehen auch im Frontend (utils/exam.js).
+EXAM_TIME = timedelta(minutes=180)
+EXAM_GRACE = timedelta(minutes=2)
+EXAM_MIX = {"gemischt": 1, "anorganisch": 2, "physikalisch": 2, "organik": 2, "analytik": 1}
 
 router = APIRouter(prefix="/olympiad", tags=["olympiad"])
 
@@ -444,6 +449,8 @@ class ResultRequest(BaseModel):
     # Aufgabe -> Teilaufgabe -> Punkte, die sich Lernende selbst geben: abgehakt nach der
     # Musterlösung oder mit „Meine Antwort stimmt“
     self_points: dict[str, dict[str, Annotated[float, Field(ge=0, allow_inf_nan=False)]]]
+    # Welche Zeilen der Punkteliste abgehakt sind, damit sie beim nächsten Öffnen wieder so dasteht
+    checked: dict[str, dict[str, list[Annotated[int, Field(ge=0, lt=100)]]]] = {}
 
 
 def attempts_lock(user_id: str):
@@ -451,7 +458,18 @@ def attempts_lock(user_id: str):
     return main._get_completion_lock(f"olympiad:{user_id}")
 
 
+def _overtime(row: dict[str, Any]) -> timedelta:
+    """Wie weit eine Klausur über der Zeit ist; negativ, solange sie läuft. Es zählt die Serveruhr."""
+    started = datetime.fromisoformat(row["started_at"].replace("Z", "+00:00"))
+    return datetime.now(timezone.utc) - started - EXAM_TIME
+
+
+def _is_open_exam(row: dict[str, Any]) -> bool:
+    return row.get("kind") == "exam" and not row.get("submitted_at")
+
+
 def _attempt(row: dict[str, Any]) -> dict[str, Any]:
+    left = {"secondsLeft": max(0, -int(_overtime(row).total_seconds()))} if _is_open_exam(row) else {}
     return {
         "id": row["$id"],
         "kind": row.get("kind"),
@@ -460,6 +478,7 @@ def _attempt(row: dict[str, Any]) -> dict[str, Any]:
         "submittedAt": row.get("submitted_at"),
         "points": row.get("points"),
         "maxPoints": row.get("max_points"),
+        **left,
     }
 
 
@@ -495,12 +514,23 @@ async def _save_attempt(row: dict[str, Any], data: dict[str, Any]) -> dict[str, 
 
 async def _problems_of(row: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Die Aufgaben eines Versuchs, mit Lösung. Auch, wenn sie inzwischen zurückgezogen sind."""
+    ids = _attempt(row)["problemIds"]
+    if row.get("kind") == "exam":
+        # Eine gelöschte Aufgabe darf nicht die ganze Klausur unabgebbar machen.
+        rows = await _all(PROBLEMS, PROBLEMS_FAILED, [Query.equal("$id", ids)])
+        found = {item["$id"]: _for_admin(item) for item in rows}
+        return {problem_id: found[problem_id] for problem_id in ids if problem_id in found}
     return {
         problem_id: _for_admin(
             await _call("get_document", PROBLEMS, PROBLEMS_FAILED, document_id=problem_id)
         )
-        for problem_id in _attempt(row)["problemIds"]
+        for problem_id in ids
     }
+
+
+def _without_solutions(problems: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    keys = ("id", *SUMMARY, "topics", "content")
+    return [{key: problem[key] for key in keys} for problem in problems.values()]
 
 
 @router.get("/attempts")
@@ -535,6 +565,83 @@ async def start_attempt(request: StartRequest, user: Learner):
         return _with_answers(row)
 
 
+def _pick_exam(problems: list[dict[str, Any]], attempts: list[dict[str, Any]]) -> list[str]:
+    """Noch nie bearbeitete Aufgaben zuerst, dann die am längsten zurückliegenden."""
+    last: dict[str, str] = {}
+    for attempt in attempts:
+        for problem_id in main._parse_json(attempt.get("problem_ids")) or []:
+            last[problem_id] = max(last.get(problem_id, ""), attempt.get("started_at") or "")
+    picked: list[str] = []
+    for area, count in EXAM_MIX.items():
+        fitting = [row for row in problems if row.get("area") == area]
+        fitting.sort(key=lambda row: last.get(row["$id"], ""))
+        if len(fitting) < count:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Für eine Probeklausur gibt es noch nicht genug Aufgaben.",
+            )
+        picked += [row["$id"] for row in fitting[:count]]
+    return picked
+
+
+async def _exam(row: dict[str, Any]) -> dict[str, Any]:
+    return {**_with_answers(row), "problems": _without_solutions(await _problems_of(row))}
+
+
+@router.post("/exams")
+async def start_exam(user: Learner):
+    """Beginnt eine Probeklausur oder setzt die laufende fort. Es läuft höchstens eine."""
+    user_id = user["$id"]
+    async with attempts_lock(user_id):
+        attempts = await _attempts_of(user_id)
+        for row in attempts:
+            if _is_open_exam(row):
+                return await _exam(row)
+        published = await _all(
+            PROBLEMS,
+            PROBLEMS_FAILED,
+            [Query.equal("status", "published"), Query.order_asc("order")],
+        )
+        row = await _call(
+            "create_document",
+            ATTEMPTS,
+            ATTEMPT_FAILED,
+            document_id=ID.unique(),
+            data={
+                "user_id": user_id,
+                "kind": "exam",
+                "problem_ids": json.dumps(_pick_exam(published, attempts)),
+                "answers": "{}",
+                "started_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        return await _exam(row)
+
+
+@router.get("/exams/{attempt_id}")
+async def get_exam(attempt_id: str, user: Learner):
+    """Eine Klausur mit ihren Aufgaben, ohne Lösungen."""
+    row = await _own_attempt(attempt_id, user["$id"])
+    if row.get("kind") != "exam":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Das gibt es nicht (mehr)."
+        )
+    return await _exam(row)
+
+
+@router.delete("/exams/{attempt_id}")
+async def cancel_exam(attempt_id: str, user: Learner):
+    """Bricht eine laufende Klausur ab. Abgegebene bleiben."""
+    async with attempts_lock(user["$id"]):
+        row = await _own_attempt(attempt_id, user["$id"])
+        if not _is_open_exam(row):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Diese Klausur läuft nicht mehr."
+            )
+        await _call("delete_document", ATTEMPTS, ATTEMPT_FAILED, document_id=attempt_id)
+        return {"id": attempt_id, "deleted": True}
+
+
 @router.patch("/attempts/{attempt_id}")
 async def save_answers(attempt_id: str, request: AnswersRequest, user: Learner):
     """Speichert Antworten zwischendurch."""
@@ -543,6 +650,10 @@ async def save_answers(attempt_id: str, request: AnswersRequest, user: Learner):
         if row.get("submitted_at"):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT, detail="Diese Aufgabe ist schon abgegeben."
+            )
+        if _is_open_exam(row) and _overtime(row) > EXAM_GRACE:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Die Zeit für diese Klausur ist um."
             )
         known = set(_attempt(row)["problemIds"])
         stored = _with_answers(row)["answers"]
@@ -642,6 +753,7 @@ async def submit_attempt(attempt_id: str, user: Learner):
             row, profile = await _hand_in(row, problems, user)
         return {
             **_with_answers(row),
+            "problems": _without_solutions(problems),
             "solutions": {id_: problem["solution"] for id_, problem in problems.items()},
             "xpEarned": PROBLEM_XP * len(main._parse_json(row.get("rewarded")) or []),
             # Nur beim ersten Mal, danach steht das Profil unverändert in der App.
@@ -659,7 +771,10 @@ async def save_result(attempt_id: str, request: ResultRequest, user: Learner):
                 status_code=status.HTTP_409_CONFLICT, detail="Gib die Aufgabe zuerst ab."
             )
         problems = await _problems_of(row)
-        result = _graded(problems, _with_answers(row)["answers"])
+        # In der Klausur bewertet man Aufgabe für Aufgabe: Was hier fehlt, bleibt, wie es ist.
+        stored = main._parse_json(row.get("result")) or {}
+        graded = _graded(problems, _with_answers(row)["answers"])
+        result = {**stored, **{id_: graded[id_] for id_ in request.self_points if id_ in graded}}
         limits = {
             (problem_id, part["id"]): part["points"]
             for problem_id, problem in problems.items()
@@ -673,5 +788,8 @@ async def save_result(attempt_id: str, request: ResultRequest, user: Learner):
                         detail="Diese Punkte passen nicht zur Aufgabe.",
                     )
                 result[problem_id][part_id].update(points=points, kind="self")
+                checked = request.checked.get(problem_id, {}).get(part_id)
+                if checked:
+                    result[problem_id][part_id]["checked"] = sorted(set(checked))
         row = await _save_attempt(row, {"result": json.dumps(result), "points": _total(result)})
         return _with_answers(row)

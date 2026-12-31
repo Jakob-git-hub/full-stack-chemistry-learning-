@@ -4,12 +4,15 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { BASE_LESSONS } from "./data/baseLessons";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
+import { olympiadFor } from "./services/olympiadApi";
+import { olympiadDemo } from "./services/olympiadDemo";
 import { dailyTask } from "./utils/daily";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
 import { isConnectionError, isSignedOut, useReconnect } from "./utils/network";
 import legalPath from "./utils/legalPath";
+import { inPathOrder } from "./utils/path";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
 import { recoveryLink } from "./utils/recoveryLink";
@@ -34,6 +37,7 @@ const PasswordReset = lazyView(() => import("./components/PasswordReset"));
 const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
 const Reference = lazyView(() => import("./components/reference/Reference"));
+const Olympiad = lazyView(() => import("./components/olympiad/Olympiad"));
 const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
 
 const VIEWS = {
@@ -41,6 +45,10 @@ const VIEWS = {
   "lesson-result": LessonResult,
   profile: Profile,
   reference: Reference,
+  olympiad: Olympiad,
+  "olympiad-problem": Olympiad,
+  "olympiad-exam": Olympiad,
+  "olympiad-exam-problem": Olympiad,
   auth: AuthForm,
   "password-reset": PasswordReset,
 };
@@ -72,7 +80,7 @@ function InnerApp() {
 
 function InnerAppContent() {
   const { user, logout, forgetSession } = useAuth();
-  const { profile, guestCompleted, unsaved = [], loading: profileLoading, error: profileError, refresh, completeLesson, answerDaily, getAchievements, regenerateHearts } = useUserProfile();
+  const { profile, guestCompleted, unsaved = [], loading: profileLoading, error: profileError, refresh, completeLesson, answerDaily, recordProblem, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
@@ -84,7 +92,7 @@ function InnerAppContent() {
   const [resume, setResume] = useState(opened?.view === "lesson-in-progress" ? opened.lessonId : null);
   const [view, setView] = useState(() => {
     if (recoveryLink) return "password-reset";
-    const kept = ["profile", "reference", ...(user ? [] : ["auth", "password-reset"])];
+    const kept = ["profile", "reference", "olympiad", "olympiad-problem", "olympiad-exam", "olympiad-exam-problem", ...(user ? [] : ["auth", "password-reset"])];
     return kept.includes(opened?.view) ? opened.view : "skilltree";
   }); // dazu lesson-in-progress | lesson-result | auth
   const [recovery, setRecovery] = useState({ link: recoveryLink, email: "" });
@@ -93,6 +101,9 @@ function InnerAppContent() {
   const [lessonResult, setLessonResult] = useState(null);
   const [lessonError, setLessonError] = useState(null);
   const [arrivedId, setArrivedId] = useState(null);
+  const [problemId, setProblemId] = useState(opened?.problemId ?? null); // offene Olympiade-Aufgabe
+  const [examId, setExamId] = useState(opened?.examId ?? null); // offene Probeklausur
+  const [examRunning, setExamRunning] = useState(false);
   const [profileTab, setProfileTab] = useState({ tab: opened?.tab, visit: 0 });
   const [authMode, setAuthMode] = useState(opened?.mode ?? "login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
@@ -143,7 +154,7 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", reference: "Nachschlagen", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
+    const place = { profile: "Profil", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", "olympiad-exam": "Probeklausur", "olympiad-exam-problem": "Probeklausur", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
 
@@ -155,7 +166,7 @@ function InnerAppContent() {
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
     const id = setTimeout(() => {
-      [LessonInProgress, LessonResult, Profile, Reference, AuthForm, PasswordReset].forEach((View) => View.preload().catch(() => {}));
+      [LessonInProgress, LessonResult, Profile, Reference, Olympiad, AuthForm, PasswordReset].forEach((View) => View.preload().catch(() => {}));
     }, 600);
     return () => clearTimeout(id);
   }, []);
@@ -198,7 +209,7 @@ function InnerAppContent() {
       const published = (await fetchPublishedLessons()) || [];
       if (!current()) return;
       const baseIds = new Set(BASE_LESSONS.map((lesson) => lesson.id));
-      setLessons([...BASE_LESSONS, ...published.filter((lesson) => !baseIds.has(lesson.id))]);
+      setLessons(inPathOrder([...BASE_LESSONS, ...published.filter((lesson) => !baseIds.has(lesson.id))]));
     } catch (err) {
       console.warn("Veröffentlichte Lektionen nicht verfügbar:", err.message);
       if (current()) setLessonsFailed(online); // Was schon geladen war, bleibt stehen.
@@ -278,10 +289,21 @@ function InnerAppContent() {
   const goToProfile = (tab, entry = { tab }) =>
     go("profile", () => setProfileTab(({ visit }) => ({ tab, visit: visit + 1 })), undefined, entry);
 
+  const showOlympiad = (target, ids, entry = ids) =>
+    go(target, () => {
+      setProblemId(ids.problemId ?? null);
+      setExamId(ids.examId ?? null);
+    }, undefined, entry);
+  const goToOlympiad = (entry) => showOlympiad("olympiad", {}, entry);
+  const openProblem = (id, entry) => showOlympiad("olympiad-problem", { problemId: id }, entry);
+  const openExam = (id, entry) => showOlympiad("olympiad-exam", { examId: id }, entry);
+  const openExamProblem = (exam, id, entry) => showOlympiad("olympiad-exam-problem", { examId: exam, problemId: id }, entry);
+
   const navigate = (target) => {
     if (target === "skilltree") goToSkillTree();
     else if (target === "admin") setShowAdmin(true);
     else if (target === "reference") openLookup();
+    else if (target === "olympiad") goToOlympiad();
     else goToProfile(target === "profile" ? undefined : target);
   };
 
@@ -392,6 +414,10 @@ function InnerAppContent() {
     } else if (entry.view === "lesson-in-progress" && lesson) openLesson(lesson, null);
     else if (entry.view === "profile") goToProfile(entry.tab, null);
     else if (entry.view === "reference") go("reference", () => setLessonWaits(false), undefined, null);
+    else if (entry.view === "olympiad") goToOlympiad(null);
+    else if (entry.view === "olympiad-problem") openProblem(entry.problemId, null);
+    else if (entry.view === "olympiad-exam") openExam(entry.examId, null);
+    else if (entry.view === "olympiad-exam-problem") openExamProblem(entry.examId, entry.problemId, null);
     else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, () => entry.mode && setAuthMode(entry.mode), undefined, null);
     else goToSkillTree(null);
   });
@@ -434,6 +460,11 @@ function InnerAppContent() {
     if (user && !lessonError) refresh?.();
   });
 
+  // Olympiade-Aufgaben kommen vom Backend, in der Demo aus der App. Gäste haben keine Quelle.
+  const demo = !client?.config?.project;
+  const userId = user?.$id;
+  const olympiad = useMemo(() => (demo ? olympiadDemo : userId ? olympiadFor(userId) : null), [demo, userId]);
+
   if (profileLoading) return <LoadingScreen message="Lade Profil …" />;
   if (user && !profile && profileError) {
     const signedOut = profileError === "signed-out";
@@ -472,11 +503,14 @@ function InnerAppContent() {
     );
   }
 
+  // In der Lektion und in der Klausur übernimmt deren eigene Leiste.
+  const focused = view === "lesson-in-progress" || (view === "olympiad-exam" && examRunning);
+
   return (
     <>
-      <OfflineNotice saves={Boolean(user)} />
-      {/* In der Lektion übernimmt deren eigene Leiste: Fortschritt, Herzen, Pause. */}
-      {view !== "lesson-in-progress" && (
+      {/* Die Olympiade sagt selbst, was mit den Antworten passiert. */}
+      <OfflineNotice saves={Boolean(user) && !view.startsWith("olympiad")} />
+      {!focused && (
         <Header
           view={view}
           user={user}
@@ -488,7 +522,7 @@ function InnerAppContent() {
         />
       )}
       <main ref={main} tabIndex={-1} className="outline-none focus-visible:outline-none">
-        <ErrorBoundary inside resetKey={`${view} ${lessonAttempt} ${profileTab.visit}`}>
+        <ErrorBoundary inside resetKey={`${view} ${lessonAttempt} ${profileTab.visit} ${examId} ${problemId}`}>
         <Suspense fallback={<LoadingScreen message="Lade Ansicht …" />}>
           {landing && (
             <Landing
@@ -544,6 +578,24 @@ function InnerAppContent() {
               onBackToLesson={lessonWaits && activeLesson ? backToLesson : undefined}
             />
           )}
+          {view.startsWith("olympiad") && (
+            <Olympiad
+              source={olympiad}
+              problemId={problemId}
+              examId={examId}
+              lessons={lessons}
+              sound={profile?.settings?.sound ?? true}
+              onOpen={(id) => openProblem(id)}
+              onBack={() => goToOlympiad()}
+              onExam={(id) => openExam(id)}
+              onExamProblem={(exam, id) => openExamProblem(exam, id)}
+              onLesson={selectLesson}
+              onRunning={setExamRunning}
+              onHandedIn={recordProblem}
+              onRegister={goToRegister}
+              onLogin={goToLogin}
+            />
+          )}
           {view === "lesson-result" && activeLesson && lessonResult && (
             <LessonResult
               lesson={activeLesson}
@@ -582,7 +634,7 @@ function InnerAppContent() {
         </Suspense>
         </ErrorBoundary>
       </main>
-      {view !== "lesson-in-progress" && <Footer />}
+      {!focused && <Footer />}
       {notice && (
         <Toast onClose={() => setNotice(null)} action={{ label: "Erneut versuchen", go: notice.retry }}>{notice.text}</Toast>
       )}
