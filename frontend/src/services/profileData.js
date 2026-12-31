@@ -29,10 +29,13 @@ function parseJsonAttribute(value, fallback) {
   }
 }
 
+/** Lernverlauf ohne Einträge, mit denen niemand etwas anfangen kann. */
+export const cleanLessons = (list) =>
+  (Array.isArray(list) ? list : []).filter((entry) => (typeof entry === "string" ? entry : entry?.lessonId));
+
 export function mapProfileDocument(doc, defaults) {
   const parsedCompleted = parseJsonAttribute(doc.completed_lessons, []);
-  const rawCompleted = Array.isArray(parsedCompleted) ? parsedCompleted : [];
-  const completedLessons = rawCompleted.map((entry) => {
+  const completedLessons = cleanLessons(parsedCompleted).map((entry) => {
     if (typeof entry === "string") {
       return {
         lessonId: entry,

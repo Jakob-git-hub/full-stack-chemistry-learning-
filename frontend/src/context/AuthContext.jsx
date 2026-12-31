@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { Account, ID } from "appwrite";
 import { client, tracking } from "../services/appwrite";
+import { isSignedOut, isTemporary } from "../utils/network";
 import { RECOVERY_PATH } from "../utils/recoveryLink";
 
 // ---------------------------------------------------------------------------
@@ -20,10 +21,27 @@ const isSessionActiveError = (err) => {
   );
 };
 
+const isTakenError = (err) => ["user_already_exists", "user_email_already_exists"].includes(err?.type);
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Ein kurzer Aussetzer soll niemanden aufhalten: einmal nachfassen. */
+async function twice(request) {
+  try {
+    return await request();
+  } catch (err) {
+    if (!isTemporary(err) || err.timedOut || navigator.onLine === false) throw err;
+    await wait(1000);
+    return request();
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Beim Öffnen ließ sich nicht klären, ob jemand angemeldet ist. Das heißt nicht „abgemeldet“.
+  const [unreachable, setUnreachable] = useState(false);
 
   // Prüfe ob Appwrite konfiguriert ist (Project ID gesetzt)
   const isAppwriteConfigured = client.config.project && client.config.project !== "";
@@ -45,11 +63,16 @@ export function AuthProvider({ children }) {
     }
 
     try {
-      const currentUser = await account.get();
-      setUser(currentUser);
+      setUser(await twice(() => account.get()));
+      setUnreachable(false);
     } catch (err) {
-      // Keine Session - User ist nicht eingeloggt
-      setUser(null);
+      if (isTemporary(err)) {
+        setUnreachable(true);
+      } else {
+        // Keine Session - User ist nicht eingeloggt
+        setUser(null);
+        setUnreachable(false);
+      }
     } finally {
       setLoading(false);
     }
@@ -73,7 +96,18 @@ export function AuthProvider({ children }) {
       throw err;
     }
     try {
-      const newUser = await account.create(ID.unique(), email, password, name);
+      let newUser = null;
+      try {
+        newUser = await account.create(ID.unique(), email, password, name);
+      } catch (createErr) {
+        if (!isTakenError(createErr)) throw createErr;
+        // Riss beim ersten Versuch das Netz ab, gibt es den Account schon: Dann passt auch das Passwort.
+        try {
+          return await login(email, password);
+        } catch (loginErr) {
+          throw isTemporary(loginErr) ? loginErr : createErr;
+        }
+      }
       // Automatisch einloggen nach Registrierung
       await login(email, password);
 
@@ -113,8 +147,9 @@ export function AuthProvider({ children }) {
         }
         await account.createEmailPasswordSession({ email, password });
       }
-      const currentUser = await account.get();
+      const currentUser = await twice(() => account.get());
       setUser(currentUser);
+      setUnreachable(false);
       return currentUser;
     } catch (err) {
       setError(err.message || "Login fehlgeschlagen");
@@ -128,12 +163,20 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try {
       await account.deleteSession("current");
-      setUser(null);
     } catch (err) {
-      console.error("Logout error:", err);
-      setUser(null);
+      // Ohne Netz bleibt die Session bestehen, und nach dem Neuladen wäre man wieder drin.
+      // Auf einem geteilten Gerät muss das auffallen.
+      if (!isSignedOut(err)) {
+        console.error("Logout error:", err);
+        throw err;
+      }
     }
+    setUser(null);
   };
+
+  /** Die Session gibt es nicht mehr: abgelaufen, woanders beendet oder mit dem Account gelöscht. */
+  const forgetSession = useCallback(() => setUser(null), []);
+  const continueAsGuest = useCallback(() => setUnreachable(false), []);
 
   // -------------------------------------------------------------------------
   // Passwort zurücksetzen (E-Mail senden)
@@ -189,6 +232,9 @@ export function AuthProvider({ children }) {
     resetPassword,
     sendVerificationEmail,
     checkSession,
+    unreachable,
+    continueAsGuest,
+    forgetSession,
   };
 
   return (

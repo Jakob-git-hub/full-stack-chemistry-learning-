@@ -3,6 +3,7 @@ import { modelForChallenge } from "../../utils/moleculeModel";
 import { sortingTask } from "../../utils/tasks";
 import CutOut from "../kit/CutOut";
 import Icon from "../kit/Icon";
+import { useWork } from "./Quiz";
 import TaskFoot from "./TaskFoot";
 
 /** Was gerade in der Hand liegt: Modell, Name und der wievielte Stoff es ist. */
@@ -64,17 +65,18 @@ function Bin({ bin, items, current, locked, done, onPlace, onTake }) {
 }
 
 /** Stoffe nacheinander in Fächer legen: Stoffklassen oder Edukte und Produkte. */
-export default function Sorter({ challenge, onward, onComplete, onLoseHeart, onProgress, xpReward, help }) {
+export default function Sorter({ challenge, onward, onComplete, onLoseHeart, onProgress, xpReward, help, work, onWork }) {
   const { reaction, bins, items } = useMemo(() => sortingTask(challenge), [challenge]);
-  const [placed, setPlaced] = useState({});
-  const [locked, setLocked] = useState(() => new Set());
+  const [placed, setPlaced] = useState(work?.placed ?? {});
+  const [locked, setLocked] = useState(() => new Set(work?.locked));
   const [first, setFirst] = useState(null); // zurückgeholt, also wieder zuerst dran
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState(work?.solved ? { good: true, turn: 1, text: `Richtig! ${challenge.explanation || ""}` } : null);
   const [said, setSaid] = useState("");
 
   const open = items.filter((item) => !placed[item.id]);
   const current = open.find((item) => item.id === first) ?? open[0];
   const done = Boolean(feedback?.good);
+  useWork({ placed, locked: [...locked], solved: done }, onWork);
 
   const place = (binId) => {
     const next = open.find((item) => item !== current);

@@ -36,6 +36,8 @@ export default function LessonActivity({
   onReadManual,
   onLeave,
   draft,
+  work,
+  onWork,
   sound,
   xpReward = 30,
   onComplete,
@@ -45,18 +47,19 @@ export default function LessonActivity({
   onBuilt,
 }) {
   const common = { challenge, onward, xpReward, onComplete, onProgress };
+  const keep = { work, onWork }; // Stand der Aufgabe, damit er ein Neuladen übersteht
   switch (kindOf(challenge)) {
     case "tutorial":
       return <Tutorial {...common} title={title} help={help} />;
     case "quiz":
-      return <Quiz {...common} help={help} onLoseHeart={onLoseHeart} />;
+      return <Quiz {...common} {...keep} help={help} onLoseHeart={onLoseHeart} />;
     case "spectrum":
-      return <Quiz {...common} help={help} onLoseHeart={onLoseHeart} figure={<Spectrum challenge={challenge} />} />;
+      return <Quiz {...common} {...keep} help={help} onLoseHeart={onLoseHeart} figure={<Spectrum challenge={challenge} />} />;
     case "sort":
     case "reaction":
-      return <Sorter {...common} help={help} onLoseHeart={onLoseHeart} />;
+      return <Sorter {...common} {...keep} help={help} onLoseHeart={onLoseHeart} />;
     case "retro":
-      return <Retro {...common} help={help} onLoseHeart={onLoseHeart} />;
+      return <Retro {...common} {...keep} help={help} onLoseHeart={onLoseHeart} />;
     case "build":
       return <MoleculeBuilder {...common} {...{ name, draft, sound, onReadManual, onChange, onBuilt }} />;
     default:

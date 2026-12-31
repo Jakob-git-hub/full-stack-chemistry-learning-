@@ -29,7 +29,7 @@ export default function AdminLogin({ onSuccess, onBack }) {
       const authorized = await verifyAdminAccess();
       if (!authorized) {
         // Nicht-Admins dürfen keine angemeldete Session hinterlassen.
-        await logout();
+        await logout().catch(() => {});
         throw new Error("Dieses Appwrite-Konto hat keinen Admin-Zugang.");
       }
       onSuccess();

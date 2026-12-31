@@ -57,7 +57,8 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
 3. The admin edits and publishes. Learners read published lessons **directly
    from Appwrite** (`services/appwrite.js`).
 4. `POST /lessons/complete` updates XP, streak and hearts server-side. Errors,
-   including network failures, are shown with a retry.
+   including network failures, are shown with a retry. After a network failure or an expired session the
+   lesson also waits in `localStorage` (`utils/unsaved.js`) and is delivered the next time the profile loads.
 5. The profile is read directly from Appwrite but written only by the backend:
    `POST /profile` (create; every write also creates a missing profile), `/profile/hearts/lose`, `/profile/hearts/refill`,
    `/profile/reset`, `POST /daily` (daily question from a finished lesson; the frontend picks it in
@@ -90,6 +91,13 @@ The standalone spider can also push items to `POST /scraped-data`.
   records it in `utils/viewHistory.js`, so the browser's back button and a reload stay inside the app. The hardcoded
   `BASE_LESSONS` are in `data/baseLessons.js` and are always shown ahead of
   published lessons.
+- Connection problems: classify errors with `utils/network.js`. A failed request never means "signed out" or
+  "0 XP": `AuthContext` sets `unreachable`, the profile stays `null` with `error`, and `App.jsx` shows
+  `Unreachable` (`components/Connection.jsx`). Appwrite and backend calls time out. Failed code chunks land in
+  `ErrorBoundary`, which retries when the network is back.
+- An unfinished lesson is one draft in `utils/draft.js`: the molecule, or `work` for the other tasks (`useWork`).
+- `utils/domGuard.js` keeps React alive when the browser translates the page. Text that changes in place
+  needs a `key`, or the translated page keeps showing the old text.
 - The learning path is grouped into chapters (`utils/path.js`, chapters in `data/curriculum.js`): by the lesson's
   `topic`, otherwise by its category; an unknown category becomes a chapter of its own at the end. Every curriculum
   topic must be in exactly one chapter. With more than 12 lessons the chapters fold.

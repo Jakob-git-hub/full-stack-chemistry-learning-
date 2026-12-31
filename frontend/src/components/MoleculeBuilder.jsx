@@ -88,7 +88,7 @@ function Help({ challenge, onReadManual }) {
       {(close) => (
         <>
           <div aria-live="polite">
-            <p>{hint.text}</p>
+            <p key={index}>{hint.text}</p>
             {hint.picture && <CutOut challenge={challenge} state="done" bare letters width={280} height={180} maxScale={0.8} className="mt-4" />}
           </div>
           <div className="mt-2 flex flex-wrap justify-between gap-x-5">
@@ -479,7 +479,7 @@ export default function MoleculeBuilder({
               <span className="block">{result.reason}</span>
             </p>
           ) : (
-            <p>{coach}</p>
+            <p key={coach}>{coach}</p>
           )}
         </div>
         <div ref={frame} className="board-frame">
