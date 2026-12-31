@@ -72,8 +72,11 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    `solution` only with the submission. The backend scores the stored answers (`backend/grading.py`) and pays 50 XP once per
    problem; points learners give themselves never pay XP. The same rules exist in the frontend (`utils/grading/`, for the
    admin preview and demo mode): change both, and add an example to `backend/grading_cases.json`, which tests both. Admins check and publish them in `admin/Problems.jsx`; a problem whose own
-   solution doesn't score full points can't be published. The learners' view doesn't exist yet
-   (plan: `docs/superpowers/plans/2026-12-30-olympiade-grundlage.md`).
+   solution doesn't score full points can't be published. Learners solve them in `components/olympiad/` (main tab
+   "Olympiade", views `olympiad` and `olympiad-problem`): `utils/olympiadAnswers.js` autosaves and keeps unsent answers in the
+   browser; `services/olympiadDemo.js` is the same API for demo mode, with the one problem in `data/olympiadDemo.js`. Real
+   problems and their solutions never go into this public repo. The timed exam doesn't exist yet
+   (design: `docs/superpowers/specs/2026-12-30-olympiade-training-design.md`).
 
 The standalone spider can also push items to `POST /scraped-data`.
 

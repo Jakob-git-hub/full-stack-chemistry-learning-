@@ -43,6 +43,7 @@ export default function Privacy() {
           <li>deinen Lernstand: XP, Level, Streak, Herzen und Tagesziel</li>
           <li>abgeschlossene Lektionen mit Zeitpunkt, Ergebnis und Dauer</li>
           <li>welche Tagesaufgaben du wann bekommen hast und deine letzte Antwort darauf</li>
+          <li>deine Olympiade-Aufgaben: Antworten, Punkte und wann du begonnen und abgegeben hast</li>
           <li>deine Einstellungen, zum Beispiel für den Ton</li>
         </List>
         <p>
@@ -58,6 +59,7 @@ export default function Privacy() {
         <List>
           <li>ob du das helle oder dunkle Design nutzt</li>
           <li>eine angefangene Lektion, damit du weiterbauen kannst</li>
+          <li>Antworten auf Olympiade-Aufgaben, bis sie bei uns gespeichert sind</li>
           <li>ob du schon einmal ein Modell gedreht hast, damit der Hinweis dazu nicht wiederkommt</li>
           <li>nach dem Anmelden eine Sitzungskennung von Appwrite, als Cookie oder im lokalen Speicher, damit du angemeldet bleibst</li>
         </List>
@@ -110,7 +112,7 @@ export default function Privacy() {
         </p>
         <p>
           In dem Browser, in dem du den Account löschst, leeren wir auch den lokalen Speicher. Auf anderen Geräten bleiben zum Beispiel das gewählte
-          Design und eine angefangene Lektion liegen, bis du sie dort löschst. Technische Protokolle und mögliche Sicherungskopien unserer Dienstleister
+          Design, eine angefangene Lektion und nicht gesendete Antworten liegen, bis du sie dort löschst. Technische Protokolle und mögliche Sicherungskopien unserer Dienstleister
           werden erst nach deren Fristen gelöscht. Die Besuchsstatistik ist nicht mit deinem Account verknüpft und bleibt bis zu 180 Tage bestehen.
         </p>
         <p>Möchtest du nur neu anfangen, kannst du dort auch allein deinen Fortschritt löschen.</p>

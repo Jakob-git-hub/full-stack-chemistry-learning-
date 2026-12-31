@@ -3,6 +3,7 @@ import { Query } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { createDefaultProfile, mapProfileDocument } from "../services/profileData";
 import * as profileApi from "../services/profileApi";
+import { clearDemoAttempts } from "../services/olympiadDemo";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 import { answeredToday } from "../utils/daily";
 import { categoryKey } from "../utils/labels";
@@ -336,7 +337,10 @@ export function UserProfileProvider({ children, user }) {
   const resetProgress = useCallback(async () => {
     if (!profile) return;
     if (isAppwriteConfigured()) applyDocument(await profileApi.resetProgress(userId));
-    else saveLocal(FRESH_PROGRESS);
+    else {
+      clearDemoAttempts();
+      saveLocal(FRESH_PROGRESS);
+    }
   }, [profile, userId, saveLocal, applyDocument]);
 
   // -------------------------------------------------------------------------
@@ -413,6 +417,18 @@ export function UserProfileProvider({ children, user }) {
     async (answer) => applyDocument(await profileApi.answerDaily(userId, answer)),
     [userId, applyDocument]
   );
+
+  // -------------------------------------------------------------------------
+  // Olympiade-Aufgabe abgegeben: XP und Streak stehen schon fest. Mit Account
+  // liefert sie das Backend als Profil, in der Demo rechnet die App.
+  // -------------------------------------------------------------------------
+  const recordProblem = useCallback(({ profile: saved, xpEarned }) => {
+    if (saved) applyDocument(saved);
+    if (isAppwriteConfigured() || !profile) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const xp = (profile.xp || 0) + xpEarned;
+    saveLocal({ xp, level: Math.floor(xp / 100) + 1, streak: getNextStreak(profile.streak || 0, profile.lastLessonDate, today), lastLessonDate: today });
+  }, [profile, saveLocal, applyDocument]);
 
   // -------------------------------------------------------------------------
   // Prüfen ob Lektion abgeschlossen (rückwärtskompatibel zu String-Array)
@@ -526,6 +542,7 @@ export function UserProfileProvider({ children, user }) {
     regenerateHearts,
     completeLesson,
     answerDaily,
+    recordProblem,
     resetProgress,
     isLessonCompleted,
     getLessonResult,

@@ -1,76 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CURRICULUM, CURRICULUM_AREAS } from "../../data/curriculum";
+import { CURRICULUM } from "../../data/curriculum";
 import { deleteProblem, fetchAllProblems, importProblem, publishProblem } from "../../services/olympiadApi";
 import { PART_TYPES, selfCheck } from "../../utils/grading";
-import { prettyEquation } from "../../utils/grading/equation";
-import CutOut from "../kit/CutOut";
+import { factsOf, pointsOf } from "../../utils/olympiad";
 import Dialog from "../kit/Dialog";
 import { Field, FormError } from "../kit/Fields";
 import Icon from "../kit/Icon";
+import Solution from "../olympiad/Solution";
 import ConfirmDelete from "./ConfirmDelete";
 
 const TOPICS = new Map(CURRICULUM.map(({ id, title }) => [id, title]));
 const TOPIC_IDS = new Set(TOPICS.keys());
-const AREAS = { ...Object.fromEntries(CURRICULUM_AREAS.map(({ key, label }) => [key, label])), gemischt: "Gemischt" };
-
-const decimal = (value) => String(value).replace(".", ",");
-const pointsOf = (value) => `${decimal(value)} ${value === 1 ? "Punkt" : "Punkte"}`;
-const factsOf = (problem) => [AREAS[problem.area] ?? problem.area, pointsOf(problem.points), `${problem.minutes} Minuten`].join(" · ");
-
-/** Was Lernende nach der Abgabe als richtig gezeigt bekommen. */
-function Answer({ part, solution }) {
-  switch (part.type) {
-    case "choice":
-      return (
-        <ul className="grid gap-2">
-          {part.options.map(({ id, text }) => {
-            const right = solution.correct.includes(id);
-            return (
-              <li key={id} className={`flex items-center gap-2 rounded-inner bg-foam-in px-4 py-2.5 ${right ? "font-[650] text-ok" : ""}`}>
-                {text}
-                {right && <Icon name="check" className="ml-auto shrink-0" strokeWidth={3} />}
-                {right && <span className="sr-only">richtig</span>}
-              </li>
-            );
-          })}
-        </ul>
-      );
-    case "number":
-      return (
-        <>
-          <p className="figures font-[650] text-ok">{decimal(solution.value)} {part.unit}</p>
-          <p className="text-caption text-mute">
-            {[`± ${decimal(Number((solution.tolerance * 100).toPrecision(3)))} %`, solution.carried !== undefined && `mit dem Ersatzwert: ${decimal(solution.carried)} ${part.unit}`].filter(Boolean).join(" · ")}
-          </p>
-        </>
-      );
-    case "equation":
-      return [solution.equation, ...(solution.alternatives ?? [])].map((text) => (
-        <p key={text} className="figures font-[650] text-ok [overflow-wrap:anywhere]">{prettyEquation(text)}</p>
-      ));
-    case "short":
-      return <p className="font-[650] text-ok">{solution.accepted.join(" oder ")}</p>;
-    case "structure":
-      return [solution.target_smiles, ...(solution.alternatives ?? [])].map((target_smiles) => (
-        <div key={target_smiles}>
-          <CutOut challenge={{ type: "molecule_builder", target_smiles }} state="done" bare letters width={360} height={170} maxScale={0.8} className="max-w-sm" />
-          <p className="break-all text-caption text-mute">{target_smiles}</p>
-        </div>
-      ));
-    default:
-      return (
-        <ul className="grid gap-2">
-          {solution.checklist.map(({ text, points }) => (
-            <li key={text} className="flex items-baseline justify-between gap-4 rounded-inner bg-foam-in px-4 py-2.5">
-              {text}
-              <span className="figures shrink-0 text-mute">{pointsOf(points)}</span>
-            </li>
-          ))}
-        </ul>
-      );
-  }
-}
-
 function Warnings({ items }) {
   if (!items.length) return null;
   return (
@@ -113,7 +53,7 @@ function ProblemPreview({ problem, busy, onPublish, onClose }) {
                 {solution && (
                   <>
                     <h4 className="label mt-5">Lösung</h4>
-                    <Answer part={part} solution={solution} />
+                    <Solution part={part} solution={solution} raw />
                     <h4 className="label mt-5">Lösungsweg</h4>
                     <p className="max-w-prose whitespace-pre-line">{solution.explanation}</p>
                   </>

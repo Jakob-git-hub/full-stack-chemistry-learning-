@@ -47,6 +47,27 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("öffnet die Olympiade, löst die Demo-Aufgabe und schreibt XP gut", async () => {
+    fetchPublishedLessons.mockResolvedValue([]);
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Olympiade" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Wie sauer ist Essig/ }));
+    await screen.findByRole("button", { name: "Abgeben" });
+    expect(within(nav).getByRole("button", { name: "Olympiade" })).toHaveAttribute("aria-current", "page");
+    const [c, d] = screen.getAllByLabelText("Deine Zahl");
+    fireEvent.change(c, { target: { value: "0,84" } });
+    fireEvent.change(d, { target: { value: "4,99" } });
+    fireEvent.change(screen.getByLabelText("Deine Antwort"), { target: { value: "Ethylacetat" } });
+    fireEvent.click(screen.getByRole("button", { name: "Abgeben" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Trotzdem abgeben" }));
+    // 7 von 13 automatisch bewerteten Punkten
+    expect(await screen.findByText("+50 XP")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("chemvibe_demo_profile"))).toMatchObject({ xp: 50, streak: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Zur Übersicht" }));
+    expect(await screen.findByText("7 von 16 Punkten")).toBeInTheDocument();
+  });
+
   it("shows the landing page to newcomers only and starts the first lesson from it", async () => {
     fetchPublishedLessons.mockResolvedValue([]);
     render(<App />);

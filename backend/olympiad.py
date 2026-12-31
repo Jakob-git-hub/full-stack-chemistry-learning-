@@ -444,6 +444,8 @@ class ResultRequest(BaseModel):
     # Aufgabe -> Teilaufgabe -> Punkte, die sich Lernende selbst geben: abgehakt nach der
     # Musterlösung oder mit „Meine Antwort stimmt“
     self_points: dict[str, dict[str, Annotated[float, Field(ge=0, allow_inf_nan=False)]]]
+    # Welche Zeilen der Punkteliste abgehakt sind, damit sie beim nächsten Öffnen wieder so dasteht
+    checked: dict[str, dict[str, list[Annotated[int, Field(ge=0, lt=100)]]]] = {}
 
 
 def attempts_lock(user_id: str):
@@ -673,5 +675,8 @@ async def save_result(attempt_id: str, request: ResultRequest, user: Learner):
                         detail="Diese Punkte passen nicht zur Aufgabe.",
                     )
                 result[problem_id][part_id].update(points=points, kind="self")
+                checked = request.checked.get(problem_id, {}).get(part_id)
+                if checked:
+                    result[problem_id][part_id]["checked"] = sorted(set(checked))
         row = await _save_attempt(row, {"result": json.dumps(result), "points": _total(result)})
         return _with_answers(row)

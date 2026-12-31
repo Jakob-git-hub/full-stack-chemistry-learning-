@@ -387,6 +387,18 @@ def test_own_points_count_but_never_pay_xp(db, problem):
     assert db.rows[PROFILES]["p"]["xp"] == 95
 
 
+def test_checked_lines_are_remembered(db, problem):
+    attempt_id = _hand_in()["id"]
+    body = {"self_points": {"g1": {"d": 2}}, "checked": {"g1": {"d": [1, 1], "z": [0]}}}
+    url = f"/olympiad/attempts/{attempt_id}/result"
+    assert client.put(url, json=body, headers=LEARNER).status_code == 200
+    result = _submit(attempt_id).json()["result"]["g1"]
+    assert result["d"] == {"points": 2, "kind": "self", "state": "empty", "checked": [1]}
+    assert "z" not in result
+    body["checked"] = {"g1": {"d": [-1]}}
+    assert client.put(url, json=body, headers=LEARNER).status_code == 422
+
+
 @pytest.mark.parametrize("parts", [{"a": 2.5}, {"z": 1}, {"a": -1}, {"problem_id": "andere", "a": 1}])
 def test_own_points_must_fit_the_problem(db, problem, parts):
     done = _hand_in()
