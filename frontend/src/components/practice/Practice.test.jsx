@@ -51,6 +51,14 @@ describe("Practice", () => {
     expect(screen.getByRole("heading", { name: "Frage 1?" })).toBeInTheDocument();
   });
 
+  it("überspringt mit gehaltener Eingabetaste nichts", () => {
+    round([task(1)]);
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
+    // fireEvent liefert false, wenn der Tastendruck verhindert wurde.
+    expect(fireEvent.keyDown(button("Antwort prüfen"), { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button("Antwort prüfen"), { key: "Enter" })).toBe(true);
+  });
+
   it("gibt der nächsten Frage den Fokus", async () => {
     round([task(1), task(2)]);
     await answer("Ja");

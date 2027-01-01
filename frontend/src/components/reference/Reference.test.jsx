@@ -149,4 +149,17 @@ describe("Nachschlagen: Stoffklassen", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Molekülbaukasten" }));
     expect(atoms()).toHaveLength(3);
   });
+
+  it("ersetzt die Zeichnung nach der Rückfrage und gibt dem Reiter den Fokus", () => {
+    render(<Page />);
+    openSubstances();
+    pick("Alkohole");
+    openInBuilder();
+    openSubstances();
+    pick("Ester");
+    openInBuilder();
+    fireEvent.click(screen.getByRole("button", { name: "Zeichnung ersetzen" }));
+    expect(atoms()).toHaveLength(ester.example.sketch.atoms.length);
+    expect(screen.getByRole("tab", { name: "Molekülbaukasten" })).toHaveFocus();
+  });
 });

@@ -25,7 +25,7 @@ export default function SubstanceClasses({ selected, hasDrawing, onSelect, onOpe
         ))}
       </div>
       <p className="sr-only" role="status">
-        {substance ? `${substance.name} gewählt.` : ""}
+        {substance && <span key={substance.id}>{substance.name} gewählt.</span>}
       </p>
       {substance && (
         <section key={substance.id} aria-labelledby="substance-title" className="mt-8">

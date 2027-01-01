@@ -8,7 +8,7 @@ Neue CSS-Klassen: keine. Neue Farben, Schriften, Abstände: keine. Orange nur be
 ### Reiter und Breite
 - `Tabs` in `Reference.jsx`: `TABS` bekommt `{ id: "substances", label: "Stoffklassen" }` zwischen Periodensystem und Baukasten.
 - Bei 320 px passen drei Reiter nicht nebeneinander (rund 309 px bei 280 px Breite). Deshalb die `Tabs` in einen Wrapper:
-  `<div className="max-sm:-mx-5 max-sm:px-5 overflow-x-auto">`. Unter 640 px schiebt sich die Reihe seitlich, ab 360 px passt sie.
+  `<div className="max-sm:-mx-5 max-sm:-my-1.5 max-sm:overflow-x-auto max-sm:px-5 max-sm:py-1.5">`. Unter 640 px schiebt sich die Reihe seitlich, ab 360 px passt sie.
 
 ### Zustände
 | Zustand | Was man sieht |
@@ -25,9 +25,9 @@ StoffklassenPanel (neue Datei components/reference/SubstanceClasses.jsx, Export 
 │   └── button.chip × 14                        aria-pressed; Name als Text
 ├── p.sr-only role="status"                     „Ester gewählt.“
 ├── section.grid (ab md: zwei Spalten)          aria-labelledby="substance-title"  (nur mit Auswahl)
-│   ├── Kopf: h2.title#substance-title          Name; p.text-caption.text-mute darunter: group
+│   ├── Kopf: h2.title#substance-title          Name
 │   ├── Links: dl.grid.gap-5
-│   │   ├── div > dt.text-caption.text-mute + dd.font-[650]          „Funktionelle Gruppe“ → pattern
+│   │   ├── div > dt.text-caption.text-mute + dd.font-[650]          „Funktionelle Gruppe“ → pattern, darunter group
 │   │   ├── div > dt + dd                                           „Benennung“ → naming
 │   │   ├── div > dt + dd                                           „Eigenschaften“ → traits
 │   │   └── div > dt + ul.list-disc.pl-5.grid.gap-1.5               „Typische Reaktionen“ → reactions[]
@@ -43,7 +43,7 @@ StoffklassenPanel (neue Datei components/reference/SubstanceClasses.jsx, Export 
             ├── button.btn-quiet.sm:order-first data-autofocus   „Abbrechen“
             └── button.btn.btn-danger            „Zeichnung ersetzen“
 ```
-Zuordnung der Daten: `group` ist die Stoffgruppe unter dem Namen, `pattern` steht in der ersten Zeile. Heißen die Felder anders, gilt die Reihenfolge der Zeilen.
+Zuordnung der Daten: `pattern` und `group` stehen zusammen in der ersten Zeile. Heißen die Felder anders, gilt die Reihenfolge der Zeilen.
 `state="done"` zeigt das fertige Teil, nicht den orangen Kern (`next`). Das Modell ist Stoff, kein Ziel.
 
 ### Verhalten
@@ -87,7 +87,7 @@ Suchblock (im mb-8-Block, nur wenn foldable)
 ├── p.sr-only role="status"                      Ansage, siehe unten
 └── Ergebnis:
     ├── ul.GRID × LessonSlot (state done/next/later, note = Kapitel · Stand)   bei Treffern
-    └── p.role="status" text-lead text-mute     bei keinem Treffer (sichtbar, ist die Ansage)
+    └── p.text-lead.text-mute                   bei keinem Treffer (die Ansage kommt aus dem sr-only-Status)
 ```
 Hinweis: `Field` gibt keine Ref weiter. Den Eingang holt der Code über `ref` am Wrapper (`querySelector("input")`).
 `findLessons(query, lessons)` aus `utils/lessonSearch.js` bekommt die Lektionen selbst; das Kapitel leitet es über `buildChapters` ab. Die Einträge `{ lesson, chapter }` sind deshalb nicht nötig.

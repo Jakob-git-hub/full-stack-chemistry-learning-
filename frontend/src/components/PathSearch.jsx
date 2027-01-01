@@ -49,7 +49,7 @@ export default function PathSearch({ query, count, onChange }) {
           Suche leeren
         </button>
       </div>
-      <p role="status" className="sr-only">{announce}</p>
+      <p role="status" className="sr-only">{announce && <span key={announce}>{announce}</span>}</p>
     </>
   );
 }

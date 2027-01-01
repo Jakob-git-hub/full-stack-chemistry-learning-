@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CENTER } from "../utils/board";
 import { nameOf } from "../utils/freeMolecule";
-import { modelFromBoard } from "../utils/moleculeModel";
+import { modelForChallenge, modelFromBoard } from "../utils/moleculeModel";
 import { boardFromSketch } from "../utils/sketch";
 import { moleculesAreIsomorphic, parseSmiles } from "../utils/smilesUtils";
 import { SUBSTANCE_CLASSES } from "./substanceClasses";
@@ -27,6 +27,8 @@ describe("Stoffklassen", () => {
     const target = parseSmiles(example.smiles);
     expect(moleculesAreIsomorphic(drawn.atoms, drawn.bonds, target.atoms, target.bonds)).toBe(true);
     expect(nameOf(modelFromBoard(drawn))?.name).toBe(example.name);
+    // Ohne Modell zeigte die Seite still eine beliebige Ersatzform.
+    expect(modelForChallenge({ target_smiles: example.smiles })).toBeTruthy();
   });
 
   it.each(SUBSTANCE_CLASSES.map((item) => [item.name, item.example]))("%s: passt auf die Fläche eines Telefons", (_, example) => {

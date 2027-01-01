@@ -37,6 +37,19 @@ describe("findLessons", () => {
   it("nimmt Umlaute, ß und Bindestriche nicht genau", () => {
     expect(ids("saure alkohol")).toContain("ester");
     expect(ids("c c bindungen")).toContain("aldol");
+    expect(ids("cc-bindungen")).toContain("aldol");
+    expect(ids("SN-2")).toContain("sn");
+  });
+
+  it("übergeht Satzzeichen", () => {
+    expect(ids("(SN2)")).toContain("sn");
+    expect(ids("Ester.")[0]).toBe("ester");
+    expect(findLessons("?!", lessons)).toBeNull();
+  });
+
+  it("findet alle Lektionen eines Kapitels über dessen Namen", () => {
+    const [{ chapter }] = findLessons("methan", BASE_LESSONS);
+    expect(findLessons(chapter, BASE_LESSONS).filter((hit) => hit.chapter === chapter).length).toBeGreaterThan(1);
   });
 
   it("verlangt alle Wörter und nennt das Kapitel", () => {
