@@ -2532,7 +2532,8 @@ MAX_PRACTICE = 180
 
 
 class PracticeAnswer(BaseModel):
-    lesson_id: str = Field(min_length=1, max_length=36)
+    # Nur Zeichen aus Appwrite-IDs: Andere schreibt json.dumps als \uXXXX, und das Feld liefe über.
+    lesson_id: str = Field(min_length=1, max_length=36, pattern=r"^[A-Za-z0-9._-]+$")
     section: Optional[int] = Field(None, ge=0, le=999)
     correct: bool
 

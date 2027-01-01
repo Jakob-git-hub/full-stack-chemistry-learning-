@@ -3663,6 +3663,7 @@ def test_practice_full_list_fits_the_text_field(appwrite_db):
         [{"lesson_id": "", "section": 0, "correct": True}],
         [{"lesson_id": "l1", "section": -1, "correct": True}],
         [{"lesson_id": "x" * 37, "section": 0, "correct": True}],
+        [{"lesson_id": "ü" * 36, "section": 0, "correct": True}],
         [{"lesson_id": "l1", "section": 1000, "correct": True}],
     ],
 )
