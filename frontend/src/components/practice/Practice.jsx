@@ -22,7 +22,7 @@ export default function Practice({ questions, onRecord, onLesson, onAgain, onBac
   const [busy, setBusy] = useState(false); // eine Speicherung läuft gerade
   const [rescued, setRescued] = useState(false); // nach einem Fehler ist alles nachgeholt
   const unsaved = useRef([]);
-  const flights = useRef(0); // laufende Speicherungen
+  const sending = useRef(false);
   const failed = useRef(false);
   const answering = useRef(false); // eine Frage wird nur einmal gemerkt
   const heading = useRef(null);
@@ -32,28 +32,30 @@ export default function Practice({ questions, onRecord, onLesson, onAgain, onBac
   const question = questions[step];
   const solution = question ? solutionOf(question.challenge) : undefined;
 
-  // Gesendet wird alles, was gerade offen ist. Entfernt wird nur, was diese Anfrage
-  // mitnimmt: Was inzwischen dazukam, wartet auf die nächste Anfrage.
+  // Immer nur eine Anfrage: Zwei gleichzeitige könnten im Backend einander überschreiben.
+  // Was währenddessen dazukommt, geht danach zusammen mit dem raus, was noch offen ist.
   const send = async () => {
-    const sent = unsaved.current;
-    if (!sent.length) return;
-    flights.current += 1;
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
-    try {
-      await onRecord(sent.map(({ lessonId, section, correct }) => ({ lessonId, section, correct })));
-      unsaved.current = unsaved.current.filter((answer) => !sent.includes(answer));
-      if (failed.current && !unsaved.current.length) {
-        setRescued(true);
-        failed.current = false;
+    while (unsaved.current.length) {
+      const sent = unsaved.current;
+      try {
+        await onRecord(sent.map(({ lessonId, section, correct }) => ({ lessonId, section, correct })));
+        unsaved.current = unsaved.current.slice(sent.length);
+      } catch (err) {
+        console.warn("Übung konnte nicht gespeichert werden:", err?.message);
+        failed.current = true;
+        if (unsaved.current.length === sent.length) break; // nichts Neues: der nächste Versuch kommt mit der nächsten Antwort
       }
-    } catch (err) {
-      console.warn("Übung konnte nicht gespeichert werden:", err?.message);
-      failed.current = true;
-    } finally {
-      flights.current -= 1;
-      setBusy(flights.current > 0);
-      setOpen(unsaved.current.length);
     }
+    if (failed.current && !unsaved.current.length) {
+      setRescued(true);
+      failed.current = false;
+    }
+    sending.current = false;
+    setBusy(false);
+    setOpen(unsaved.current.length);
   };
 
   const check = () => {

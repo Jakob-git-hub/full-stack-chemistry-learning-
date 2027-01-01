@@ -528,6 +528,28 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(screen.getByTestId("practice").textContent).toContain("lesson-1");
   });
 
+  it("speichert Übungen nacheinander, auch nach einem Fehler", async () => {
+    const answers = [];
+    profileApi.savePractice.mockClear().mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+    let record;
+    const Capture = () => {
+      record = useUserProfile().recordPractice;
+      return null;
+    };
+    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    render(<Wrapper><Capture /></Wrapper>);
+    await waitForProfileLoad();
+    const wrong = (lessonId) => [{ lessonId, section: null, correct: false }];
+    const first = record(wrong("a")).catch((err) => err.message);
+    record(wrong("b"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(profileApi.savePractice).toHaveBeenCalledOnce();
+    answers[0].reject(new Error("offline"));
+    expect(await first).toBe("offline");
+    await waitFor(() => expect(profileApi.savePractice).toHaveBeenCalledTimes(2));
+    await act(async () => answers[1].resolve(DOC));
+  });
+
   it("löscht den Fortschritt erst, wenn eine laufende Übung gespeichert ist", async () => {
     let answerPractice;
     profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));

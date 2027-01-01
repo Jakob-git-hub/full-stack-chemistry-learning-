@@ -520,7 +520,8 @@ export function UserProfileProvider({ children, user }) {
       return;
     }
     const save = ++practiceSaves.current;
-    const saving = profileApi.savePractice(userId, answers);
+    // Nacheinander: Jede Anfrage schreibt das ganze Feld, zwei zugleich könnten einander überschreiben.
+    const saving = pendingPractice.current.then(() => profileApi.savePractice(userId, answers));
     pendingPractice.current = Promise.allSettled([pendingPractice.current, saving]);
     const doc = await saving;
     // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.

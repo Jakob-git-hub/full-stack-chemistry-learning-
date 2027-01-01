@@ -97,6 +97,22 @@ describe("Practice", () => {
     expect(screen.queryByRole("button", { name: "Erneut speichern" })).not.toBeInTheDocument();
   });
 
+  it("schickt nie zwei Anfragen zugleich und holt danach nach, was dazukam", async () => {
+    const done = [];
+    const onRecord = vi.fn(() => new Promise((resolve) => { done.push(resolve); }));
+    round([task(1), task(2)], { onRecord });
+    await answer("Ja");
+    await press("Nächste Frage");
+    await answer("Nein");
+    expect(onRecord).toHaveBeenCalledOnce();
+    await act(async () => done[0]());
+    expect(onRecord).toHaveBeenCalledTimes(2);
+    expect(onRecord).toHaveBeenLastCalledWith([{ lessonId: "l2", section: null, correct: false }]);
+    await act(async () => done[1]());
+    await press("Zum Ergebnis");
+    expect(button("Noch eine Runde")).toBeInTheDocument();
+  });
+
   it("bietet am Ende an, offene Antworten noch einmal zu speichern", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const onRecord = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
