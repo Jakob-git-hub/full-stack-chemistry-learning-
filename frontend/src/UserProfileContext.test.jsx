@@ -528,6 +528,20 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(screen.getByTestId("practice").textContent).toContain("lesson-1");
   });
 
+  it("löscht den Fortschritt erst, wenn eine laufende Übung gespeichert ist", async () => {
+    let answerPractice;
+    profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));
+    profileApi.resetProgress.mockClear().mockResolvedValue({ ...DOC, xp: 0 });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    fireEvent.click(screen.getByTestId("reset"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(profileApi.resetProgress).not.toHaveBeenCalled();
+    answerPractice({ ...DOC, practice: PRACTICED });
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("0"));
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+  });
+
   it("übernimmt nach einem Kontowechsel keine späte Antwort des vorigen Kontos", async () => {
     let answerPractice;
     let answerLoss;

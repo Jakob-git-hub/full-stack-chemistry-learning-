@@ -402,13 +402,13 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   // Fortschritt löschen, Einstellungen bleiben
   // -------------------------------------------------------------------------
-  const practiceSaves = useRef(0); // zählt mit, damit nur die neueste Antwort zu practice gilt
+  const pendingPractice = useRef(Promise.resolve());
   const resetProgress = useCallback(async () => {
     if (!profile) return;
     if (isAppwriteConfigured()) {
-      const doc = await profileApi.resetProgress(userId);
-      practiceSaves.current += 1; // Was vor dem Löschen geübt wurde, kommt nicht zurück.
-      mergeSaved(doc, (saved) => saved);
+      // Sonst schriebe das Backend eine noch laufende Übung erst nach dem Löschen.
+      await pendingPractice.current;
+      mergeSaved(await profileApi.resetProgress(userId), (saved) => saved);
       dropUnsaved(userId);
       setUnsaved([]);
     } else {
@@ -512,6 +512,7 @@ export function UserProfileProvider({ children, user }) {
   // übernimmt die App nur das Feld practice, sonst könnte eine späte Antwort
   // neuere Herzen oder XP überschreiben.
   // -------------------------------------------------------------------------
+  const practiceSaves = useRef(0);
   const recordPractice = useCallback(async (answers) => {
     if (!profile) return;
     if (!isAppwriteConfigured()) {
@@ -519,7 +520,9 @@ export function UserProfileProvider({ children, user }) {
       return;
     }
     const save = ++practiceSaves.current;
-    const doc = await profileApi.savePractice(userId, answers);
+    const saving = profileApi.savePractice(userId, answers);
+    pendingPractice.current = Promise.allSettled([pendingPractice.current, saving]);
+    const doc = await saving;
     // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
     if (save === practiceSaves.current) mergeSaved(doc, ({ practice }) => ({ practice }));
   }, [profile, userId, saveLocal, mergeSaved]);
