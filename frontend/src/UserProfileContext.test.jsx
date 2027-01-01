@@ -530,22 +530,27 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
 
   it("speichert Übungen nacheinander, auch nach einem Fehler", async () => {
     const answers = [];
+    const errors = [];
     profileApi.savePractice.mockClear().mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
-    let record;
     const Capture = () => {
-      record = useUserProfile().recordPractice;
-      return null;
+      const { recordPractice } = useUserProfile();
+      const wrong = (lessonId) => [{ lessonId, section: null, correct: false }];
+      return (
+        <>
+          <button data-testid="record-a" onClick={() => recordPractice(wrong("a")).catch((err) => errors.push(err.message))}>A</button>
+          <button data-testid="record-b" onClick={() => recordPractice(wrong("b")).catch((err) => errors.push(err.message))}>B</button>
+        </>
+      );
     };
     databases.listDocuments.mockResolvedValue({ documents: [DOC] });
     render(<Wrapper><Capture /></Wrapper>);
     await waitForProfileLoad();
-    const wrong = (lessonId) => [{ lessonId, section: null, correct: false }];
-    const first = record(wrong("a")).catch((err) => err.message);
-    record(wrong("b"));
+    fireEvent.click(screen.getByTestId("record-a"));
+    fireEvent.click(screen.getByTestId("record-b"));
     await new Promise((r) => setTimeout(r, 0));
     expect(profileApi.savePractice).toHaveBeenCalledOnce();
     answers[0].reject(new Error("offline"));
-    expect(await first).toBe("offline");
+    await waitFor(() => expect(errors).toEqual(["offline"]));
     await waitFor(() => expect(profileApi.savePractice).toHaveBeenCalledTimes(2));
     await act(async () => answers[1].resolve(DOC));
   });
@@ -567,20 +572,30 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
   it("übernimmt nach einem Kontowechsel keine späte Antwort des vorigen Kontos", async () => {
     let answerPractice;
     let answerLoss;
+    let loadUser2;
     profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));
     profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answerLoss = resolve; }));
-    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    databases.listDocuments
+      .mockResolvedValueOnce({ documents: [DOC] })
+      .mockImplementationOnce(() => new Promise((resolve) => { loadUser2 = resolve; }));
     const app = (id) => <Wrapper user={{ $id: id }}><ContextConsumer /></Wrapper>;
     const { rerender } = render(app("user-1"));
     await waitForProfileLoad();
     fireEvent.click(screen.getByTestId("record-wrong"));
     fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(profileApi.savePractice).toHaveBeenCalledOnce());
 
-    databases.listDocuments.mockResolvedValue({ documents: [{ ...DOC, $id: "profile-2", user_id: "user-2", xp: 7, hearts: 3 }] });
     rerender(app("user-2"));
-    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("7"));
     await act(async () => {
       answerPractice({ ...DOC, practice: PRACTICED });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+
+    await waitFor(() => expect(loadUser2).toBeTypeOf("function"));
+    await act(async () => loadUser2({ documents: [{ ...DOC, $id: "profile-2", user_id: "user-2", xp: 7, hearts: 3 }] }));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("7"));
+    await act(async () => {
       answerLoss({ ...DOC, hearts: 1 });
     });
     expect(screen.getByTestId("practice").textContent).toBe("{}");

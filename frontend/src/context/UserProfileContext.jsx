@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { Query } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { cleanLessons, createDefaultProfile, mapProfileDocument } from "../services/profileData";
@@ -151,6 +151,12 @@ export function UserProfileProvider({ children, user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const userId = user?.$id;
+  const activeUserId = useRef(userId);
+  const userGeneration = useRef(0);
+  useLayoutEffect(() => {
+    activeUserId.current = userId;
+    userGeneration.current += 1;
+  }, [userId]);
   // Geschafft, aber noch nicht im Account: siehe utils/unsaved.js
   const [unsaved, setUnsaved] = useState([]);
   const loadedFor = useRef(undefined); // wessen Profil dasteht; null für Gäste
@@ -317,7 +323,11 @@ export function UserProfileProvider({ children, user }) {
   // Antworten können spät kommen: Nach einem Kontowechsel gehören sie nicht mehr zum Profil, das dasteht.
   const mergeSaved = useCallback((doc, pick) => {
     const saved = mapProfileDocument(doc, defaultProfile());
-    setProfile((prev) => (prev && prev.userId === saved.userId ? { ...prev, ...pick(saved) } : prev));
+    setProfile((prev) => (
+      activeUserId.current === saved.userId && prev?.userId === saved.userId
+        ? { ...prev, ...pick(saved) }
+        : prev
+    ));
   }, []);
   // Ohne practice: Das übernimmt recordPractice. Eine ältere Antwort (Herz verloren) nähme sonst
   // eine gerade gemerkte Übung wieder weg.
@@ -337,6 +347,7 @@ export function UserProfileProvider({ children, user }) {
   const pendingLosses = useRef(Promise.resolve());
   const loseHeart = useCallback(async () => {
     if (!profile) return;
+    if (isAppwriteConfigured() && profile.userId !== userId) return;
     const currentHearts = profile.hearts ?? 3;
     const newHearts = Math.max(0, currentHearts - 1);
     const existingRegenTime = Date.parse(profile.lastHeartRegen);
@@ -519,13 +530,20 @@ export function UserProfileProvider({ children, user }) {
       saveLocal((current) => ({ practice: recordAnswers(current.practice, answers) }));
       return;
     }
+    if (profile.userId !== userId || activeUserId.current !== userId) return;
     const save = ++practiceSaves.current;
+    const generation = userGeneration.current;
     // Nacheinander: Jede Anfrage schreibt das ganze Feld, zwei zugleich könnten einander überschreiben.
-    const saving = pendingPractice.current.then(() => profileApi.savePractice(userId, answers));
+    const saving = pendingPractice.current.then(() => {
+      if (activeUserId.current !== userId || userGeneration.current !== generation) return null;
+      return profileApi.savePractice(userId, answers);
+    });
     pendingPractice.current = Promise.allSettled([pendingPractice.current, saving]);
     const doc = await saving;
     // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
-    if (save === practiceSaves.current) mergeSaved(doc, ({ practice }) => ({ practice }));
+    if (doc && activeUserId.current === userId && userGeneration.current === generation && save === practiceSaves.current) {
+      mergeSaved(doc, ({ practice }) => ({ practice }));
+    }
   }, [profile, userId, saveLocal, mergeSaved]);
 
   // -------------------------------------------------------------------------
