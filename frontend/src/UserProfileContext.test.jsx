@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { client, databases } from "./services/appwrite";
 import * as profileApi from "./services/profileApi";
@@ -43,6 +43,10 @@ function ContextConsumer() {
       </button>
       <button data-testid="achievements" onClick={() => {}}>
         Erfolge
+      </button>
+      <span data-testid="practice">{JSON.stringify(ctx.profile?.practice ?? null)}</span>
+      <button data-testid="record-wrong" onClick={() => ctx.recordPractice([{ lessonId: "lesson-1", section: null, correct: false }])}>
+        Falsch geübt
       </button>
     </div>
   );
@@ -93,6 +97,7 @@ vi.mock("./services/profileApi", () => ({
   refillHearts: vi.fn(),
   resetProgress: vi.fn(),
   saveSettings: vi.fn(),
+  savePractice: vi.fn(),
 }));
 
 describe("UserProfileContext (Demo-Modus)", () => {
@@ -177,6 +182,45 @@ describe("UserProfileContext (Demo-Modus)", () => {
     fireEvent.click(screen.getByTestId("lose-heart"));
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByTestId("hearts").textContent).toBe("0");
+  });
+
+  it("merkt falsche Übungsantworten im Demo-Profil und löscht sie beim Zurücksetzen", async () => {
+    render(
+      <Wrapper>
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.practice).toEqual({ "lesson-1:-": { at: expect.any(String), wrong: true } });
+    });
+    fireEvent.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("practice").textContent).toBe("{}"));
+  });
+
+  it("merkt in der Demo eine falsche Antwort und den Herzverlust im selben Augenblick", async () => {
+    const Both = () => {
+      const { recordPractice, loseHeart } = useUserProfile();
+      return (
+        <button data-testid="both" onClick={() => { recordPractice([{ lessonId: "lesson-1", section: null, correct: false }]); loseHeart(); }}>
+          Beides
+        </button>
+      );
+    };
+    render(
+      <Wrapper>
+        <Both />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("both"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.hearts).toBe(2);
+      expect(profile.practice).toEqual({ "lesson-1:-": { at: expect.any(String), wrong: true } });
+    });
   });
 
   it("startet die Herzregeneration beim Verlust des ersten Herzens", async () => {
@@ -455,6 +499,132 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     expect(screen.getByTestId("hearts").textContent).toBe("0");
     answers[1]({ ...DOC, hearts: 0, xp: 121 });
     await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("121"));
+  });
+
+  it("übernimmt aus der Antwort auf eine Übungsantwort nur das Feld practice, nicht ältere Herzen", async () => {
+    profileApi.loseHeart.mockImplementation(() => new Promise(() => {}));
+    profileApi.savePractice.mockResolvedValue({ ...DOC, hearts: 2, practice: '{"lesson-1:-":{"at":"2027-01-01","wrong":true}}' });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(screen.getByTestId("hearts").textContent).toBe("1"));
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    await waitFor(() => expect(screen.getByTestId("practice").textContent).toContain("lesson-1"));
+    expect(screen.getByTestId("hearts").textContent).toBe("1");
+    expect(profileApi.savePractice).toHaveBeenCalledWith("user-1", [{ lessonId: "lesson-1", section: null, correct: false }]);
+  });
+
+  const PRACTICED = '{"lesson-1:-":{"at":"2027-01-01","wrong":true}}';
+
+  it("behält eine gemerkte Übung, wenn die ältere Antwort auf den Herzverlust später kommt", async () => {
+    let answerLoss;
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answerLoss = resolve; }));
+    profileApi.savePractice.mockResolvedValue({ ...DOC, practice: PRACTICED });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    await waitFor(() => expect(screen.getByTestId("practice").textContent).toContain("lesson-1"));
+    answerLoss({ ...DOC, hearts: 1, xp: 121 });
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("121"));
+    expect(screen.getByTestId("practice").textContent).toContain("lesson-1");
+  });
+
+  it("speichert Übungen nacheinander, auch nach einem Fehler", async () => {
+    const answers = [];
+    const errors = [];
+    profileApi.savePractice.mockClear().mockImplementation(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
+    const Capture = () => {
+      const { recordPractice } = useUserProfile();
+      const wrong = (lessonId) => [{ lessonId, section: null, correct: false }];
+      return (
+        <>
+          <button data-testid="record-a" onClick={() => recordPractice(wrong("a")).catch((err) => errors.push(err.message))}>A</button>
+          <button data-testid="record-b" onClick={() => recordPractice(wrong("b")).catch((err) => errors.push(err.message))}>B</button>
+        </>
+      );
+    };
+    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    render(<Wrapper><Capture /></Wrapper>);
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("record-a"));
+    fireEvent.click(screen.getByTestId("record-b"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(profileApi.savePractice).toHaveBeenCalledOnce();
+    answers[0].reject(new Error("offline"));
+    await waitFor(() => expect(errors).toEqual(["offline"]));
+    await waitFor(() => expect(profileApi.savePractice).toHaveBeenCalledTimes(2));
+    await act(async () => answers[1].resolve(DOC));
+  });
+
+  it("löscht den Fortschritt erst, wenn eine laufende Übung gespeichert ist", async () => {
+    let answerPractice;
+    profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));
+    profileApi.resetProgress.mockClear().mockResolvedValue({ ...DOC, xp: 0 });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    fireEvent.click(screen.getByTestId("reset"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(profileApi.resetProgress).not.toHaveBeenCalled();
+    answerPractice({ ...DOC, practice: PRACTICED });
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("0"));
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+  });
+
+  it("übernimmt nach einem Kontowechsel keine späte Antwort des vorigen Kontos", async () => {
+    let answerPractice;
+    let answerLoss;
+    let loadUser2;
+    profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answerLoss = resolve; }));
+    databases.listDocuments
+      .mockResolvedValueOnce({ documents: [DOC] })
+      .mockImplementationOnce(() => new Promise((resolve) => { loadUser2 = resolve; }));
+    const app = (id) => <Wrapper user={{ $id: id }}><ContextConsumer /></Wrapper>;
+    const { rerender } = render(app("user-1"));
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    await waitFor(() => expect(profileApi.savePractice).toHaveBeenCalledOnce());
+
+    rerender(app("user-2"));
+    await act(async () => {
+      answerPractice({ ...DOC, practice: PRACTICED });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+
+    await waitFor(() => expect(loadUser2).toBeTypeOf("function"));
+    await act(async () => loadUser2({ documents: [{ ...DOC, $id: "profile-2", user_id: "user-2", xp: 7, hearts: 3 }] }));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("7"));
+    await act(async () => {
+      answerLoss({ ...DOC, hearts: 1 });
+    });
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+    expect(screen.getByTestId("xp").textContent).toBe("7");
+    expect(screen.getByTestId("hearts").textContent).toBe("3");
+  });
+
+  it("meldet einen Fehler beim Speichern einer Übungsantwort und ändert das Profil nicht", async () => {
+    let outcome = null;
+    const Capture = () => {
+      const { recordPractice } = useUserProfile();
+      return (
+        <button data-testid="record" onClick={() => recordPractice([{ lessonId: "lesson-1", section: 1, correct: false }]).catch((err) => { outcome = err; })}>
+          Üben
+        </button>
+      );
+    };
+    profileApi.savePractice.mockRejectedValue(Object.assign(new Error("offline"), { status: 503 }));
+    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    render(
+      <Wrapper>
+        <Capture />
+        <ContextConsumer />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("record"));
+    await waitFor(() => expect(outcome?.status).toBe(503));
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
   });
 
   it("schließt die Lektion erst ab, wenn der Herzverlust gespeichert ist", async () => {

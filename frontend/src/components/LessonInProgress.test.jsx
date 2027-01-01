@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import LessonInProgress from "./LessonInProgress";
 
 // MoleculeBuilder mocken (verwendet SVG und wäre im Test schwer zu rendern)
@@ -21,13 +21,29 @@ vi.mock("./MoleculeBuilder", () => ({
   },
 }));
 
+const profileMock = vi.hoisted(() => ({
+  loseHeart: vi.fn().mockResolvedValue(2),
+  recordPractice: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../context/UserProfileContext", () => ({
   useUserProfile: () => ({
     profile: { xp: 0, streak: 0, hearts: 3, level: 1 },
-    loseHeart: vi.fn().mockResolvedValue(2),
+    loseHeart: profileMock.loseHeart,
+    recordPractice: profileMock.recordPractice,
     addXp: vi.fn().mockResolvedValue({ newXp: 30, newLevel: 1, leveledUp: false }),
   }),
 }));
+
+const quizChallenge = {
+  type: "quiz",
+  question: "Welche Formel hat Wasser?",
+  options: [
+    { id: "wrong", text: "CO₂" },
+    { id: "right", text: "H₂O" },
+  ],
+  correct_option_id: "right",
+  explanation: "Wasser hat zwei Wasserstoffatome und ein Sauerstoffatom.",
+};
 
 const defaultProps = {
   lesson: {
@@ -158,6 +174,42 @@ describe("LessonInProgress", () => {
   it("sagt beim Wiederholen, dass die XP gleich bleiben", () => {
     render(<LessonInProgress {...defaultProps} alreadyDone />);
     expect(screen.getByText(/bleiben deine XP gleich/)).toBeInTheDocument();
+  });
+
+  it("merkt sich eine falsche Quizantwort mit der Stelle unter den Abschnitten", async () => {
+    // Der leere Theorieabschnitt fällt weg, die Frage steht danach an Platz 1.
+    const lesson = {
+      id: "wasser",
+      title: "Wasser",
+      sections: [
+        { type: "theory", content: "" },
+        { type: "challenge", challenge: quizChallenge },
+      ],
+    };
+    render(<LessonInProgress {...defaultProps} lesson={lesson} />);
+    fireEvent.click(screen.getByRole("radio", { name: "CO₂" }));
+    fireEvent.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+    await waitFor(() => expect(profileMock.recordPractice).toHaveBeenCalledWith([{ lessonId: "wasser", section: 1, correct: false }]));
+    expect(profileMock.loseHeart).toHaveBeenCalledOnce();
+  });
+
+  it("merkt sich eine falsche Antwort bei einer Lektion mit nur einer Aufgabe ohne Stelle", async () => {
+    render(<LessonInProgress {...defaultProps} lesson={{ id: "einzel", title: "Einzel", challenge: quizChallenge }} />);
+    fireEvent.click(screen.getByRole("radio", { name: "CO₂" }));
+    fireEvent.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+    await waitFor(() => expect(profileMock.recordPractice).toHaveBeenCalledWith([{ lessonId: "einzel", section: null, correct: false }]));
+  });
+
+  it("lässt die Lektion weiterlaufen, wenn sich eine Antwort nicht merken lässt", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    profileMock.recordPractice.mockRejectedValueOnce(new Error("offline"));
+    render(<LessonInProgress {...defaultProps} lesson={{ id: "einzel", title: "Einzel", challenge: quizChallenge }} />);
+    fireEvent.click(screen.getByRole("radio", { name: "CO₂" }));
+    fireEvent.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(profileMock.loseHeart).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alert")).toBeNull();
+    warn.mockRestore();
   });
 
   it("hat für eine leere Lektion einen Ausweg", () => {

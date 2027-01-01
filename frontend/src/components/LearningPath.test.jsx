@@ -68,6 +68,61 @@ describe("LearningPath", () => {
       expect(screen.getByText("Grundlagen der Organik · Lektion 2 von 6")).toBeInTheDocument();
       expect(screen.getByText("Aus einem Namen die Struktur zeichnen")).toBeInTheDocument();
     });
+
+    const search = () => screen.getByRole("searchbox", { name: "Lektion suchen" });
+
+    it("zeigt bei der Suche nur die passenden Lektionen mit ihrem Kapitel", () => {
+      path({ lessons, completed: base });
+      fireEvent.change(search(), { target: { value: "Methanol" } });
+      expect(screen.getAllByRole("button", { name: /^Lektion (starten|wiederholen):/ })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Lektion wiederholen: Methanol aufbauen" })).toBeInTheDocument();
+      expect(screen.getByText(/^Erste Moleküle/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Grundlagen der Organik/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("1 Treffer für „Methanol“.");
+    });
+
+    it("sagt bei keinem Treffer, was man tun kann", () => {
+      path({ lessons, completed: base });
+      fireEvent.change(search(), { target: { value: "Xylophon" } });
+      expect(screen.getByText("Zu „Xylophon“ gibt es keine Lektion. Such nach einem Namen, einer Formel oder einem Thema.")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Keine Lektion passt zu „Xylophon“.");
+    });
+
+    it("bringt nach dem Leeren die Kapitel zurück, ein offenes bleibt offen", () => {
+      path({ lessons, completed: base });
+      fireEvent.click(chapter(/^Reaktionsmechanismen/));
+      fireEvent.change(search(), { target: { value: "Methanol" } });
+      expect(screen.queryByRole("button", { name: /^Reaktionsmechanismen/ })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Suche leeren" }));
+      expect(search()).toHaveValue("");
+      expect(search()).toHaveFocus();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(chapter(/^Reaktionsmechanismen/)).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByRole("button", { name: "Lektion starten: zu o-sn" })).toBeInTheDocument();
+    });
+
+    it("leert die Suche mit Escape und behält den Fokus im Feld", () => {
+      path({ lessons, completed: base });
+      search().focus();
+      fireEvent.change(search(), { target: { value: "Methanol" } });
+      fireEvent.keyDown(search(), { key: "Escape" });
+      expect(search()).toHaveValue("");
+      expect(search()).toHaveFocus();
+      expect(chapter(/^Grundlagen der Organik/)).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("startet einen Treffer wie einen Eintrag im Kapitel", () => {
+      const onStart = vi.fn();
+      path({ lessons, onStart });
+      fireEvent.change(search(), { target: { value: "Methanol" } });
+      fireEvent.click(screen.getByRole("button", { name: "Lektion starten: Methanol aufbauen" }));
+      expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: "demo-2" }));
+    });
+  });
+
+  it("hat im kurzen Pfad kein Suchfeld", () => {
+    path({});
+    expect(screen.queryByRole("searchbox", { name: "Lektion suchen" })).not.toBeInTheDocument();
   });
 
   it("zeigt Gästen, welche Kapitel mit Account dazukommen", () => {

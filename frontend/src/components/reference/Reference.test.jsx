@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
+import { SUBSTANCE_CLASSES } from "../../data/substanceClasses";
 import Reference from "./Reference";
 
 /** Hält wie App.jsx, was offen liegt. */
 function Page() {
-  const [state, setState] = useState({ tab: "elements", element: 6, draft: null });
+  const [state, setState] = useState({ tab: "elements", element: 6, draft: null, substance: null });
   return <Reference state={state} onChange={(change) => setState((last) => ({ ...last, ...change }))} />;
 }
 
@@ -100,5 +101,65 @@ describe("Nachschlagen: Molekülbaukasten", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Periodensystem" }));
     openBuilder();
     expect(atoms()).toHaveLength(1);
+  });
+});
+
+describe("Nachschlagen: Stoffklassen", () => {
+  const openSubstances = () => fireEvent.click(screen.getByRole("tab", { name: "Stoffklassen" }));
+  const pick = (name) => fireEvent.click(screen.getByRole("button", { name }));
+  const openInBuilder = () => fireEvent.click(screen.getByRole("button", { name: "Im Baukasten öffnen" }));
+  const atoms = () => screen.getAllByRole("button", { name: /Bindungsstellen besetzt/ });
+  const ester = SUBSTANCE_CLASSES.find((item) => item.id === "ester");
+
+  it("zeigt 14 Stoffklassen zum Auswählen", () => {
+    render(<Page />);
+    openSubstances();
+    expect(within(screen.getByRole("group", { name: "Stoffklasse wählen" })).getAllByRole("button")).toHaveLength(14);
+  });
+
+  it("zeigt zur gewählten Klasse Benennung und Reaktionen", () => {
+    render(<Page />);
+    openSubstances();
+    pick("Ester");
+    expect(screen.getByRole("button", { name: "Ester" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(ester.naming)).toBeInTheDocument();
+    ester.reactions.forEach((reaction) => expect(screen.getByText(reaction)).toBeInTheDocument());
+  });
+
+  it("öffnet das Beispiel im Baukasten mit den Atomen darauf", () => {
+    render(<Page />);
+    openSubstances();
+    pick("Alkohole");
+    openInBuilder();
+    expect(screen.getByRole("tab", { name: "Molekülbaukasten" })).toHaveAttribute("aria-selected", "true");
+    expect(atoms()).toHaveLength(3);
+  });
+
+  it("fragt vor dem Ersetzen einer Zeichnung, und Abbrechen lässt sie stehen", async () => {
+    render(<Page />);
+    openSubstances();
+    pick("Alkohole");
+    openInBuilder();
+    openSubstances();
+    openInBuilder();
+    expect(screen.getByRole("dialog", { name: "Zeichnung ersetzen?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("tab", { name: "Stoffklassen" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Molekülbaukasten" }));
+    expect(atoms()).toHaveLength(3);
+  });
+
+  it("ersetzt die Zeichnung nach der Rückfrage und gibt dem Reiter den Fokus", () => {
+    render(<Page />);
+    openSubstances();
+    pick("Alkohole");
+    openInBuilder();
+    openSubstances();
+    pick("Ester");
+    openInBuilder();
+    fireEvent.click(screen.getByRole("button", { name: "Zeichnung ersetzen" }));
+    expect(atoms()).toHaveLength(ester.example.sketch.atoms.length);
+    expect(screen.getByRole("tab", { name: "Molekülbaukasten" })).toHaveFocus();
   });
 });

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { Query } from "appwrite";
 import { databases, APPWRITE_CONFIG, client } from "../services/appwrite";
 import { cleanLessons, createDefaultProfile, mapProfileDocument } from "../services/profileData";
@@ -8,6 +8,7 @@ import { forgetUnsent } from "../utils/olympiadAnswers";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 import { answeredToday } from "../utils/daily";
 import { clearDraft } from "../utils/draft";
+import { recordAnswers } from "../utils/practice";
 import { categoryKey } from "../utils/labels";
 import { isSignedOut, isTemporary } from "../utils/network";
 import { dropUnsaved, hasArrived, heartsNow, keepUnsaved, readUnsaved } from "../utils/unsaved";
@@ -76,7 +77,7 @@ const ACHIEVEMENT_DEFINITIONS = [
 ];
 
 const FRESH_PROGRESS = {
-  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null, daily: null,
+  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null, daily: null, practice: {},
 };
 
 function getNextStreak(streak, lastLessonDate, today) {
@@ -150,6 +151,12 @@ export function UserProfileProvider({ children, user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const userId = user?.$id;
+  const activeUserId = useRef(userId);
+  const userGeneration = useRef(0);
+  useLayoutEffect(() => {
+    activeUserId.current = userId;
+    userGeneration.current += 1;
+  }, [userId]);
   // Geschafft, aber noch nicht im Account: siehe utils/unsaved.js
   const [unsaved, setUnsaved] = useState([]);
   const loadedFor = useRef(undefined); // wessen Profil dasteht; null für Gäste
@@ -300,13 +307,38 @@ export function UserProfileProvider({ children, user }) {
   // Profil ändern: im Demo-Modus lokal, sonst über das Backend. Die App selbst
   // schreibt nie nach Appwrite, sie übernimmt das gespeicherte Dokument.
   // -------------------------------------------------------------------------
+  // Immer vom neuesten Stand aus: Zwei Änderungen im selben Augenblick (falsche Antwort merken,
+  // Herz verlieren) sähen sonst beide das alte Profil, und die zweite löschte die erste.
+  const latest = useRef(null);
+  useEffect(() => {
+    latest.current = profile;
+  }, [profile]);
   const saveLocal = useCallback((updates) => {
-    const next = { ...profile, ...updates };
+    const next = { ...latest.current, ...(typeof updates === "function" ? updates(latest.current) : updates) };
+    latest.current = next;
     saveDemoProfile(next);
     setProfile(next);
-  }, [profile, saveDemoProfile]);
+  }, [saveDemoProfile]);
 
-  const applyDocument = useCallback((doc) => setProfile(mapProfileDocument(doc, defaultProfile())), []);
+  // Antworten können spät kommen: Nach einem Kontowechsel gehören sie nicht mehr zum Profil, das dasteht.
+  const mergeSaved = useCallback((doc, pick) => {
+    const saved = mapProfileDocument(doc, defaultProfile());
+    setProfile((prev) => (
+      activeUserId.current === saved.userId && prev?.userId === saved.userId
+        ? { ...prev, ...pick(saved) }
+        : prev
+    ));
+  }, []);
+  // Ohne practice: Das übernimmt recordPractice. Eine ältere Antwort (Herz verloren) nähme sonst
+  // eine gerade gemerkte Übung wieder weg.
+  const applyDocument = useCallback(
+    (doc) => mergeSaved(doc, (saved) => {
+      const rest = { ...saved };
+      delete rest.practice;
+      return rest;
+    }),
+    [mergeSaved]
+  );
 
   // -------------------------------------------------------------------------
   // Herz verlieren
@@ -315,6 +347,7 @@ export function UserProfileProvider({ children, user }) {
   const pendingLosses = useRef(Promise.resolve());
   const loseHeart = useCallback(async () => {
     if (!profile) return;
+    if (isAppwriteConfigured() && profile.userId !== userId) return;
     const currentHearts = profile.hearts ?? 3;
     const newHearts = Math.max(0, currentHearts - 1);
     const existingRegenTime = Date.parse(profile.lastHeartRegen);
@@ -380,10 +413,13 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   // Fortschritt löschen, Einstellungen bleiben
   // -------------------------------------------------------------------------
+  const pendingPractice = useRef(Promise.resolve());
   const resetProgress = useCallback(async () => {
     if (!profile) return;
     if (isAppwriteConfigured()) {
-      applyDocument(await profileApi.resetProgress(userId));
+      // Sonst schriebe das Backend eine noch laufende Übung erst nach dem Löschen.
+      await pendingPractice.current;
+      mergeSaved(await profileApi.resetProgress(userId), (saved) => saved);
       dropUnsaved(userId);
       setUnsaved([]);
     } else {
@@ -391,7 +427,7 @@ export function UserProfileProvider({ children, user }) {
       saveLocal(FRESH_PROGRESS);
     }
     forgetUnsent(isAppwriteConfigured() ? userId : olympiadDemo.owner);
-  }, [profile, userId, saveLocal, applyDocument]);
+  }, [profile, userId, saveLocal, mergeSaved]);
 
   // -------------------------------------------------------------------------
   // Lektion als abgeschlossen markieren (Objekt-Format mit Score/XP/Hearts)
@@ -481,6 +517,34 @@ export function UserProfileProvider({ children, user }) {
     async (answer) => applyDocument(await profileApi.answerDaily(userId, answer)),
     [userId, applyDocument]
   );
+
+  // -------------------------------------------------------------------------
+  // Übung: falsche und richtige Antworten merken (utils/practice.js). Mit Account
+  // übernimmt die App nur das Feld practice, sonst könnte eine späte Antwort
+  // neuere Herzen oder XP überschreiben.
+  // -------------------------------------------------------------------------
+  const practiceSaves = useRef(0);
+  const recordPractice = useCallback(async (answers) => {
+    if (!profile) return;
+    if (!isAppwriteConfigured()) {
+      saveLocal((current) => ({ practice: recordAnswers(current.practice, answers) }));
+      return;
+    }
+    if (profile.userId !== userId || activeUserId.current !== userId) return;
+    const save = ++practiceSaves.current;
+    const generation = userGeneration.current;
+    // Nacheinander: Jede Anfrage schreibt das ganze Feld, zwei zugleich könnten einander überschreiben.
+    const saving = pendingPractice.current.then(() => {
+      if (activeUserId.current !== userId || userGeneration.current !== generation) return null;
+      return profileApi.savePractice(userId, answers);
+    });
+    pendingPractice.current = Promise.allSettled([pendingPractice.current, saving]);
+    const doc = await saving;
+    // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
+    if (doc && activeUserId.current === userId && userGeneration.current === generation && save === practiceSaves.current) {
+      mergeSaved(doc, ({ practice }) => ({ practice }));
+    }
+  }, [profile, userId, saveLocal, mergeSaved]);
 
   // -------------------------------------------------------------------------
   // Olympiade-Aufgabe abgegeben: XP und Streak stehen schon fest. Mit Account
@@ -607,6 +671,7 @@ export function UserProfileProvider({ children, user }) {
     regenerateHearts,
     completeLesson,
     answerDaily,
+    recordPractice,
     recordProblem,
     resetProgress,
     isLessonCompleted,

@@ -36,3 +36,6 @@ Thumbs.db
 *.swo
 # Scrapy HTTP cache — local spider artifacts, never commit
 .scrapy/
+
+# Protokoll der Agenten-Hooks
+.claude/agent-activity.log

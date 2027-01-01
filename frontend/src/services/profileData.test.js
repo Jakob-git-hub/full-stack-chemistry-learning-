@@ -15,6 +15,17 @@ describe("profile data helpers", () => {
     expect(createDefaultProfile(false).settings.demoMode).toBe(false);
   });
 
+  it("hat immer ein Übungsobjekt, auch wenn das Feld fehlt oder kaputt ist", () => {
+    const base = { $id: "p", user_id: "u" };
+    expect(createDefaultProfile(true).practice).toEqual({});
+    expect(mapProfileDocument(base, createDefaultProfile(false)).practice).toEqual({});
+    expect(mapProfileDocument({ ...base, practice: "kaputt" }, createDefaultProfile(false)).practice).toEqual({});
+    expect(mapProfileDocument({ ...base, practice: "[1,2]" }, createDefaultProfile(false)).practice).toEqual({});
+    expect(mapProfileDocument({ ...base, practice: '{"l1:-":{"at":"2027-01-01","wrong":true}}' }, createDefaultProfile(false)).practice).toEqual({
+      "l1:-": { at: "2027-01-01", wrong: true },
+    });
+  });
+
   it("maps profile documents and preserves legacy completed-lesson entries", () => {
     const mapped = mapProfileDocument(
       {
