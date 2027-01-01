@@ -60,7 +60,10 @@ notify() {
 
   case "$(uname -s)" in
     Darwin)
-      osascript -e "display notification \"${body}\" with title \"${title}\" sound name \"${sound}\""
+      # Als Argumente übergeben: Anführungszeichen im Text wären sonst AppleScript-Code.
+      osascript -e 'on run argv' \
+        -e 'display notification (item 1 of argv) with title (item 2 of argv) sound name (item 3 of argv)' \
+        -e 'end run' -- "$body" "$title" "$sound"
       ;;
     Linux)
       if command -v notify-send >/dev/null 2>&1; then
@@ -113,6 +116,6 @@ case "$EVENT_TYPE" in
     notify "$TEAM_NAME" "$body" "Glass"
     ;;
   *)
-    echo "[notify] $(date -u +%Y-%m-%dT%H:%M:%SZ) event=${EVENT_TYPE} data=${INPUT}" >> "$LOG_FILE"
+    echo "[notify] $(date -u +%Y-%m-%dT%H:%M:%SZ) event=${EVENT_TYPE}" >> "$LOG_FILE"
     ;;
 esac
