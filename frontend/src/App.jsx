@@ -111,7 +111,7 @@ function InnerAppContent() {
   const [authMode, setAuthMode] = useState(opened?.mode ?? "login"); // login | register
   const [started, setStarted] = useState(false); // in dieser Sitzung schon eine Lektion geöffnet
   // Nachschlagen: was dort offen liegt. Hier statt auf der Seite, damit es den Wechsel überlebt.
-  const [lookup, setLookup] = useState({ tab: "elements", element: 6, draft: null }); // 6: Um Kohlenstoff geht es meistens.
+  const [lookup, setLookup] = useState({ tab: "elements", element: 6, draft: null, substance: null }); // 6: Um Kohlenstoff geht es meistens.
   const [notice, setNotice] = useState(null); // { text, retry }: was gerade nicht ging
   const [lessonWaits, setLessonWaits] = useState(false); // aus der Lektion heraus nachgeschlagen
   const [showAdmin, setShowAdmin] = useState(false);
