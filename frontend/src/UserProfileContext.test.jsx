@@ -200,6 +200,29 @@ describe("UserProfileContext (Demo-Modus)", () => {
     await waitFor(() => expect(screen.getByTestId("practice").textContent).toBe("{}"));
   });
 
+  it("merkt in der Demo eine falsche Antwort und den Herzverlust im selben Augenblick", async () => {
+    const Both = () => {
+      const { recordPractice, loseHeart } = useUserProfile();
+      return (
+        <button data-testid="both" onClick={() => { recordPractice([{ lessonId: "lesson-1", section: null, correct: false }]); loseHeart(); }}>
+          Beides
+        </button>
+      );
+    };
+    render(
+      <Wrapper>
+        <Both />
+      </Wrapper>
+    );
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("both"));
+    await waitFor(() => {
+      const profile = JSON.parse(localStorage.getItem("chemvibe_demo_profile"));
+      expect(profile.hearts).toBe(2);
+      expect(profile.practice).toEqual({ "lesson-1:-": { at: expect.any(String), wrong: true } });
+    });
+  });
+
   it("startet die Herzregeneration beim Verlust des ersten Herzens", async () => {
     render(
       <Wrapper>

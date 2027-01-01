@@ -42,8 +42,10 @@ export default function Practice({ questions, onRecord, onLesson, onAgain, onBac
     try {
       await onRecord(sent.map(({ lessonId, section, correct }) => ({ lessonId, section, correct })));
       unsaved.current = unsaved.current.filter((answer) => !sent.includes(answer));
-      if (failed.current && !unsaved.current.length) setRescued(true);
-      failed.current = false;
+      if (failed.current && !unsaved.current.length) {
+        setRescued(true);
+        failed.current = false;
+      }
     } catch (err) {
       console.warn("Übung konnte nicht gespeichert werden:", err?.message);
       failed.current = true;
@@ -77,6 +79,11 @@ export default function Practice({ questions, onRecord, onLesson, onAgain, onBac
     if (event.detail >= 2) return;
     if (verdict) next();
     else check();
+  };
+
+  // Eine gehaltene Eingabetaste klickt immer weiter und überspränge sonst die Erklärung.
+  const holdStill = (event) => {
+    if (event.repeat && event.key === "Enter") event.preventDefault();
   };
 
   // Die Frage oder das Ergebnis liest der Screen Reader zuerst.
@@ -130,19 +137,22 @@ export default function Practice({ questions, onRecord, onLesson, onAgain, onBac
               />
             </div>
             {/* Über dem Knopf: Der klebt auf dem Telefon unten und würde sonst samt Erklärung die Antworten verdecken. */}
-            {verdict && (
-              <div className="mt-6 max-w-prose">
-                <p role="status" className={`verdict text-lead font-[650] ${correct ? "" : "text-bad"}`}>
-                  {correct ? (question.marked ? "Richtig! Die Frage ist nicht mehr markiert." : "Richtig!") : `Leider nicht. Richtig ist: ${right.text}`}
-                </p>
-                {question.challenge.explanation && <p className="mt-2">{question.challenge.explanation}</p>}
-                <p className="mt-3 text-mute">
-                  Aus „{lessonName(question.lesson)}“{correct ? "." : ". Die Frage kommt beim nächsten Üben zuerst."}
-                </p>
-              </div>
-            )}
+            {/* Die Meldung steht schon leer da, sonst lesen manche Screen Reader sie nicht vor. */}
+            <div role="status" className={`max-w-prose ${verdict ? "mt-6" : ""}`}>
+              {verdict && (
+                <>
+                  <p className={`verdict text-lead font-[650] ${correct ? "" : "text-bad"}`}>
+                    {correct ? (question.marked ? "Richtig! Die Frage ist nicht mehr markiert." : "Richtig!") : `Leider nicht. Richtig ist: ${right.text}`}
+                  </p>
+                  {question.challenge.explanation && <p className="mt-2">{question.challenge.explanation}</p>}
+                  <p className="mt-3 text-mute">
+                    Aus „{lessonName(question.lesson)}“{correct ? "." : ". Die Frage kommt beim nächsten Üben zuerst."}
+                  </p>
+                </>
+              )}
+            </div>
             <div className="lesson-foot mt-6">
-              <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={!verdict && !choice} onClick={press}>
+              <button type="button" className="btn btn-lg btn-core w-full sm:w-auto" disabled={!verdict && !choice} onClick={press} onKeyDown={holdStill}>
                 <span key={label}>{label}</span>
                 {verdict && <Icon name="arrow-right" />}
               </button>

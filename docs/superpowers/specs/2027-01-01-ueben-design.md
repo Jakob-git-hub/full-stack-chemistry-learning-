@@ -11,7 +11,7 @@ falsch waren. Wer eine Lektion geschafft hat, sieht ihre Fragen nur noch zufäll
 
 - Karte „Üben“ auf dem Lernpfad, unter der Tagesaufgabe. Sie erscheint nur mit Profil und mindestens einer Ankreuzfrage
   aus einer geschafften Lektion. Der Knopf ist nicht orange: Orange bleibt bei der nächsten Lektion.
-- Eine Runde hat bis zu 8 Fragen. Reihenfolge: zuletzt falsch beantwortete, dann nie geübte, dann die am längsten
+- Eine Runde hat bis zu 8 Fragen. Reihenfolge: Fragen, deren letzte Antwort falsch war (älteste zuerst), dann nie geübte, dann die am längsten
   nicht geübten.
 - Ein Versuch je Frage. Danach stehen Lösung und Erklärung da, und es geht auf Knopfdruck weiter.
 - Kein Herz, keine XP, kein Streak. Üben soll nichts kosten und sich nicht ausnutzen lassen.

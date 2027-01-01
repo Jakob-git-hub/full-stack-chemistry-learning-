@@ -301,11 +301,18 @@ export function UserProfileProvider({ children, user }) {
   // Profil ändern: im Demo-Modus lokal, sonst über das Backend. Die App selbst
   // schreibt nie nach Appwrite, sie übernimmt das gespeicherte Dokument.
   // -------------------------------------------------------------------------
+  // Immer vom neuesten Stand aus: Zwei Änderungen im selben Augenblick (falsche Antwort merken,
+  // Herz verlieren) sähen sonst beide das alte Profil, und die zweite löschte die erste.
+  const latest = useRef(null);
+  useEffect(() => {
+    latest.current = profile;
+  }, [profile]);
   const saveLocal = useCallback((updates) => {
-    const next = { ...profile, ...updates };
+    const next = { ...latest.current, ...(typeof updates === "function" ? updates(latest.current) : updates) };
+    latest.current = next;
     saveDemoProfile(next);
     setProfile(next);
-  }, [profile, saveDemoProfile]);
+  }, [saveDemoProfile]);
 
   const applyDocument = useCallback((doc) => setProfile(mapProfileDocument(doc, defaultProfile())), []);
 
@@ -492,7 +499,7 @@ export function UserProfileProvider({ children, user }) {
   const recordPractice = useCallback(async (answers) => {
     if (!profile) return;
     if (!isAppwriteConfigured()) {
-      saveLocal({ practice: recordAnswers(profile.practice, answers) });
+      saveLocal((current) => ({ practice: recordAnswers(current.practice, answers) }));
       return;
     }
     const save = ++practiceSaves.current;
