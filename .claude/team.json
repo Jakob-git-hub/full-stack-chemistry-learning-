@@ -1,0 +1,105 @@
+{
+  "team_name": "ChemVibe",
+  "services": ["frontend", "backend", "chem_spider"],
+  "primary_locale": "de",
+  "orchestrator": {
+    "archetype": "orchestrator",
+    "values": {
+      "name": "chemvibe-orch",
+      "description": "Orchestrator for the ChemVibe team: routes and sequences feature work across the React frontend, FastAPI backend and design system, and delegates to the right specialist. Use when a request spans more than one part of the repo, or when a feature round needs planning, delegation and a /meet review.",
+      "color": "#5B8DEF",
+      "display_name": "ChemVibe Orchestrator",
+      "role_title": "Routing & Sequencing",
+      "specialists": "chemvibe-frontend-engineer, chemvibe-backend-engineer, chemvibe-designer, chemvibe-qa-engineer, chemvibe-security-engineer",
+      "delegations": "- React UI, views, utils, tests in `frontend/` → chemvibe-frontend-engineer\n- FastAPI endpoints, Appwrite writes, grading in `backend/` → chemvibe-backend-engineer\n- Layout, copy (German), Baukasten tokens, accessibility → chemvibe-designer (before the frontend engineer builds)\n- Test gaps, reproductions, end-to-end checks → chemvibe-qa-engineer\n- Auth, profile writes, XP, secrets, fetched URLs → chemvibe-security-engineer\n\nModel: every agent on this team runs on Haiku because the user asked for a Haiku team; the main session chairs planning and meetings, so the subagents get small, well-specified tasks."
+    }
+  },
+  "agents": [
+    {
+      "archetype": "domain-engineer",
+      "values": {
+        "name": "chemvibe-frontend-engineer",
+        "description": "Frontend engineer for ChemVibe's React 18 + Vite + Tailwind app in frontend/. Use when a task changes views in App.jsx, components, utils, contexts or Vitest tests, and whenever new German UI text or Baukasten styling has to be built.",
+        "color": "#22C55E",
+        "display_name": "ChemVibe Frontend Engineer",
+        "domain": "Frontend",
+        "owned_paths": "frontend/",
+        "primary_language": "JavaScript (React 18, JSX)",
+        "test_framework": "Vitest + Testing Library",
+        "build_command": "the `verify` skill (never npm/vite inside the repo)",
+        "lint_command": "the `verify` skill (ESLint)"
+      }
+    },
+    {
+      "archetype": "domain-engineer",
+      "values": {
+        "name": "chemvibe-backend-engineer",
+        "description": "Backend engineer for ChemVibe's FastAPI service in backend/ (main.py, olympiad.py, grading.py). Use when a task adds or changes an endpoint, a profile write, XP or hearts logic, lesson validation or grading, including its pytest tests.",
+        "color": "#F59E0B",
+        "display_name": "ChemVibe Backend Engineer",
+        "domain": "Backend",
+        "owned_paths": "backend/",
+        "primary_language": "Python 3.11 (FastAPI)",
+        "test_framework": "pytest + pytest-asyncio",
+        "build_command": "cd backend && uvicorn main:app --reload",
+        "lint_command": "cd backend && ruff check main.py olympiad.py grading.py"
+      }
+    },
+    {
+      "archetype": "designer",
+      "values": {
+        "name": "chemvibe-designer",
+        "description": "Designer for ChemVibe's Baukasten design system: layout, German copy, tokens in frontend/src/index.css, light and dark themes, accessibility. Use when a feature needs a screen, component or copy designed before the frontend engineer builds it, or when UI must be checked against the design system.",
+        "color": "#EC4899",
+        "display_name": "ChemVibe Designer",
+        "design_tokens_path": "`frontend/src/index.css` (tokens) and `docs/design/redesign-2026-12-28/README.md` (Baukasten rules)",
+        "components_path": "`frontend/src/components/kit/` and existing components",
+        "frontend_engineer": "chemvibe-frontend-engineer"
+      }
+    },
+    {
+      "archetype": "qa-engineer",
+      "values": {
+        "name": "chemvibe-qa-engineer",
+        "description": "QA engineer for ChemVibe. Use when a feature is implemented and needs tests of the learner path, when a bug needs a reproduction, or when demo mode, offline handling or grading lacks coverage. Writes Vitest and pytest tests, never production fixes.",
+        "color": "#8B5CF6",
+        "display_name": "ChemVibe QA Engineer",
+        "e2e_framework": "Vitest + Testing Library through App.jsx (no browser E2E suite exists)",
+        "integration_framework": "pytest with FastAPI TestClient (DNS stubbed)",
+        "unit_framework": "Vitest / pytest"
+      }
+    },
+    {
+      "archetype": "security-engineer",
+      "values": {
+        "name": "chemvibe-security-engineer",
+        "description": "Security engineer for ChemVibe. Use when a change touches Appwrite auth, JWT checks, profile writes, XP or hearts, account deletion, fetched URLs (is_allowed_url), secrets or browser storage, and proactively before a feature round is reported done.",
+        "color": "#EF4444",
+        "display_name": "ChemVibe Security Engineer"
+      }
+    },
+    {
+      "archetype": "monitor",
+      "values": {
+        "name": "chemvibe-monitor",
+        "description": "Background monitor for the ChemVibe team: watches .claude/agent-activity.log and test output and surfaces only noteworthy or urgent events. Use proactively during long feature rounds; it never edits code.",
+        "color": "#64748B",
+        "display_name": "ChemVibe Monitor"
+      }
+    }
+  ],
+  "skills": [],
+  "rules": [
+    "01-plan-first",
+    "02-service-boundaries",
+    "03-definition-of-done",
+    "04-clarify-unknowns",
+    "08-client-first-communication",
+    "09-no-quick-fixes",
+    "10-style-per-service",
+    "11-no-push-without-permission",
+    "12-security-vapt",
+    "13-model-selection"
+  ],
+  "hooks": ["notify", "session-init", "teammate-idle-gate", "post-commit-check"]
+}

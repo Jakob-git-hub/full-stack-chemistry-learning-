@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Run ChemVibe's CI checks (frontend lint, test, build; backend Ruff and pytest) from a copy on local disk. Use before committing or opening a PR, and whenever npm, vitest or vite would otherwise run inside the iCloud repo.
+description: Run ChemVibe's CI checks (frontend lint, test, build; backend Ruff and pytest) from a copy on local disk. Use before committing or opening a PR, and whenever npm, vitest or vite would otherwise run inside the synced OneDrive repo.
 ---
 
 # Verify
 
-The repo is in iCloud Drive, which evicts files in `node_modules`, so npm and
+The repo is in a synced OneDrive folder, which can evict files in `node_modules`, so npm and
 Vitest stall there without an error. The script copies the repo to local disk
 and runs the checks on the copy.
 
