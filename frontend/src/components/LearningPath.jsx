@@ -9,6 +9,7 @@ import Groove from "./kit/Groove";
 import Icon from "./kit/Icon";
 import DailyTask from "./DailyTask";
 import LessonSlot from "./LessonSlot";
+import PracticeCard from "./practice/PracticeCard";
 
 /** Bis hierhin passt der Pfad auf einen Blick, darüber klappen die Kapitel zu. */
 const SHORT_PATH = 12;
@@ -138,9 +139,11 @@ export default function LearningPath({
   draft = null,
   arrivedId = null,
   daily = null,
+  practice = null,
   intro = true,
   onStart,
   onDaily,
+  onPractice,
   onRetry,
   onRegister,
   onLogin,
@@ -223,6 +226,7 @@ export default function LearningPath({
       )}
 
       {daily && <DailyTask key={`${daily.day}-${daily.lesson.id}-${daily.section}`} task={daily} onAnswer={onDaily} />}
+      {practice && <PracticeCard total={practice.total} wrong={practice.wrong} onStart={onPractice} />}
 
       <div className="mt-14">
         <h2 className="sr-only">Lernpfad</h2>

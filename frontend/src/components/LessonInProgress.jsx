@@ -69,7 +69,7 @@ export default function LessonInProgress({
   onLookup,
   onBack,
 }) {
-  const { profile, loseHeart } = useUserProfile();
+  const { profile, loseHeart, recordPractice } = useUserProfile();
   const hearts = profile?.hearts ?? 3;
 
   const sections = useMemo(() => buildSections(lesson), [lesson]);
@@ -178,6 +178,19 @@ export default function LessonInProgress({
     return finish(...result);
   };
 
+  // Eine falsche Quizantwort kommt in die Übung (utils/practice.js). Scheitert das, geht die Lektion trotzdem weiter.
+  const markWrong = async (task) => {
+    if (kindOf(task.challenge) !== "quiz") return;
+    // buildSections zählt neu: die Stelle steht in lesson.sections, nicht in sections.
+    const place = lesson.sections?.length ? lesson.sections.findIndex((item) => item.challenge === task.challenge) : null;
+    if (place === -1) return; // steht nicht in den Abschnitten, also nicht in der Übung
+    try {
+      await recordPractice?.([{ lessonId: lesson.id, section: place, correct: false }]);
+    } catch (err) {
+      console.warn("Übung konnte nicht gespeichert werden:", err?.message);
+    }
+  };
+
   const theory = sections.filter((item) => item.type !== "challenge");
   const readManual = theory.length ? () => setManual(true) : undefined;
 
@@ -232,7 +245,10 @@ export default function LessonInProgress({
                 </button>
               )
             }
-            onLoseHeart={loseHeart}
+            onLoseHeart={() => {
+              markWrong(section);
+              return loseHeart();
+            }}
             onProgress={(share) => advance(share < 1 ? share * 0.94 : 1)}
             onChange={(state) => {
               keep(state);

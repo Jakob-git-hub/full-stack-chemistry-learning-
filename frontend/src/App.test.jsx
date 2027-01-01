@@ -291,4 +291,72 @@ describe("App", () => {
       expect(await screen.findByText("Methanol aufbauen")).toBeInTheDocument();
     });
   });
+
+  describe("Üben", () => {
+    const quiz = {
+      id: "published-quiz",
+      title: "Alkane",
+      category: "Organische Chemie",
+      theory: "Text",
+      challenge: {
+        type: "quiz",
+        question: "Welches Alkan hat ein C?",
+        explanation: "Darum.",
+        options: [{ id: "a", text: "Methan" }, { id: "b", text: "Wasser" }],
+        correct_option_id: "a",
+      },
+    };
+    const seedDemo = (extra = {}) =>
+      localStorage.setItem(
+        "chemvibe_demo_profile",
+        JSON.stringify({ completedLessons: [{ lessonId: "published-quiz", completedAt: "2026-12-30T10:00:00.000Z" }], ...extra })
+      );
+    const back = () => act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    it("zeigt die Karte, wenn eine geschaffte Lektion Fragen hat", async () => {
+      seedDemo();
+      fetchPublishedLessons.mockResolvedValue([quiz]);
+      render(<App />);
+      expect(await screen.findByRole("button", { name: "Runde starten" })).toBeInTheDocument();
+      expect(screen.getByText("1 Frage aus deinen Lektionen.")).toBeInTheDocument();
+    });
+
+    it("zeigt keine Karte ohne geschaffte Lektion mit Fragen", async () => {
+      fetchPublishedLessons.mockResolvedValue([quiz]);
+      render(<App />);
+      await screen.findByRole("button", { name: "Lektion starten: Methan aufbauen" });
+      expect(screen.queryByRole("button", { name: "Runde starten" })).not.toBeInTheDocument();
+    });
+
+    it("öffnet die Runde, und die Zurück-Taste führt auf den Lernpfad", async () => {
+      seedDemo({ practice: { "published-quiz:-": { at: "2026-12-30", wrong: true } } });
+      fetchPublishedLessons.mockResolvedValue([quiz]);
+      render(<App />);
+      expect(await screen.findByText("Falsch beantwortet: 1 Frage. Sie kommt zuerst.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Runde starten" }));
+      expect(await screen.findByRole("heading", { name: "Welches Alkan hat ein C?" })).toBeInTheDocument();
+      expect(document.title).toBe("Üben – ChemVibe");
+
+      await back();
+      expect(await screen.findByRole("button", { name: "Runde starten" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Welches Alkan hat ein C?" })).not.toBeInTheDocument();
+    });
+
+    it("merkt sich eine Antwort im Demo-Profil", async () => {
+      seedDemo();
+      fetchPublishedLessons.mockResolvedValue([quiz]);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Runde starten" }));
+      fireEvent.click(await screen.findByRole("radio", { name: "Wasser" }));
+      fireEvent.click(screen.getByRole("button", { name: "Antwort prüfen" }));
+      await waitFor(() =>
+        expect(JSON.parse(localStorage.getItem("chemvibe_demo_profile")).practice).toEqual({
+          "published-quiz:-": { at: expect.any(String), wrong: true },
+        })
+      );
+    });
+  });
 });

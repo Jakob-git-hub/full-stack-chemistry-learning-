@@ -10,6 +10,7 @@ export function createDefaultProfile(demoMode) {
     streakFreeze: 0,
     dailyGoal: 50,
     daily: null,
+    practice: {},
     settings: {
       sound: true,
       notifications: true,
@@ -46,6 +47,7 @@ export function mapProfileDocument(doc, defaults) {
   });
   const daily = parseJsonAttribute(doc.daily, null); // Antwort auf die Tagesaufgabe, siehe utils/daily.js
   const parsedSettings = parseJsonAttribute(doc.settings, defaults.settings);
+  const practice = parseJsonAttribute(doc.practice, {}); // Übungen, siehe utils/practice.js
 
   return {
     id: doc.$id,
@@ -59,6 +61,7 @@ export function mapProfileDocument(doc, defaults) {
     streakFreeze: doc.streak_freeze ?? defaults.streakFreeze,
     dailyGoal: doc.daily_goal ?? defaults.dailyGoal,
     daily: daily && typeof daily === "object" ? daily : null,
+    practice: practice && typeof practice === "object" && !Array.isArray(practice) ? practice : {},
     completedLessons,
     settings: parsedSettings && typeof parsedSettings === "object" ? { ...defaults.settings, ...parsedSettings } : defaults.settings,
   };

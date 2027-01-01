@@ -3380,6 +3380,7 @@ def _stored(appwrite_db):
         ("post", "/profile/reset"),
         ("patch", "/profile/settings"),
         ("post", "/daily"),
+        ("post", "/practice"),
         ("post", "/account/delete"),
     ],
 )
@@ -3584,6 +3585,103 @@ def test_daily_unknown_lesson(appwrite_db):
     _daily_setup(appwrite_db)
     appwrite_db.get_document.side_effect = AppwriteException("weg", 404)
     assert _answer().status_code == status.HTTP_404_NOT_FOUND
+
+
+def _practice(appwrite_db, answers, **profile):
+    appwrite_db.list_documents.return_value = {"documents": [_profile_with_hearts(**profile)]}
+    return client.post(
+        "/practice", json={"answers": answers}, headers=APPWRITE_ADMIN_HEADERS
+    )
+
+
+def test_practice_wrong_then_right_keeps_the_last_answer(appwrite_db):
+    answers = [
+        {"lesson_id": "l1", "section": 1, "correct": False},
+        {"lesson_id": "l1", "section": 1, "correct": True},
+    ]
+    response = _practice(appwrite_db, answers)
+    assert response.status_code == status.HTTP_200_OK
+    stored = json.loads(_stored(appwrite_db)["practice"])
+    assert stored == {"l1:1": {"at": _day(), "wrong": False}}
+
+
+def test_practice_without_section_keeps_other_entries(appwrite_db):
+    old = json.dumps({"l1:1": {"at": _day(-2), "wrong": True}})
+    _practice(appwrite_db, [{"lesson_id": "l1", "section": None, "correct": False}], practice=old)
+    assert json.loads(_stored(appwrite_db)["practice"]) == {
+        "l1:1": {"at": _day(-2), "wrong": True},
+        "l1:-": {"at": _day(), "wrong": True},
+    }
+
+
+def test_practice_stores_only_practice(appwrite_db):
+    _practice(appwrite_db, [{"lesson_id": "l1", "section": 0, "correct": True}], xp=50, hearts=1)
+    assert set(_stored(appwrite_db)) == {"practice"}
+
+
+def test_practice_broken_state_counts_as_empty(appwrite_db):
+    _practice(appwrite_db, [{"lesson_id": "l1", "section": 0, "correct": False}], practice="kaputt")
+    assert list(json.loads(_stored(appwrite_db)["practice"])) == ["l1:0"]
+
+
+def test_practice_keeps_all_wrong_answers_when_full(appwrite_db):
+    # Die Fehler sind die ältesten: Nur die richtigen dürfen beim Kürzen fallen.
+    stored = {f"w{i}:0": {"at": _day(-400 + i), "wrong": True} for i in range(10)}
+    stored.update({f"r{i}:0": {"at": _day(-180 + i), "wrong": False} for i in range(180)})
+    response = _practice(
+        appwrite_db,
+        [{"lesson_id": "r179", "section": 0, "correct": True}],
+        practice=json.dumps(stored),
+    )
+    assert response.status_code == status.HTTP_200_OK
+    kept = json.loads(_stored(appwrite_db)["practice"])
+    assert len(kept) == main.MAX_PRACTICE
+    assert all(f"w{i}:0" in kept for i in range(10))
+    assert "r0:0" not in kept and "r179:0" in kept
+
+
+def test_practice_full_list_fits_the_text_field(appwrite_db):
+    # Das Textfeld hat höchstens 16383 Zeichen.
+    long_id = "x" * 36
+    stored = {f"{long_id}{i}:999": {"at": _day(-i), "wrong": i % 2 == 0} for i in range(179)}
+    response = _practice(
+        appwrite_db,
+        [{"lesson_id": long_id, "section": 999, "correct": False}],
+        practice=json.dumps(stored),
+    )
+    assert response.status_code == status.HTTP_200_OK
+    text = _stored(appwrite_db)["practice"]
+    assert len(json.loads(text)) == main.MAX_PRACTICE
+    assert len(text) < 16383
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [],
+        [{"lesson_id": "l1", "section": 0, "correct": True}] * 21,
+        [{"lesson_id": "", "section": 0, "correct": True}],
+        [{"lesson_id": "l1", "section": -1, "correct": True}],
+        [{"lesson_id": "x" * 37, "section": 0, "correct": True}],
+        [{"lesson_id": "l1", "section": 1000, "correct": True}],
+    ],
+)
+def test_practice_rejects_invalid_answers(appwrite_db, answers):
+    response = _practice(appwrite_db, answers)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    appwrite_db.update_document.assert_not_called()
+
+
+def test_reset_clears_practice(appwrite_db):
+    practice = json.dumps({"l1:0": {"at": _day(), "wrong": True}})
+    appwrite_db.list_documents.side_effect = [
+        {"documents": []},
+        {"documents": [_profile_with_hearts(practice=practice)]},
+    ]
+    response = client.post("/profile/reset", headers=APPWRITE_ADMIN_HEADERS)
+    assert response.status_code == status.HTTP_200_OK
+    assert _stored(appwrite_db) == {**main.FRESH_PROGRESS, "practice": None}
+    assert "practice" not in main.FRESH_PROGRESS
 
 
 @pytest.mark.parametrize(("last", "streak"), [(-1, 5), (0, 4), (-3, 1)])

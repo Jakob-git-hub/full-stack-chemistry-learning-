@@ -6,13 +6,14 @@ import { BASE_LESSONS } from "./data/baseLessons";
 import { fetchPublishedLessons, tracking, client } from "./services/appwrite";
 import { olympiadFor } from "./services/olympiadApi";
 import { olympiadDemo } from "./services/olympiadDemo";
-import { dailyTask } from "./utils/daily";
+import { dailyTask, placeOf, solutionOf } from "./utils/daily";
 import { clearDraft, readDraft } from "./utils/draft";
 import { useHeartRefill } from "./utils/hearts";
 import { lessonName } from "./utils/labels";
 import { isConnectionError, isSignedOut, useReconnect } from "./utils/network";
 import legalPath from "./utils/legalPath";
 import { inPathOrder } from "./utils/path";
+import { practiceCounts, practiceRound } from "./utils/practice";
 import lazyView from "./utils/lazyView";
 import { sendMolecule, viewTransition } from "./utils/motion";
 import { recoveryLink } from "./utils/recoveryLink";
@@ -38,12 +39,14 @@ const AdminDashboard = lazyView(() => import("./components/AdminDashboard"));
 const AdminLogin = lazyView(() => import("./components/AdminLogin"));
 const Reference = lazyView(() => import("./components/reference/Reference"));
 const Olympiad = lazyView(() => import("./components/olympiad/Olympiad"));
+const Practice = lazyView(() => import("./components/practice/Practice"));
 const LegalPage = lazyView(() => import("./components/legal/LegalPage"));
 
 const VIEWS = {
   "lesson-in-progress": LessonInProgress,
   "lesson-result": LessonResult,
   profile: Profile,
+  practice: Practice,
   reference: Reference,
   olympiad: Olympiad,
   "olympiad-problem": Olympiad,
@@ -80,7 +83,7 @@ function InnerApp() {
 
 function InnerAppContent() {
   const { user, logout, forgetSession } = useAuth();
-  const { profile, guestCompleted, unsaved = [], loading: profileLoading, error: profileError, refresh, completeLesson, answerDaily, recordProblem, getAchievements, regenerateHearts } = useUserProfile();
+  const { profile, guestCompleted, unsaved = [], loading: profileLoading, error: profileError, refresh, completeLesson, answerDaily, recordPractice, recordProblem, getAchievements, regenerateHearts } = useUserProfile();
   useHeartRefill(profile, regenerateHearts);
 
   const [lessons, setLessons] = useState(BASE_LESSONS);
@@ -154,7 +157,7 @@ function InnerAppContent() {
 
   useEffect(() => {
     const name = activeLesson && view.startsWith("lesson") ? lessonName(activeLesson) : null;
-    const place = { profile: "Profil", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", "olympiad-exam": "Probeklausur", "olympiad-exam-problem": "Probeklausur", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
+    const place = { profile: "Profil", practice: "Üben", reference: "Nachschlagen", olympiad: "Olympiade", "olympiad-problem": "Olympiade", "olympiad-exam": "Probeklausur", "olympiad-exam-problem": "Probeklausur", auth: "Anmelden", "password-reset": "Passwort zurücksetzen" }[view];
     document.title = name || place ? `${name ?? place} – ChemVibe` : "ChemVibe – Chemie zum Zusammenstecken";
   }, [view, activeLesson]);
 
@@ -166,7 +169,7 @@ function InnerAppContent() {
   // Die nächsten Ansichten vorladen, sobald die erste steht.
   useEffect(() => {
     const id = setTimeout(() => {
-      [LessonInProgress, LessonResult, Profile, Reference, Olympiad, AuthForm, PasswordReset].forEach((View) => View.preload().catch(() => {}));
+      [LessonInProgress, LessonResult, Profile, Practice, Reference, Olympiad, AuthForm, PasswordReset].forEach((View) => View.preload().catch(() => {}));
     }, 600);
     return () => clearTimeout(id);
   }, []);
@@ -255,6 +258,17 @@ function InnerAppContent() {
     () => (view === "skilltree" && user && profile ? dailyTask({ lessons, completed: profile.completedLessons, daily: profile.daily }, Date.parse(today)) : null),
     [view, user, profile, lessons, today]
   );
+
+  // Die Tagesaufgabe ist zugleich eine Übungsantwort. Scheitert das Merken, bleibt die Tagesaufgabe ohne Fehler.
+  const answerDailyQuestion = async (answer) => {
+    await answerDaily(answer);
+    const correct = daily?.lesson.id === answer.lessonId && daily.section === answer.section && solutionOf(daily.challenge) === answer.optionId;
+    try {
+      await recordPractice?.([{ lessonId: answer.lessonId, section: answer.section ?? null, correct }]);
+    } catch (err) {
+      console.warn("Übung konnte nicht gespeichert werden:", err?.message);
+    }
+  };
 
   // -------------------------------------------------------------------------
   // Wege durch die App
@@ -405,6 +419,21 @@ function InnerAppContent() {
     goToSkillTree();
   };
 
+  // -------------------------------------------------------------------------
+  // Üben: eine Runde legt ihre Fragen beim Start fest. Was danach gespeichert wird, ändert sie nicht.
+  // -------------------------------------------------------------------------
+  const [round, setRound] = useState({ questions: [], count: 0 }); // count ist der Schlüssel, damit jede Runde frisch beginnt
+  const openPractice = (entry) => {
+    const questions = profile
+      ? practiceRound({ lessons, completed: profile.completedLessons, practice: profile.practice }).map((task) => ({
+          ...task,
+          marked: profile.practice?.[placeOf(task)]?.wrong === true,
+        }))
+      : [];
+    if (!questions.length) return goToSkillTree(entry);
+    return go("practice", () => setRound(({ count }) => ({ questions, count: count + 1 })), undefined, entry);
+  };
+
   // Zurück- und Vorwärts-Taste. Was es nicht mehr gibt, führt auf den Lernpfad.
   const showEntry = useEvent((entry) => {
     const lesson = lessons.find((item) => item.id === entry.lessonId);
@@ -418,6 +447,7 @@ function InnerAppContent() {
     else if (entry.view === "olympiad-problem") openProblem(entry.problemId, null);
     else if (entry.view === "olympiad-exam") openExam(entry.examId, null);
     else if (entry.view === "olympiad-exam-problem") openExamProblem(entry.examId, entry.problemId, null);
+    else if (entry.view === "practice") openPractice(null);
     else if (["auth", "password-reset"].includes(entry.view) && !user) go(entry.view, () => entry.mode && setAuthMode(entry.mode), undefined, null);
     else goToSkillTree(null);
   });
@@ -464,6 +494,13 @@ function InnerAppContent() {
   const demo = !client?.config?.project;
   const userId = user?.$id;
   const olympiad = useMemo(() => (demo ? olympiadDemo : userId ? olympiadFor(userId) : null), [demo, userId]);
+
+  // Die Karte „Üben“ gibt es nur mit Profil, also mit Account oder in der Demo, und erst ab einer Frage.
+  const practice = useMemo(() => {
+    if (view !== "skilltree" || !profile || !(user || demo)) return null;
+    const counts = practiceCounts({ lessons, completed: profile.completedLessons, practice: profile.practice });
+    return counts.total >= 1 ? counts : null;
+  }, [view, profile, user, demo, lessons]);
 
   if (profileLoading) return <LoadingScreen message="Lade Profil …" />;
   if (user && !profile && profileError) {
@@ -545,7 +582,9 @@ function InnerAppContent() {
               draft={draft}
               arrivedId={arrivedId}
               daily={daily}
-              onDaily={answerDaily}
+              onDaily={answerDailyQuestion}
+              practice={practice}
+              onPractice={() => openPractice()}
               onStart={selectLesson}
               onRetry={loadLessons}
               onRegister={needsAccount ? goToRegister : undefined}
@@ -605,6 +644,16 @@ function InnerAppContent() {
               onReviewMistakes={() => selectLesson(activeLesson)}
               onRegister={goToRegister}
               onBackToSkillTree={leaveLesson}
+            />
+          )}
+          {view === "practice" && (
+            <Practice
+              key={round.count}
+              questions={round.questions}
+              onRecord={recordPractice}
+              onLesson={selectLesson}
+              onAgain={() => openPractice()}
+              onBack={() => goToSkillTree()}
             />
           )}
           {view === "profile" && (

@@ -43,6 +43,7 @@ export default function Privacy() {
           <li>deinen Lernstand: XP, Level, Streak, Herzen und Tagesziel</li>
           <li>abgeschlossene Lektionen mit Zeitpunkt, Ergebnis und Dauer</li>
           <li>welche Tagesaufgaben du wann bekommen hast und deine letzte Antwort darauf</li>
+          <li>welche Übungsfragen du an welchem Tag beantwortet hast und ob deine letzte Antwort darauf richtig war</li>
           <li>deine Olympiade-Aufgaben: Antworten, Punkte und wann du begonnen und abgegeben hast</li>
           <li>deine Einstellungen, zum Beispiel für den Ton</li>
         </List>

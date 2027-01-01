@@ -15,7 +15,7 @@ strings and comments German.
 
 ## Commands
 
-This repo lives in iCloud Drive, where npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill instead of running them in the repo.
+This repo lives in a synced OneDrive folder, where npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill instead of running them in the repo.
 
 Frontend (in `frontend/`):
 
@@ -61,7 +61,8 @@ scrapy crawl chemistry -a urls="<url>" -a topic="<topic>"
    lesson also waits in `localStorage` (`utils/unsaved.js`) and is delivered the next time the profile loads.
 5. The profile is read directly from Appwrite but written only by the backend:
    `POST /profile` (create; every write also creates a missing profile), `/profile/hearts/lose`, `/profile/hearts/refill`,
-   `/profile/reset`, `POST /daily` (daily question from a finished lesson; the frontend picks it in
+   `/profile/reset`, `POST /practice` (right and wrong practice answers, field `practice`; view `practice`, questions picked in
+   `utils/practice.js`, no XP or hearts), `POST /daily` (daily question from a finished lesson; the frontend picks it in
    `utils/daily.js`, the backend checks it), `PATCH /profile/settings` (`services/profileApi.js`). Built-in
    lesson ids are mirrored in `BASE_LESSON_IDS`.
 6. `POST /account/delete` checks the password, then deletes all profile rows and

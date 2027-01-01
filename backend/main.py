@@ -2383,7 +2383,15 @@ async def reset_progress(user: dict[str, Any] = Depends(get_authenticated_appwri
             raise _api_error(
                 status.HTTP_502_BAD_GATEWAY, "Fortschritt konnte nicht gelöscht werden", exc
             )
-        return await _change_profile(user, lambda profile: dict(FRESH_PROGRESS))
+
+        def change(profile: dict[str, Any]) -> dict[str, Any]:
+            data = dict(FRESH_PROGRESS)
+            # Ohne die Spalte in Appwrite würde schon das Schreiben des Nullwerts scheitern
+            if profile.get("practice") not in (None, "", "{}"):
+                data["practice"] = None
+            return data
+
+        return await _change_profile(user, change)
 
 
 @app.patch("/profile/settings")
@@ -2511,6 +2519,54 @@ async def answer_daily(
                 }
             ),
         }
+
+    return await _change_profile(user, change)
+
+
+# ---------------------------------------------------------------------------
+# Üben: falsche Ankreuzfragen merken, bis sie richtig beantwortet sind
+# ---------------------------------------------------------------------------
+# Das Textfeld hat höchstens 16383 Zeichen; 180 Einträge mit den größten erlaubten
+# Schlüsseln passen hinein. Die ältesten richtigen Antworten fallen zuerst weg.
+MAX_PRACTICE = 180
+
+
+class PracticeAnswer(BaseModel):
+    lesson_id: str = Field(min_length=1, max_length=36)
+    section: Optional[int] = Field(None, ge=0, le=999)
+    correct: bool
+
+
+class PracticeRequest(BaseModel):
+    answers: list[PracticeAnswer] = Field(min_length=1, max_length=20)
+
+
+@app.post("/practice")
+async def save_practice(
+    request: PracticeRequest,
+    user: dict[str, Any] = Depends(get_authenticated_appwrite_user),
+):
+    """Merkt sich je Frage, ob sie zuletzt falsch war. Der Browser ist hier vertrauenswürdig."""
+
+    def change(profile: dict[str, Any]) -> dict[str, Any]:
+        today = datetime.now(timezone.utc).date().isoformat()
+        stored = _parse_json(profile.get("practice"))
+        practice = stored if isinstance(stored, dict) else {}
+        for answer in request.answers:
+            place = "-" if answer.section is None else answer.section
+            practice[f"{answer.lesson_id}:{place}"] = {
+                "at": today,
+                "wrong": not answer.correct,
+            }
+        # Sortiert wird so, dass die zuerst wegfallen, die gerade nicht falsch sind
+        ordered = sorted(
+            practice.items(),
+            key=lambda item: (
+                bool(item[1].get("wrong")) if isinstance(item[1], dict) else False,
+                str(item[1].get("at") or "") if isinstance(item[1], dict) else "",
+            ),
+        )
+        return {"practice": json.dumps(dict(ordered[-MAX_PRACTICE:]))}
 
     return await _change_profile(user, change)
 

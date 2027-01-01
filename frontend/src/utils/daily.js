@@ -7,11 +7,11 @@ import { dayKey } from "./streak";
 
 export const DAILY_XP = 10;
 
-const placeOf = ({ lesson, section }) => `${lesson.id}:${section ?? "-"}`;
+export const placeOf = ({ lesson, section }) => `${lesson.id}:${section ?? "-"}`;
 export const solutionOf = (challenge) => challenge?.correct_option_id ?? challenge?.correct;
 
 /** Ankreuzfragen einer Lektion. section ist der Platz unter den Abschnitten, null bei nur einer Aufgabe. */
-function questionsIn(lesson) {
+export function questionsIn(lesson) {
   const tasks = lesson.sections?.length
     ? lesson.sections.map(({ challenge }, section) => ({ lesson, section, challenge }))
     : [{ lesson, section: null, challenge: lesson.challenge }];

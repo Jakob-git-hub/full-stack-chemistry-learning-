@@ -42,6 +42,21 @@ describe("profileApi", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("schickt Übungsantworten im Backend-Format", async () => {
+    await api.savePractice("a", [
+      { lessonId: "l1", section: 2, correct: false },
+      { lessonId: "l2", section: null, correct: true },
+    ]);
+    expect(send).toHaveBeenLastCalledWith(
+      "/practice",
+      expect.objectContaining({
+        method: "POST",
+        body: '{"answers":[{"lesson_id":"l1","section":2,"correct":false},{"lesson_id":"l2","section":null,"correct":true}]}',
+      }),
+      "jwt-1"
+    );
+  });
+
   it("leert den Browser-Speicher erst, wenn der Account gelöscht ist", async () => {
     localStorage.setItem("cookieFallback", "x");
     send.mockRejectedValueOnce(Object.assign(new Error("falsch"), { status: 403 }));

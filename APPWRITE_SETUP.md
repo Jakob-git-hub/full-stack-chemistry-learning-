@@ -64,6 +64,7 @@
 | `daily_goal` | Integer | - | ❌ | Default: 50 |
 | `last_lesson_date` | String | 32 | ❌ | ISO date (`YYYY-MM-DD`) of the last completed lesson |
 | `daily` | Text (`text`) | - | ❌ | **JSON-encoded object**: last answer to the daily question and when each question was asked. Written by `POST /daily`. Must exist before that backend version is deployed |
+| `practice` | Text (`text`) | - | ❌ | **JSON-encoded object** `{"<lesson>:<section or ->": {"at": "YYYY-MM-DD", "wrong": bool}}`, at most 180 entries so it always fits the field. Written by `POST /practice` and cleared by `/profile/reset`. Without the column only practice answers fail to save |
 | `settings` | String | 4096 | ❌ | **JSON-encoded object** (e.g. `{"sound":true,"animations":true}`) |
 | `is_admin` | Boolean | - | ❌ | Unused. Admin rights come from the `admin` label on the account (section 10) |
 

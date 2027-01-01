@@ -43,6 +43,10 @@ export const resetProgress = (userId) => request(userId, "POST", "/profile/reset
 export const saveSettings = (userId, settings) => request(userId, "PATCH", "/profile/settings", settings);
 export const answerDaily = (userId, { lessonId, section, optionId }) =>
   request(userId, "POST", "/daily", { lesson_id: lessonId, section, option_id: optionId });
+export const savePractice = (userId, answers) =>
+  request(userId, "POST", "/practice", {
+    answers: answers.map(({ lessonId, section, correct }) => ({ lesson_id: lessonId, section: section ?? null, correct })),
+  });
 
 /** Löscht Account und Profil auf dem Server, danach alles, was die App in diesem Browser gespeichert hat. */
 export async function deleteAccount(userId, password) {

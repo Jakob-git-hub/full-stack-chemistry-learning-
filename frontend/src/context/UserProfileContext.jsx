@@ -8,6 +8,7 @@ import { forgetUnsent } from "../utils/olympiadAnswers";
 import { completeLesson as completeLessonOnServer } from "../services/lessonGenerator";
 import { answeredToday } from "../utils/daily";
 import { clearDraft } from "../utils/draft";
+import { recordAnswers } from "../utils/practice";
 import { categoryKey } from "../utils/labels";
 import { isSignedOut, isTemporary } from "../utils/network";
 import { dropUnsaved, hasArrived, heartsNow, keepUnsaved, readUnsaved } from "../utils/unsaved";
@@ -76,7 +77,7 @@ const ACHIEVEMENT_DEFINITIONS = [
 ];
 
 const FRESH_PROGRESS = {
-  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null, daily: null,
+  xp: 0, streak: 0, hearts: 3, level: 1, completedLessons: [], lastLessonDate: null, lastHeartRegen: null, daily: null, practice: {},
 };
 
 function getNextStreak(streak, lastLessonDate, today) {
@@ -483,6 +484,27 @@ export function UserProfileProvider({ children, user }) {
   );
 
   // -------------------------------------------------------------------------
+  // Übung: falsche und richtige Antworten merken (utils/practice.js). Mit Account
+  // übernimmt die App nur das Feld practice, sonst könnte eine späte Antwort
+  // neuere Herzen oder XP überschreiben.
+  // -------------------------------------------------------------------------
+  const practiceSaves = useRef(0);
+  const recordPractice = useCallback(async (answers) => {
+    if (!profile) return;
+    if (!isAppwriteConfigured()) {
+      saveLocal({ practice: recordAnswers(profile.practice, answers) });
+      return;
+    }
+    const save = ++practiceSaves.current;
+    const doc = await profileApi.savePractice(userId, answers);
+    // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
+    if (save === practiceSaves.current) {
+      const practice = mapProfileDocument(doc, defaultProfile()).practice;
+      setProfile((prev) => prev && { ...prev, practice });
+    }
+  }, [profile, userId, saveLocal]);
+
+  // -------------------------------------------------------------------------
   // Olympiade-Aufgabe abgegeben: XP und Streak stehen schon fest. Mit Account
   // liefert sie das Backend als Profil, in der Demo rechnet die App.
   // -------------------------------------------------------------------------
@@ -607,6 +629,7 @@ export function UserProfileProvider({ children, user }) {
     regenerateHearts,
     completeLesson,
     answerDaily,
+    recordPractice,
     recordProblem,
     resetProgress,
     isLessonCompleted,
