@@ -314,7 +314,21 @@ export function UserProfileProvider({ children, user }) {
     setProfile(next);
   }, [saveDemoProfile]);
 
-  const applyDocument = useCallback((doc) => setProfile(mapProfileDocument(doc, defaultProfile())), []);
+  // Antworten können spät kommen: Nach einem Kontowechsel gehören sie nicht mehr zum Profil, das dasteht.
+  const mergeSaved = useCallback((doc, pick) => {
+    const saved = mapProfileDocument(doc, defaultProfile());
+    setProfile((prev) => (prev && prev.userId === saved.userId ? { ...prev, ...pick(saved) } : prev));
+  }, []);
+  // Ohne practice: Das übernimmt recordPractice. Eine ältere Antwort (Herz verloren) nähme sonst
+  // eine gerade gemerkte Übung wieder weg.
+  const applyDocument = useCallback(
+    (doc) => mergeSaved(doc, (saved) => {
+      const rest = { ...saved };
+      delete rest.practice;
+      return rest;
+    }),
+    [mergeSaved]
+  );
 
   // -------------------------------------------------------------------------
   // Herz verlieren
@@ -388,10 +402,13 @@ export function UserProfileProvider({ children, user }) {
   // -------------------------------------------------------------------------
   // Fortschritt löschen, Einstellungen bleiben
   // -------------------------------------------------------------------------
+  const practiceSaves = useRef(0); // zählt mit, damit nur die neueste Antwort zu practice gilt
   const resetProgress = useCallback(async () => {
     if (!profile) return;
     if (isAppwriteConfigured()) {
-      applyDocument(await profileApi.resetProgress(userId));
+      const doc = await profileApi.resetProgress(userId);
+      practiceSaves.current += 1; // Was vor dem Löschen geübt wurde, kommt nicht zurück.
+      mergeSaved(doc, (saved) => saved);
       dropUnsaved(userId);
       setUnsaved([]);
     } else {
@@ -399,7 +416,7 @@ export function UserProfileProvider({ children, user }) {
       saveLocal(FRESH_PROGRESS);
     }
     forgetUnsent(isAppwriteConfigured() ? userId : olympiadDemo.owner);
-  }, [profile, userId, saveLocal, applyDocument]);
+  }, [profile, userId, saveLocal, mergeSaved]);
 
   // -------------------------------------------------------------------------
   // Lektion als abgeschlossen markieren (Objekt-Format mit Score/XP/Hearts)
@@ -495,7 +512,6 @@ export function UserProfileProvider({ children, user }) {
   // übernimmt die App nur das Feld practice, sonst könnte eine späte Antwort
   // neuere Herzen oder XP überschreiben.
   // -------------------------------------------------------------------------
-  const practiceSaves = useRef(0);
   const recordPractice = useCallback(async (answers) => {
     if (!profile) return;
     if (!isAppwriteConfigured()) {
@@ -505,11 +521,8 @@ export function UserProfileProvider({ children, user }) {
     const save = ++practiceSaves.current;
     const doc = await profileApi.savePractice(userId, answers);
     // Nur die letzte Antwort zählt, sonst springt der Stand kurz zurück.
-    if (save === practiceSaves.current) {
-      const practice = mapProfileDocument(doc, defaultProfile()).practice;
-      setProfile((prev) => prev && { ...prev, practice });
-    }
-  }, [profile, userId, saveLocal]);
+    if (save === practiceSaves.current) mergeSaved(doc, ({ practice }) => ({ practice }));
+  }, [profile, userId, saveLocal, mergeSaved]);
 
   // -------------------------------------------------------------------------
   // Olympiade-Aufgabe abgegeben: XP und Streak stehen schon fest. Mit Account

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { UserProfileProvider, useUserProfile } from "./context/UserProfileContext";
 import { client, databases } from "./services/appwrite";
 import * as profileApi from "./services/profileApi";
@@ -511,6 +511,45 @@ describe("UserProfileContext (Appwrite konfiguriert)", () => {
     await waitFor(() => expect(screen.getByTestId("practice").textContent).toContain("lesson-1"));
     expect(screen.getByTestId("hearts").textContent).toBe("1");
     expect(profileApi.savePractice).toHaveBeenCalledWith("user-1", [{ lessonId: "lesson-1", section: null, correct: false }]);
+  });
+
+  const PRACTICED = '{"lesson-1:-":{"at":"2027-01-01","wrong":true}}';
+
+  it("behält eine gemerkte Übung, wenn die ältere Antwort auf den Herzverlust später kommt", async () => {
+    let answerLoss;
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answerLoss = resolve; }));
+    profileApi.savePractice.mockResolvedValue({ ...DOC, practice: PRACTICED });
+    await renderOnline();
+    fireEvent.click(screen.getByTestId("lose-heart"));
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    await waitFor(() => expect(screen.getByTestId("practice").textContent).toContain("lesson-1"));
+    answerLoss({ ...DOC, hearts: 1, xp: 121 });
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("121"));
+    expect(screen.getByTestId("practice").textContent).toContain("lesson-1");
+  });
+
+  it("übernimmt nach einem Kontowechsel keine späte Antwort des vorigen Kontos", async () => {
+    let answerPractice;
+    let answerLoss;
+    profileApi.savePractice.mockImplementation(() => new Promise((resolve) => { answerPractice = resolve; }));
+    profileApi.loseHeart.mockImplementation(() => new Promise((resolve) => { answerLoss = resolve; }));
+    databases.listDocuments.mockResolvedValue({ documents: [DOC] });
+    const app = (id) => <Wrapper user={{ $id: id }}><ContextConsumer /></Wrapper>;
+    const { rerender } = render(app("user-1"));
+    await waitForProfileLoad();
+    fireEvent.click(screen.getByTestId("record-wrong"));
+    fireEvent.click(screen.getByTestId("lose-heart"));
+
+    databases.listDocuments.mockResolvedValue({ documents: [{ ...DOC, $id: "profile-2", user_id: "user-2", xp: 7, hearts: 3 }] });
+    rerender(app("user-2"));
+    await waitFor(() => expect(screen.getByTestId("xp").textContent).toBe("7"));
+    await act(async () => {
+      answerPractice({ ...DOC, practice: PRACTICED });
+      answerLoss({ ...DOC, hearts: 1 });
+    });
+    expect(screen.getByTestId("practice").textContent).toBe("{}");
+    expect(screen.getByTestId("xp").textContent).toBe("7");
+    expect(screen.getByTestId("hearts").textContent).toBe("3");
   });
 
   it("meldet einen Fehler beim Speichern einer Übungsantwort und ändert das Profil nicht", async () => {
