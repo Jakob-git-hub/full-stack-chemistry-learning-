@@ -15,7 +15,7 @@ strings and comments German.
 
 ## Commands
 
-This repo lives in a synced OneDrive folder, where npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill instead of running them in the repo.
+In a cloud-synced folder (OneDrive, iCloud), npm, Vitest and Vite can hang. To lint, test or build, use the `verify` skill if the repo lives in one.
 
 Frontend (in `frontend/`):
 
@@ -102,14 +102,16 @@ The standalone spider can also push items to `POST /scraped-data`.
 - The learning path is grouped into chapters (`utils/path.js`, chapters in `data/curriculum.js`): by the lesson's
   `topic`, otherwise by its category; an unknown category becomes a chapter of its own at the end. Every curriculum
   topic must be in exactly one chapter. With more than 12 lessons the chapters fold.
+- The long path also has a search (`components/PathSearch.jsx`, matching in `utils/lessonSearch.js`); hits replace the chapters.
 - State lives in `context/AuthContext.jsx` and `context/UserProfileContext.jsx`
   (XP, hearts, streak, achievements).
 - `components/MoleculeBuilder.jsx` + `utils/smilesUtils.js` validate built
   molecules against `target_smiles`.
-- `components/reference/` is the page "Nachschlagen" (periodic table, free molecule builder with 3D view),
+- `components/reference/` is the page "Nachschlagen" (periodic table, substance classes, free molecule builder with 3D view),
   view `reference`, a main navigation tab like Lernpfad and Profil. Opened from the lesson bar, the
   lesson stays mounted but hidden, so "Zurück zur Lektion" finds it unchanged. Element data with its
-  sources: `data/periodicTable.js`. `MoleculeBuilder` runs there with `free`, without a
+  sources: `data/periodicTable.js`; the 14 substance classes: `data/substanceClasses.js`, their example goes onto the
+  board through `utils/sketch.js`. `MoleculeBuilder` runs there with `free`, without a
   target; `utils/freeMolecule.js` names the result. `App.jsx` holds
   its state until a reload; only `chemvibe_model_turned` (a 3D model was turned once) is stored.
 - `/impressum` and `/datenschutz` (`components/legal/`) render without auth.

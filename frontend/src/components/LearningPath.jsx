@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CURRICULUM_CHAPTERS } from "../data/curriculum";
 import { daysAgo, formulaOf, isBuild, lessonKind, lessonName, plural, startLabel, taskOf, teaser } from "../utils/labels";
+import { findLessons } from "../utils/lessonSearch";
 import { sendMolecule } from "../utils/motion";
 import { buildChapters, goalsOf } from "../utils/path";
 import { buildSections } from "../utils/sections";
@@ -9,6 +10,7 @@ import Groove from "./kit/Groove";
 import Icon from "./kit/Icon";
 import DailyTask from "./DailyTask";
 import LessonSlot from "./LessonSlot";
+import PathSearch from "./PathSearch";
 import PracticeCard from "./practice/PracticeCard";
 
 /** Bis hierhin passt der Pfad auf einen Blick, darüber klappen die Kapitel zu. */
@@ -172,6 +174,9 @@ export default function LearningPath({
   const holds = (chapter, id) => chapter.lessons.some((lesson) => lesson.id === id);
   const current = next ?? oldest?.lesson;
   const isOpen = (chapter) => !foldable || (toggled[chapter.key] ?? (holds(chapter, current?.id) || holds(chapter, cameFrom)));
+  // Die Suche gibt es nur im langen Pfad. Die Kapitel bleiben mit ihrem Stand im State, auch während gesucht wird.
+  const [query, setQuery] = useState("");
+  const hits = useMemo(() => (foldable ? findLessons(query, lessons) : null), [foldable, query, lessons]);
 
   const countOf = (items) => ({
     done: items.filter((lesson) => doneIds.has(lesson.id)).length,
@@ -188,6 +193,21 @@ export default function LearningPath({
   const start = (lesson) => {
     sendMolecule(document.getElementById(`slot-${lesson.id}`));
     onStart(lesson);
+  };
+  // Kapitel und Treffer teilen Stand und Fach, nur die Notiz unterscheidet sich.
+  const stateOf = (lesson) => (doneIds.has(lesson.id) ? "done" : lesson.id === next?.id ? "next" : "later");
+  const slotFor = (lesson, where) => {
+    const state = stateOf(lesson);
+    return (
+      <LessonSlot
+        key={lesson.id}
+        lesson={lesson}
+        state={state}
+        note={[where, statusOf(lesson, state)].filter(Boolean).join(" · ")}
+        arrived={lesson.id === arrivedId}
+        onStart={start}
+      />
+    );
   };
 
   return (
@@ -236,9 +256,20 @@ export default function LearningPath({
               {overall.done} von {overall.total} Lektionen geschafft
             </p>
             <Groove value={overall.done / overall.total} label="Fortschritt im Lernpfad" minimum={overall.done ? 0.02 : 0} />
+            <PathSearch query={query} count={hits ? hits.length : null} onChange={setQuery} />
           </div>
         )}
-        {chapters.map((chapter) => {
+        {hits && hits.length > 0 && (
+          <ul className={`${GRID} ${wide ? "lg:grid-cols-4" : ""} pb-12`}>
+            {hits.map(({ lesson, chapter }) => slotFor(lesson, chapter))}
+          </ul>
+        )}
+        {hits && hits.length === 0 && (
+          <p key={query} className="py-12 text-lead text-mute">
+            Zu „{query.trim()}“ gibt es keine Lektion. Such nach einem Namen, einer Formel oder einem Thema.
+          </p>
+        )}
+        {!hits && chapters.map((chapter) => {
           const open = isOpen(chapter);
           const panelId = `chapter-${chapter.key.replace(/\W+/g, "-")}`;
           return (
@@ -253,19 +284,7 @@ export default function LearningPath({
               />
               {open && (
                 <ul id={panelId} className={`${GRID} ${wide ? "lg:grid-cols-4" : ""} ${foldable ? "pb-12 pt-5" : "mt-5"} ${toggled[chapter.key] ? "chapter-open" : ""}`}>
-                  {chapter.lessons.map((lesson) => {
-                    const state = doneIds.has(lesson.id) ? "done" : lesson === next ? "next" : "later";
-                    return (
-                      <LessonSlot
-                        key={lesson.id}
-                        lesson={lesson}
-                        state={state}
-                        note={[formulaOf(lesson), statusOf(lesson, state)].filter(Boolean).join(" · ")}
-                        arrived={lesson.id === arrivedId}
-                        onStart={start}
-                      />
-                    );
-                  })}
+                  {chapter.lessons.map((lesson) => slotFor(lesson, formulaOf(lesson)))}
                 </ul>
               )}
             </section>
